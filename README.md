@@ -35,6 +35,18 @@ PORT=3000 npm start             # Mac / Linux
 $env:PORT = "3000"; npm start   # Windows PowerShell
 ```
 
+## Install it as an app (PWA)
+
+The page can be installed like a normal app, with its own icon and no browser bar.
+
+- **Computer (Chrome or Edge):** open http://localhost:8799 and click the install icon in the address bar, or go to **Settings > App > Install Mobi Views**.
+- **Android:** open the page in Chrome, then menu > **Install app**.
+- **iPhone:** open it in Safari, tap Share, then **Add to Home Screen**.
+
+Once installed, the app screen opens fast and still loads without internet. Running views of course still needs internet.
+
+One catch: browsers only allow installing on `localhost` or an `https` address. If you open the page on your phone with plain `http://YOUR-PC-IP:8799`, the page works but the install option is hidden.
+
 ## How to use it
 
 1. **Sign in.** Use your MangaToon email and password. There are two other ways too: **Register** makes a new account with an email code, and **Token** lets you paste an `access_token` you already have.
@@ -99,6 +111,7 @@ node cli.js --episode 884700 --views 100 --processes 20
 | `worker.js` | Does the actual requests: retries and auto speed |
 | `cli.js` | The terminal version |
 | `public/` | The page you see: HTML, CSS, JS and the logo |
+| `public/sw.js` | Makes the page work as an installable app (PWA) |
 
 ## Good to know
 
