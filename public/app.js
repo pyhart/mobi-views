@@ -510,3 +510,30 @@ window.addEventListener('hashchange', () => {
     if (n !== currentTab) showTab(n);
   }
 });
+
+/* ---------------- PWA ---------------- */
+let installEvent = null;
+const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; });
+window.addEventListener('appinstalled', () => { installEvent = null; $('installBtn').classList.add('hidden'); toast('Installed'); });
+if (standalone) $('installBtn').classList.add('hidden');
+
+$('installBtn').onclick = async () => {
+  const info = $('installInfo');
+  if (installEvent) {
+    installEvent.prompt();
+    await installEvent.userChoice.catch(() => {});
+    installEvent = null;
+    return;
+  }
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  info.classList.remove('hidden');
+  $('installInfoText').textContent = !window.isSecureContext
+    ? 'Installing needs a secure (https) address. On localhost it works; over plain http on your Wi-Fi the browser hides the install option.'
+    : ios ? 'On iPhone: tap Share, then "Add to Home Screen".'
+    : 'Open your browser menu and choose "Install app" or "Add to Home screen".';
+};

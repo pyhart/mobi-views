@@ -1,8 +1,12 @@
 {
   "name": "Mobi Views",
   "short_name": "Mobi Views",
+  "description": "Search a MangaToon book and send views from a clean, fast page.",
+  "id": "/",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#f5f5f7",
   "theme_color": "#f5f5f7",
   "icons": [
