@@ -1,10 +1,10 @@
 # mobi-views
 
-A small web app that sends views to a MangaToon book, from a clean page in your browser. You search a book, pick how many views, press Start, and watch the progress ring fill up.
+A small web app that sends views to a Mobi book, from a clean page in your browser. You search a book, pick how many views, press Start, and watch the progress ring fill up.
 
 It started as a terminal script. Then I wanted something nicer to look at, so it grew a proper page with a profile, a history, settings, and a dark mode. It also works on a phone.
 
-MangaToon signs every API call, so you can't just point `curl` at their server. The signing is already rebuilt in plain Node inside `mt.js`, so this app can log in, search, and read pages like the real app does. It's for your own account and your own learning.
+Mobi signs every API call, so you can't just point `curl` at their server. The signing is already rebuilt in plain Node inside `mt.js`, so this app can log in, search, and read pages like the real app does. It's for your own account and your own learning.
 
 ## What you need
 
@@ -49,7 +49,7 @@ One catch: browsers only allow installing on `localhost` or an `https` address. 
 
 ## How to use it
 
-1. **Sign in.** Use your MangaToon email and password. There are two other ways too: **Register** makes a new account with an email code, and **Token** lets you paste an `access_token` you already have.
+1. **Sign in.** Use your Mobi email and password. There are two other ways too: **Register** makes a new account with an email code, and **Token** lets you paste an `access_token` you already have.
 2. **Search a book.** Type a title and tap the one you want. If you already know the episode id, tap "Use episode ID" and type it instead.
 3. **Pick a speed.** Light, Standard, Fast or Turbo. Or type your own numbers for *Views* and *Concurrency*. Concurrency means how many requests run at the same time.
 4. **Press Start.** It starts right away. The ring shows progress, and you can see how many views were delivered, how many failed, and the speed per second. Press **Stop** any time.
@@ -71,22 +71,6 @@ Each view is one request. Requests fail sometimes: the network drops, or the ser
 
 That test request counts as one view.
 
-## If you see "Access has been restricted"
-
-If you get this message:
-
-```
-Monitoring has detected excessive request frequency. Access has been restricted!
-```
-
-That is **MangaToon's server** talking, not this app. It means their system saw too many requests from your account and blocked it. When the app sees this, it stops the run so it doesn't make things worse.
-
-What helps:
-
-- Wait a while and try a small run first, like 10 views.
-- Use smaller runs and lower concurrency.
-- Use a separate account for this. MangaToon only allows one active login per account, so using it here can log your phone app out.
-
 ## Use it from the terminal
 
 There is also a command-line version:
@@ -106,7 +90,7 @@ node cli.js --episode 884700 --views 100 --processes 20
 | File | What it does |
 | --- | --- |
 | `server.js` | The web server and the `/api/...` routes |
-| `mt.js` | Talks to MangaToon: signing, login, search, read |
+| `mt.js` | Talks to Mobi: signing, login, search, read |
 | `runner.js` | Splits a run across your CPU cores |
 | `worker.js` | Does the actual requests: retries and auto speed |
 | `cli.js` | The terminal version |
@@ -116,7 +100,7 @@ node cli.js --episode 884700 --views 100 --processes 20
 ## Good to know
 
 - Your login is saved in `.session.json` and your runs in `.history.json`. Both stay on your computer and are in `.gitignore`, so they never get uploaded.
-- It talks to `api.itoon.org` by default, because the older `sg.mangatoon.mobi` server was returning errors. To use another host, set `MT_HOST` before `npm start`.
+- It talks to `api.itoon.org` by default, because the older server was returning errors. To use another host, set `MT_HOST` before `npm start`.
 - It needs Node 18+. That's the only requirement.
 
 ## A note
