@@ -96,7 +96,7 @@ function setAuthMode(mode) {
   $('authTitle').textContent = mode === 'register' ? 'Create account' : 'Welcome back';
   $('authSubtitle').textContent = mode === 'register'
     ? 'Verify your email and you are in.'
-    : mode === 'token' ? 'Paste an access token to continue.' : 'Sign in with your Mobi account.';
+    : mode === 'token' ? 'Paste an access token to continue.' : 'Sign in with your MangaToon account.';
   $('loginBtn').textContent = mode === 'register' ? 'Create account' : 'Continue';
   showMsg($('authError'), '');
   showMsg($('authInfo'), '');
@@ -451,7 +451,7 @@ function renderState(s) {
   $('startBtn').classList.toggle('hidden', s.running);
   $('stopBtn').classList.toggle('hidden', !s.running);
 
-  if (s.blocked && !renderState.warned) { renderState.warned = true; toast('Access was restricted by the server - run stopped.', 7000); }
+  if (s.blocked && !renderState.warned) { renderState.warned = true; toast('MangaToon restricted this account - run stopped.', 7000); }
   if (s.running && !s.blocked) renderState.warned = false;
   const rn = $('retryNote');
   rn.classList.toggle('hidden', !s.retried);

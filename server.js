@@ -313,8 +313,8 @@ const server = http.createServer(async (req, res) => {
       // Preflight: one real request so a bad token / episode fails fast, not after N failures
       const probe = await mt.readPage(s.token, episodeId, {}, undefined).catch((e) => ({ ok: false, status: 0, message: e.message }));
       if (!probe.ok) {
-        const why = probe.status === 0 ? 'Cannot reach the Mobi server'
-          : probe.status >= 500 ? `Mobi server error (HTTP ${probe.status}), try again shortly`
+        const why = probe.status === 0 ? 'Cannot reach the MangaToon server'
+          : probe.status >= 500 ? `MangaToon server error (HTTP ${probe.status}), try again shortly`
           : probe.errorCode === -1000 ? 'Session expired - please sign in again'
           : probe.message || `Episode rejected (HTTP ${probe.status})`;
         return json(res, 400, { error: why });
