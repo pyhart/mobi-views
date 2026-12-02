@@ -1,0 +1,9 @@
+# local login + run data (never commit these)
+.session.json
+.history.json
+
+# tooling
+.crawler-sage/
+.context.md
+node_modules/
+*.log

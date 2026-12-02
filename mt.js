@@ -1,0 +1,247 @@
+const crypto = require('crypto');
+const https = require('https');
+
+const HOST = process.env.MT_HOST || 'api.itoon.org';
+const SALT = '66c10a61bd916c23f3b33810d3785d17';
+const ALPHA = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+const PUBLIC_KEY = [
+  '-----BEGIN PUBLIC KEY-----',
+  'MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDOAp3D6f1i548Y5LXUXqpVhODehqkTQ4G6nqfcp08',
+  'Rw4iqO85DcIPTfEXUYL1832q3Zw87yh4hpgiot+CGKX6q6hHueiUqAKLHxL0r9h0DEoV0m0JdDh4+Dx',
+  'QmS4xDvQ8mFpGUI1RIoSTfPcG8cxwCYtHtg1IDL2YyBDgvffMlVwIDAQAB',
+  '-----END PUBLIC KEY-----'
+].join('\n');
+
+const defaultAgent = new https.Agent({
+  keepAlive: true,
+  maxSockets: 32,
+  keepAliveMsecs: 30000
+});
+
+function toonData(jsonStr, ts) {
+  const buf = Buffer.from(jsonStr, 'utf8');
+  const chunks = [];
+  for (let i = 0; i < buf.length; i += 117) {
+    chunks.push(
+      crypto.publicEncrypt(
+        { key: PUBLIC_KEY, padding: crypto.constants.RSA_PKCS1_PADDING },
+        buf.subarray(i, i + 117)
+      )
+    );
+  }
+  const b64 = Buffer.concat(chunks).toString('base64');
+  const shift = ts % 64;
+  let out = '';
+  for (let i = 0; i < b64.length; i++) {
+    const ch = b64[i];
+    const idx = ALPHA.indexOf(ch);
+    out += idx >= 0 ? ALPHA[(idx + shift) % 64] : ch;
+  }
+  return out;
+}
+
+function commonParams(ts) {
+  return {
+    _package: 'mobi.mangatoon.comics.aphone',
+    _v: '3.39.05',
+    _vc: '25755',
+    _ov: '13',
+    _brand: 'Google',
+    _model: 'Pixel 6',
+    _locale: 'en_US',
+    _language: 'en',
+    _cpu: 'aarch64',
+    _lat: '0',
+    _udid: '0000000000000000',
+    _resolution: '1080x2340',
+    _ram: '8000000',
+    _: String(ts),
+    _tz: '0',
+    _network: 'WIFI',
+    _it: String(ts - 100)
+  };
+}
+
+function makeSign(params, pathName) {
+  const keys = Object.keys(params)
+    .filter((k) => params[k] !== undefined && params[k] !== null && params[k] !== '')
+    .sort();
+  const query = keys.map((k) => `${k}=${encodeURIComponent(params[k])}`).join('&');
+  return crypto.createHash('md5').update(pathName + query + SALT).digest('hex');
+}
+
+function signedPath(pathName, extra, ts) {
+  const params = Object.assign(commonParams(ts), extra);
+  params.sign = makeSign(params, pathName);
+  const td = toonData(JSON.stringify(params), ts);
+  return `${pathName}?toon_data=${encodeURIComponent(td)}&toon_s=${ts}`;
+}
+
+function requestRaw(method, pathAndQuery, body = null, agent = defaultAgent) {
+  return new Promise((resolve, reject) => {
+    const headers = {
+      'user-agent': 'Dalvik/2.1.0 (Linux; U; Android 13; Pixel 6)',
+      'toon-network-state': 'true',
+      'accept-encoding': 'identity'
+    };
+    let payload = null;
+    if (body !== null) {
+      payload = Buffer.from(body, 'utf8');
+      headers['content-type'] = 'application/x-www-form-urlencoded';
+      headers['content-length'] = payload.length;
+    }
+    const req = https.request(
+      {
+        hostname: HOST,
+        port: 443,
+        path: pathAndQuery,
+        method,
+        headers,
+        agent,
+        timeout: 10000
+      },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => {
+          resolve({
+            status: res.statusCode || 0,
+            retryAfter: Number(res.headers['retry-after']) || 0,
+            body: Buffer.concat(chunks).toString('utf8')
+          });
+        });
+      }
+    );
+    req.on('timeout', () => req.destroy(new Error('ETIMEDOUT')));
+    req.on('error', reject);
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
+function parseJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return {};
+  }
+}
+
+async function call(pathName, extra = {}, body = null, agent = defaultAgent) {
+  const ts = Math.floor(Date.now() / 1000);
+  const pq = signedPath(pathName, extra, ts);
+  const res = await requestRaw(body !== null ? 'POST' : 'GET', pq, body, agent);
+  return { status: res.status, data: parseJson(res.body) };
+}
+
+async function login(mail, password) {
+  const body = `mail=${encodeURIComponent(mail)}&password=${encodeURIComponent(password)}&type=2`;
+  const { status, data } = await call('/api/users/loginEmail', {}, body);
+  const token = data.access_token || data.data?.access_token || '';
+  const uid = String(data.user_id || data.data?.user_id || data.data?.id || '');
+  const ok = data.status === 'success' && Boolean(token);
+  return {
+    ok,
+    token,
+    uid: uid === 'undefined' ? '' : uid,
+    message: data.message || (ok ? '' : `Upstream HTTP ${status} (server down or blocked)`)
+  };
+}
+
+async function sendCode(email) {
+  const body = `type=2&email=${encodeURIComponent(email)}`;
+  const { data } = await call('/api/v2/passport/verify/sendVerifyCode', {}, body);
+  return {
+    ok: data.status === 'success',
+    message: data.message || ''
+  };
+}
+
+async function register(mail, password, code) {
+  const body =
+    `password=${encodeURIComponent(password)}&code=${encodeURIComponent(code)}` +
+    `&mail=${encodeURIComponent(mail)}&type=1`;
+  const { data } = await call('/api/v2/passport/users/registerWithEmail', {}, body);
+  const token = data.access_token || data.data?.access_token || '';
+  const uid = String(data.user_id || data.data?.user_id || data.data?.id || '');
+  return {
+    ok: data.status === 'success' && Boolean(token),
+    token,
+    uid: uid === 'undefined' ? '' : uid,
+    message: data.message || ''
+  };
+}
+
+async function profile(token) {
+  const { data } = await call('/api/users/profile', token ? { _token: token } : {});
+  return data;
+}
+
+function normalizeNovel(o) {
+  const fe = o.first_episode;
+  const firstEpisodeId =
+    fe && typeof fe === 'object'
+      ? String(fe.id || fe.episode_id || '')
+      : fe != null
+        ? String(fe)
+        : '';
+  const authorObj = o.author && typeof o.author === 'object' ? o.author : null;
+  return {
+    id: String(o.id || ''),
+    title: o.title || '',
+    cover: o.image_url || o.big_image_url || null,
+    episodes: Number(o.open_episodes_count || 0),
+    watch: Number(o.watch_count || 0),
+    isEnd: Boolean(o.is_end),
+    author: authorObj ? authorObj.name || '' : String(o.author || ''),
+    firstEpisodeId
+  };
+}
+
+async function search(token, word, page = 0) {
+  const extra = { word: String(word), type: '0', page: String(page) };
+  if (token) extra._token = token;
+  const { data } = await call('/api/v2/mangatoon-api/search/list', extra);
+  const list = Array.isArray(data.data) ? data.data : [];
+  return list.map(normalizeNovel).filter((n) => n.id && n.firstEpisodeId);
+}
+
+async function detail(token, contentId) {
+  const extra = { content_id: String(contentId) };
+  if (token) extra._token = token;
+  const { data } = await call('/api/content/detail', extra);
+  const row = data.data || data;
+  return row && row.id ? normalizeNovel(row) : null;
+}
+
+async function readPage(token, episodeId, cache, agent) {
+  const ts = Math.floor(Date.now() / 1000);
+  const ep = String(episodeId);
+  if (!cache || cache.ts !== ts || cache.ep !== ep || cache.token !== token) {
+    const extra = { id: ep, prefetch: '1' };
+    if (token) extra._token = token;
+    cache.ts = ts;
+    cache.ep = ep;
+    cache.token = token;
+    cache.pq = signedPath('/api/fictions/content', extra, ts);
+  }
+  const res = await requestRaw('GET', cache.pq, null, agent);
+  const json = parseJson(res.body);
+  return {
+    ok: res.status === 200 && json.status === 'success',
+    status: res.status,
+    retryAfter: res.retryAfter || 0,
+    message: json.message || '',
+    errorCode: json.error_code || 0
+  };
+}
+
+module.exports = {
+  login,
+  sendCode,
+  register,
+  profile,
+  search,
+  detail,
+  readPage
+};
