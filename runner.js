@@ -23,6 +23,9 @@ class ViewRunner extends EventEmitter {
       fail: 0,
       retried: 0,
       blocked: false,
+      proxies: 0,
+      proxyMode: '',
+      proxySwitches: 0,
       startedAt: 0,
       endedAt: 0,
       workers: []
@@ -47,13 +50,16 @@ class ViewRunner extends EventEmitter {
       fail: s.fail,
       retried: s.retried,
       blocked: s.blocked,
+      proxies: s.proxies,
+      proxyMode: s.proxyMode,
+      proxySwitches: s.proxySwitches,
       elapsedMs: s.startedAt ? elapsedMs : 0,
       rate,
       workers: s.workers.map((w) => ({ ...w }))
     };
   }
 
-  start({ token, episodeId, totalViews, processes, novel = null, retries = 4 }) {
+  start({ token, episodeId, totalViews, processes, novel = null, retries = 4, proxy = null }) {
     if (this.state.running) {
       throw new Error('A run is already active');
     }
@@ -99,6 +105,9 @@ class ViewRunner extends EventEmitter {
       fail: 0,
       retried: 0,
       blocked: false,
+      proxies: proxy && Array.isArray(proxy.list) ? proxy.list.length : 0,
+      proxyMode: proxy ? proxy.mode : '',
+      proxySwitches: 0,
       startedAt: Date.now(),
       endedAt: 0,
       workers
@@ -145,6 +154,7 @@ class ViewRunner extends EventEmitter {
           this.state.ok += okCount;
           this.state.fail += failCount;
           this.state.retried += Number(msg.retried || 0);
+          this.state.proxySwitches += Number(msg.switches || 0);
           if (msg.blocked && !this.state.blocked) {
             this.state.blocked = true;
             this.stop();
@@ -163,7 +173,8 @@ class ViewRunner extends EventEmitter {
         episodeId: String(episodeId),
         count: w.target,
         lanes: w.lanes,
-        retries
+        retries,
+        proxy
       });
     }
 

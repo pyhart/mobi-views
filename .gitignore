@@ -7,3 +7,6 @@
 .context.md
 node_modules/
 *.log
+
+# proxy list (may contain credentials)
+.proxies.json

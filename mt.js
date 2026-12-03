@@ -134,9 +134,9 @@ async function call(pathName, extra = {}, body = null, agent = defaultAgent) {
   return { status: res.status, data: parseJson(res.body) };
 }
 
-async function login(mail, password) {
+async function login(mail, password, agent) {
   const body = `mail=${encodeURIComponent(mail)}&password=${encodeURIComponent(password)}&type=2`;
-  const { status, data } = await call('/api/users/loginEmail', {}, body);
+  const { status, data } = await call('/api/users/loginEmail', {}, body, agent);
   const token = data.access_token || data.data?.access_token || '';
   const uid = String(data.user_id || data.data?.user_id || data.data?.id || '');
   const ok = data.status === 'success' && Boolean(token);
@@ -172,8 +172,8 @@ async function register(mail, password, code) {
   };
 }
 
-async function profile(token) {
-  const { data } = await call('/api/users/profile', token ? { _token: token } : {});
+async function profile(token, agent) {
+  const { data } = await call('/api/users/profile', token ? { _token: token } : {}, null, agent);
   return data;
 }
 
@@ -198,18 +198,18 @@ function normalizeNovel(o) {
   };
 }
 
-async function search(token, word, page = 0) {
+async function search(token, word, page = 0, agent) {
   const extra = { word: String(word), type: '0', page: String(page) };
   if (token) extra._token = token;
-  const { data } = await call('/api/v2/mangatoon-api/search/list', extra);
+  const { data } = await call('/api/v2/mangatoon-api/search/list', extra, null, agent);
   const list = Array.isArray(data.data) ? data.data : [];
   return list.map(normalizeNovel).filter((n) => n.id && n.firstEpisodeId);
 }
 
-async function detail(token, contentId) {
+async function detail(token, contentId, agent) {
   const extra = { content_id: String(contentId) };
   if (token) extra._token = token;
-  const { data } = await call('/api/content/detail', extra);
+  const { data } = await call('/api/content/detail', extra, null, agent);
   const row = data.data || data;
   return row && row.id ? normalizeNovel(row) : null;
 }
