@@ -1,5 +1,6 @@
 const https = require('https');
 const { readPage } = require('./mt');
+const { ProxyPool } = require('./proxy');
 
 const agent = new https.Agent({
   keepAlive: true,
@@ -7,6 +8,7 @@ const agent = new https.Agent({
   keepAliveMsecs: 30000
 });
 
+let pool = null; // a ProxyPool when proxies are configured, otherwise null (direct)
 let stopped = false;
 let blocked = false; // server said access is restricted (error_code -103)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -22,9 +24,14 @@ function isRetryable(res) {
 async function attemptView(token, episodeId, cache, retries, ctl) {
   let last = { ok: false, status: 0 };
   for (let attempt = 0; attempt <= retries && !stopped; attempt++) {
+    // Pick a lane to go out on: a pooled proxy, or direct when pool.pick() yields null.
+    const it = pool ? pool.pick() : null;
+    const useAgent = it ? pool.agentOf(it) : agent;
+    let proxyBroke = false;
     try {
-      last = await readPage(token, episodeId, cache, agent);
-    } catch {
+      last = await readPage(token, episodeId, cache, useAgent);
+    } catch (e) {
+      proxyBroke = Boolean(it && e && e.proxyFail);
       last = { ok: false, status: 0 };
     }
     if (last.errorCode === -103) {
@@ -33,10 +40,13 @@ async function attemptView(token, episodeId, cache, retries, ctl) {
       return { ok: false, retried: 0, blocked: true };
     }
     if (last.ok) {
+      if (it) pool.good(it);
       ctl.onSuccess();
       return { ok: true, retried: attempt };
     }
     const retryable = isRetryable(last);
+    // Fail the proxy itself on a tunnel error; treat target 429/5xx as soft pressure on it.
+    if (it) pool.bad(it, proxyBroke || last.status === 0);
     if (retryable) ctl.onPressure();
     // 200 with an error body (e.g. soft rate limit) gets one extra chance
     const softRetry = last.status === 200 && attempt < 1;
@@ -79,12 +89,17 @@ process.on('message', async (msg) => {
   if (msg.type === 'stop') {
     stopped = true;
     agent.destroy();
+    if (pool) pool.destroy();
     return;
   }
   if (msg.type !== 'start') return;
 
-  const { id, token, episodeId, count, lanes = 1 } = msg;
+  const { id, token, episodeId, count, lanes = 1, proxy = null } = msg;
   const retries = Math.max(0, Math.min(8, Number(msg.retries ?? 4)));
+  if (proxy && Array.isArray(proxy.list) && proxy.list.length) {
+    pool = new ProxyPool(proxy);
+  }
+  let sentSwitches = 0;
   const cache = {};
   const laneCount = Math.max(1, Math.min(count, lanes));
   const ctl = makeController(laneCount);
@@ -101,8 +116,10 @@ process.on('message', async (msg) => {
       flushTimer = null;
     }
     if (!dOk && !dFail) return;
+    let dSwitch = 0;
+    if (pool) { dSwitch = pool.switches - sentSwitches; sentSwitches = pool.switches; }
     if (process.connected) {
-      process.send({ type: 'tick', id, ok: dOk, fail: dFail, retried: dRetry, limit: ctl.limit, blocked });
+      process.send({ type: 'tick', id, ok: dOk, fail: dFail, retried: dRetry, limit: ctl.limit, switches: dSwitch, blocked });
     }
     dOk = 0;
     dFail = 0;
@@ -136,6 +153,7 @@ process.on('message', async (msg) => {
   await Promise.all(tasks);
   flush();
   agent.destroy();
+  if (pool) pool.destroy();
 
   if (process.connected) process.send({ type: 'done', id });
   process.exit(0);

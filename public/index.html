@@ -168,6 +168,9 @@
                 <div class="stat"><span>Elapsed</span><strong id="mTime">0.0s</strong></div>
               </div>
               <p id="retryNote" class="foot hidden"></p>
+              <div id="proxyNote" class="proxy-note hidden">
+                <span class="dot"></span><span id="proxyNoteText"></span>
+              </div>
               <div id="workersWrap" class="workers hidden">
                 <div id="workersTitle" class="workers-title"></div>
                 <div id="workersGrid" class="workers-grid"></div>
@@ -217,6 +220,30 @@
         <div class="group-title">Behaviour</div>
         <div class="group">
           <label class="row-item"><span>Notify when finished</span><input id="optNotify" class="switch" type="checkbox"></label>
+        </div>
+
+        <div class="group-title">Proxies</div>
+        <div class="group">
+          <label class="row-item"><span>Route views through proxies</span><input id="proxyEnabled" class="switch" type="checkbox"></label>
+          <div class="row-item">
+            <span>When one fails</span>
+            <div class="segmented mini" id="proxyModeSeg">
+              <button class="seg" data-pmode="failover" type="button">Switch over</button>
+              <button class="seg" data-pmode="rotate" type="button">Rotate</button>
+              <span class="seg-thumb"></span>
+            </div>
+          </div>
+          <label class="row-item"><span>Fall back to a direct connection<small class="inl">uses your real IP if every proxy is down — off keeps you fully masked</small></span><input id="proxyFallback" class="switch" type="checkbox"></label>
+          <div class="row-item col">
+            <div class="between"><span>Proxy list</span><b id="proxyCount" class="chip">0</b></div>
+            <textarea id="proxyList" class="proxy-area" spellcheck="false" placeholder="One per line, e.g.&#10;198.199.86.11:1081&#10;socks5://user:pass@1.2.3.4:1080&#10;152.70.237.238:3129"></textarea>
+            <small>SOCKS5, SOCKS4 and HTTP are all supported. No scheme? The type is detected for you. Optional <b>user:pass@</b> for private proxies.</small>
+          </div>
+          <div class="row-item proxy-actions">
+            <button id="proxySave" class="btn primary sm" type="button">Save</button>
+            <button id="proxyTest" class="btn ghost sm" type="button">Test all</button>
+          </div>
+          <div id="proxyResults" class="proxy-results hidden"></div>
         </div>
 
         <div class="group-title">App</div>

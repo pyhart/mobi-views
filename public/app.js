@@ -81,7 +81,7 @@ function showTab(name) {
   window.scrollTo({ top: 0 });
   if (name === 'history') loadHistory();
   if (name === 'profile') { loadProfile(); loadHistory(); }
-  if (name === 'settings') requestAnimationFrame(refreshThumbs);
+  if (name === 'settings') { loadProxy(); requestAnimationFrame(refreshThumbs); }
 }
 $$('[data-tab]').forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
 $$('[data-go]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); showTab(b.dataset.go); }));
@@ -274,6 +274,87 @@ function bindSettings() {
   $('procsInput').value = settings.defProcs;
 }
 
+/* ---------------- proxies ---------------- */
+let proxyMode = 'failover';
+function setProxyMode(m) {
+  proxyMode = m === 'rotate' ? 'rotate' : 'failover';
+  $$('#proxyModeSeg .seg').forEach((b) => b.classList.toggle('active', b.dataset.pmode === proxyMode));
+  requestAnimationFrame(() => moveThumb($('proxyModeSeg')));
+}
+$$('#proxyModeSeg .seg').forEach((b) => (b.onclick = () => setProxyMode(b.dataset.pmode)));
+
+async function loadProxy() {
+  let c;
+  try { c = await api('/api/proxy'); } catch { return; }
+  $('proxyEnabled').checked = c.enabled;
+  $('proxyFallback').checked = c.fallbackDirect;
+  $('proxyCount').textContent = c.count;
+  $('proxyList').value = (c.proxies || []).join('\n');
+  setProxyMode(c.mode);
+}
+
+async function saveProxy(silent) {
+  const body = {
+    enabled: $('proxyEnabled').checked,
+    mode: proxyMode,
+    fallbackDirect: $('proxyFallback').checked,
+    text: $('proxyList').value
+  };
+  const r = await post('/api/proxy', body);
+  $('proxyCount').textContent = r.count;
+  $('proxyList').value = (r.proxies || []).join('\n');
+  if (!silent) {
+    let msg = `Saved ${r.count} prox${r.count === 1 ? 'y' : 'ies'}`;
+    if (r.invalid) msg += ` · ${r.invalid} line${r.invalid === 1 ? '' : 's'} skipped`;
+    toast(msg);
+  }
+  return r;
+}
+$('proxySave').onclick = async () => {
+  const btn = $('proxySave');
+  btn.disabled = true;
+  try { await saveProxy(false); } catch (err) { toast(err.message); } finally { btn.disabled = false; }
+};
+// Persist quietly when the toggles flip so a run picks them up without a Save tap.
+$('proxyEnabled').onchange = () => saveProxy(true).catch(() => {});
+$('proxyFallback').onchange = () => saveProxy(true).catch(() => {});
+
+function renderProxyResults(results) {
+  const box = $('proxyResults');
+  box.innerHTML = '';
+  box.classList.toggle('hidden', !results.length);
+  for (const r of results) {
+    const row = document.createElement('div');
+    row.className = 'proxy-res ' + (r.ok ? 'up' : 'down');
+    const dot = document.createElement('span'); dot.className = 'pr-dot';
+    const name = document.createElement('span'); name.className = 'pr-name'; name.textContent = r.proxy;
+    const info = document.createElement('span'); info.className = 'pr-info';
+    info.textContent = r.ok ? `${r.proto || 'ok'} · ${r.ms}ms` : (r.error || 'failed');
+    row.append(dot, name, info);
+    box.appendChild(row);
+  }
+}
+$('proxyTest').onclick = async () => {
+  const btn = $('proxyTest');
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Testing…';
+  $('proxyResults').classList.add('hidden');
+  try {
+    // Test exactly what is in the box right now, saved or not.
+    const r = await post('/api/proxy/test', { text: $('proxyList').value });
+    renderProxyResults(r.results || []);
+    if (!r.results || !r.results.length) toast('Add some proxies first.');
+    else {
+      const up = r.results.filter((x) => x.ok).length;
+      toast(`${up} of ${r.results.length} working`);
+    }
+  } catch (err) { toast(err.message); } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+};
+
 /* ---------------- target / search ---------------- */
 function makeCover(url, w) {
   if (!url) return null;
@@ -456,6 +537,14 @@ function renderState(s) {
   const rn = $('retryNote');
   rn.classList.toggle('hidden', !s.retried);
   if (s.retried) rn.textContent = `${fmt(s.retried)} views recovered after automatic retry`;
+
+  const pn = $('proxyNote');
+  pn.classList.toggle('hidden', !s.proxies);
+  if (s.proxies) {
+    const mode = s.proxyMode === 'rotate' ? 'Rotating' : 'Failover';
+    const sw = s.proxySwitches ? ` · ${fmt(s.proxySwitches)} switch${s.proxySwitches === 1 ? '' : 'es'}` : '';
+    $('proxyNoteText').textContent = `${mode} across ${s.proxies} prox${s.proxies === 1 ? 'y' : 'ies'}${sw}`;
+  }
 
   renderWorkers(s);
 

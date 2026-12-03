@@ -1,11 +1,14 @@
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const http = require('http');
 const mt = require('./mt');
 const { ViewRunner } = require('./runner');
+const proxyLib = require('./proxy');
 
 const PORT = Number(process.env.PORT || 8799);
 const SESSION_FILE = path.join(__dirname, '.session.json');
+const PROXY_FILE = path.join(__dirname, '.proxies.json');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
 const MIME = {
@@ -47,6 +50,93 @@ function addHistory(s) {
   try {
     fs.writeFileSync(HISTORY_FILE, JSON.stringify(list.slice(0, 100), null, 2));
   } catch {}
+}
+
+/* ---------------- proxy config ---------------- */
+// Shape on disk: { enabled, mode: 'failover'|'rotate', fallbackDirect, proxies: [{host,port,proto,user,pass}] }
+function loadProxyConfig() {
+  try {
+    const c = JSON.parse(fs.readFileSync(PROXY_FILE, 'utf8'));
+    return {
+      enabled: Boolean(c.enabled),
+      mode: c.mode === 'rotate' ? 'rotate' : 'failover',
+      fallbackDirect: Boolean(c.fallbackDirect),
+      proxies: Array.isArray(c.proxies) ? c.proxies : []
+    };
+  } catch {
+    // fallbackDirect defaults OFF: the point of proxies is to never expose the real IP.
+    return { enabled: false, mode: 'failover', fallbackDirect: false, proxies: [] };
+  }
+}
+
+function saveProxyConfig(c) {
+  try { fs.writeFileSync(PROXY_FILE, JSON.stringify(c, null, 2)); } catch {}
+}
+
+// A proxy line as the user sees it, with any password hidden.
+function proxyLabel(p) {
+  const scheme = p.proto && p.proto !== 'auto' ? `${p.proto}://` : '';
+  const cred = p.user ? `${p.user}:••@` : '';
+  return `${scheme}${cred}${p.host}:${p.port}`;
+}
+
+// The payload workers need to run a proxied job, or null when direct.
+function activeProxyPayload() {
+  const c = loadProxyConfig();
+  if (!c.enabled || !c.proxies.length) return null;
+  return { mode: c.mode, fallbackDirect: c.fallbackDirect, list: c.proxies };
+}
+
+// One real request before a run so a bad token / episode fails fast.
+// When proxies are on, this probes them (never the real IP). The bar to start is the
+// same one "Test all" uses — a proxy whose tunnel reaches the host — so a green proxy
+// always lets you start, and the run's own retry/failover handles per-view flakiness.
+// It still blocks on a dead session, and when NOTHING connects at all.
+async function preflight(token, episodeId, proxy) {
+  if (!proxy) return mt.readPage(token, episodeId, {}, undefined);
+
+  const list = proxy.list.slice();
+  let cursor = 0;
+  let good = null;       // a proxy returned a healthy page (best case)
+  let authErr = null;    // a definitive account error (e.g. expired session): more proxies won't help
+  let reachable = false; // at least one proxy tunnel reaches the host — same bar as "Test all"
+
+  async function lane() {
+    while (cursor < list.length && !good && !authErr) {
+      const p = list[cursor++];
+      // 1) Full page read: catches a healthy page or a dead session fast.
+      const ag = new proxyLib.ProxyAgent({ ...p });
+      let read = null;
+      try { read = await mt.readPage(token, episodeId, {}, ag); }
+      catch { /* flaky at the page read; fall through to a plain reachability check */ }
+      finally { ag.destroy(); }
+      if (read) {
+        if (read.ok) { good = read; break; }
+        reachable = true; // a reply came back, so the tunnel works
+        if (read.errorCode === -1000) { authErr = read; break; }
+        continue;
+      }
+      // 2) The page read threw. Is the tunnel itself reachable (what Test all checks)?
+      if (!reachable) {
+        const t = await proxyLib.testProxy({ ...p }).catch(() => ({ ok: false }));
+        if (t.ok) reachable = true;
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(8, list.length) }, lane));
+
+  if (good) return good;
+  if (authErr) return authErr;
+  // A green proxy can reach the host: let the run start and retry per view.
+  if (reachable) return { ok: true, status: 200, viaProxyTunnel: true };
+  // Nothing connected. Only touch the real IP if the user explicitly opted in.
+  if (proxy.fallbackDirect) return mt.readPage(token, episodeId, {}, undefined);
+  return {
+    ok: false,
+    status: 0,
+    proxyAllDown: true,
+    message: 'None of your proxies could reach the server right now. Re-test them in Settings — free proxies drop in and out.'
+  };
 }
 
 const runner = new ViewRunner();
@@ -166,11 +256,14 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'POST' && url.pathname === '/api/login') {
       const body = await readBody(req);
+      // Sign-in goes direct: it is a one-off, low-rate call that must be reliable.
+      // Only the high-volume view requests are rate-limited, so only those use proxies.
       if (body.token) {
-        const p = await mt.profile(String(body.token).trim());
+        const tk = String(body.token).trim();
+        const p = await mt.profile(tk);
         if (p.status !== 'success') return json(res, 401, { ok: false, message: 'Invalid token' });
         const s = {
-          token: String(body.token).trim(),
+          token: tk,
           email: p.data?.email || '',
           nickname: p.data?.nickname || '',
           uid: String(p.data?.id || '')
@@ -254,9 +347,9 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/profile') {
       const s = loadSession();
       if (!s?.token) return json(res, 401, { error: 'Not signed in' });
-      const p = await mt.profile(s.token);
+      const p = await mt.profile(s.token).catch(() => ({ status: 'error' }));
       if (p.status !== 'success') {
-        // Upstream hiccup: fall back to the cached identity instead of failing the page
+        // Upstream hiccup: show the cached identity instead of failing the page
         return json(res, 200, {
           nickname: s.nickname, email: s.email, uid: s.uid, avatar: '',
           tokenMasked: maskToken(s.token), stale: true
@@ -280,6 +373,53 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/api/history/clear') {
       try { fs.unlinkSync(HISTORY_FILE); } catch {}
       return json(res, 200, { ok: true });
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/proxy') {
+      const c = loadProxyConfig();
+      return json(res, 200, {
+        enabled: c.enabled,
+        mode: c.mode,
+        fallbackDirect: c.fallbackDirect,
+        count: c.proxies.length,
+        proxies: c.proxies.map(proxyLabel)
+      });
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/proxy') {
+      const body = await readBody(req);
+      const { list, invalid } = proxyLib.parseList(String(body.text || ''));
+      const c = {
+        enabled: Boolean(body.enabled),
+        mode: body.mode === 'rotate' ? 'rotate' : 'failover',
+        fallbackDirect: Boolean(body.fallbackDirect),
+        proxies: list
+      };
+      saveProxyConfig(c);
+      return json(res, 200, {
+        ok: true,
+        enabled: c.enabled,
+        mode: c.mode,
+        fallbackDirect: c.fallbackDirect,
+        count: list.length,
+        invalid,
+        proxies: list.map(proxyLabel)
+      });
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/proxy/test') {
+      const body = await readBody(req);
+      let list;
+      if (typeof body.text === 'string' && body.text.trim()) {
+        list = proxyLib.parseList(body.text).list;
+      } else {
+        list = loadProxyConfig().proxies;
+      }
+      if (!list.length) return json(res, 200, { results: [] });
+      const results = await proxyLib.testAll(list);
+      return json(res, 200, {
+        results: list.map((p, i) => ({ proxy: proxyLabel(p), ...results[i] }))
+      });
     }
 
     if (req.method === 'GET' && url.pathname === '/api/status') {
@@ -310,10 +450,13 @@ const server = http.createServer(async (req, res) => {
       }
       if (runner.getState().running) return json(res, 409, { error: 'A run is already active' });
       const retries = Math.max(0, Math.min(8, Math.floor(Number(body.retries ?? 4))));
-      // Preflight: one real request so a bad token / episode fails fast, not after N failures
-      const probe = await mt.readPage(s.token, episodeId, {}, undefined).catch((e) => ({ ok: false, status: 0, message: e.message }));
+      const proxy = activeProxyPayload();
+      // Preflight: one real request so a bad token / episode fails fast, not after N failures.
+      // When proxies are on, probe through a working one so a direct block does not stop the run.
+      const probe = await preflight(s.token, episodeId, proxy).catch((e) => ({ ok: false, status: 0, message: e.message }));
       if (!probe.ok) {
-        const why = probe.status === 0 ? 'Cannot reach the MangaToon server'
+        const why = probe.proxyAllDown ? 'None of your proxies could reach the server. Test them in Settings.'
+          : probe.status === 0 ? 'Cannot reach the MangaToon server'
           : probe.status >= 500 ? `MangaToon server error (HTTP ${probe.status}), try again shortly`
           : probe.errorCode === -1000 ? 'Session expired - please sign in again'
           : probe.message || `Episode rejected (HTTP ${probe.status})`;
@@ -325,6 +468,7 @@ const server = http.createServer(async (req, res) => {
         totalViews,
         processes,
         retries,
+        proxy,
         novel: body.novel || null
       });
       return json(res, 200, state);
@@ -346,6 +490,34 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => {
-  process.stdout.write(`mobi-views running on http://localhost:${PORT}\n`);
+// The LAN IPv4 addresses so another device on the same Wi-Fi can open the page.
+function lanAddresses() {
+  const out = [];
+  const ifaces = os.networkInterfaces();
+  for (const name of Object.keys(ifaces)) {
+    for (const ni of ifaces[name] || []) {
+      if (ni.family === 'IPv4' && !ni.internal) out.push(ni.address);
+    }
+  }
+  return out;
+}
+
+// Listen on 0.0.0.0 so the page is reachable from phones/other devices on the network.
+server.listen(PORT, '0.0.0.0', () => {
+  const lines = [
+    '',
+    `  mobi-views  ready`,
+    '',
+    `  Local:    http://localhost:${PORT}`
+  ];
+  const lan = lanAddresses();
+  if (lan.length) {
+    for (const ip of lan) lines.push(`  Network:  http://${ip}:${PORT}`);
+  } else {
+    lines.push(`  Network:  (no LAN address found — are you connected to Wi-Fi?)`);
+  }
+  lines.push('');
+  lines.push('  Open a Network URL on another device on the same Wi-Fi.');
+  lines.push('');
+  process.stdout.write(lines.join('\n') + '\n');
 });
