@@ -101,7 +101,8 @@ async function ensureAuth(rl) {
         process.stdout.write('Enter a valid email\n');
         continue;
       }
-      const sent = await mt.sendCode(mail);
+      const device = mt.randomDevice();
+      const sent = await mt.sendCode(mail, device);
       if (!sent.ok) {
         process.stdout.write(`Could not send OTP: ${sent.message || 'failed'}\n`);
         continue;
@@ -110,14 +111,16 @@ async function ensureAuth(rl) {
       const code = await ask(rl, 'OTP code: ');
       const password = await ask(rl, 'Password: ');
       if (!code || !password) continue;
-      const reg = await mt.register(mail, password, code);
+      const reg = await mt.register(mail, password, code, device);
       if (reg.ok) {
-        const p = await mt.profile(reg.token);
+        const p = await mt.profile(reg.token, undefined, reg.device);
         const s = {
           token: reg.token,
           email: mail,
           nickname: p.data?.nickname || '',
-          uid: reg.uid || String(p.data?.id || '')
+          uid: reg.uid || String(p.data?.id || ''),
+          udid: reg.udid,
+          device: reg.device
         };
         saveSession(s);
         process.stdout.write(`Account created (${s.nickname || mail})\n`);

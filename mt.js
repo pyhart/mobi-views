@@ -40,21 +40,51 @@ function toonData(jsonStr, ts) {
   return out;
 }
 
-function commonParams(ts) {
+function randomUdid() {
+  return crypto.randomBytes(8).toString('hex');
+}
+
+const DEVICE_PROFILES = [
+  { _brand: 'Google', _model: 'Pixel 6', _ov: '13', _resolution: '1080x2400', _ram: '8000000' },
+  { _brand: 'Google', _model: 'Pixel 7', _ov: '14', _resolution: '1080x2400', _ram: '8000000' },
+  { _brand: 'Google', _model: 'Pixel 8', _ov: '14', _resolution: '1080x2400', _ram: '8000000' },
+  { _brand: 'Google', _model: 'Pixel 7a', _ov: '13', _resolution: '1080x2400', _ram: '8000000' },
+  { _brand: 'samsung', _model: 'SM-S911B', _ov: '14', _resolution: '1080x2340', _ram: '8000000' },
+  { _brand: 'samsung', _model: 'SM-S918B', _ov: '14', _resolution: '1440x3088', _ram: '12000000' },
+  { _brand: 'samsung', _model: 'SM-A546B', _ov: '13', _resolution: '1080x2340', _ram: '8000000' },
+  { _brand: 'samsung', _model: 'SM-G991B', _ov: '13', _resolution: '1080x2400', _ram: '8000000' },
+  { _brand: 'Xiaomi', _model: '22101316G', _ov: '13', _resolution: '1080x2400', _ram: '8000000' },
+  { _brand: 'Xiaomi', _model: '23049PCD8G', _ov: '14', _resolution: '1080x2400', _ram: '12000000' },
+  { _brand: 'Redmi', _model: '2201117TY', _ov: '12', _resolution: '1080x2400', _ram: '6000000' },
+  { _brand: 'OnePlus', _model: 'CPH2449', _ov: '14', _resolution: '1440x3216', _ram: '12000000' },
+  { _brand: 'OnePlus', _model: 'NE2215', _ov: '13', _resolution: '1440x3216', _ram: '8000000' },
+  { _brand: 'OPPO', _model: 'CPH2521', _ov: '13', _resolution: '1080x2412', _ram: '8000000' },
+  { _brand: 'vivo', _model: 'V2250', _ov: '13', _resolution: '1080x2400', _ram: '8000000' },
+  { _brand: 'motorola', _model: 'moto g84 5G', _ov: '13', _resolution: '1080x2400', _ram: '12000000' }
+];
+
+function randomDevice() {
+  const base = DEVICE_PROFILES[crypto.randomInt(DEVICE_PROFILES.length)];
+  return { ...base, _udid: randomUdid() };
+}
+
+const DEFAULT_DEVICE = randomDevice();
+
+function commonParams(ts, device = DEFAULT_DEVICE) {
   return {
     _package: 'mobi.mangatoon.comics.aphone',
     _v: '3.39.05',
     _vc: '25755',
-    _ov: '13',
-    _brand: 'Google',
-    _model: 'Pixel 6',
+    _ov: device._ov,
+    _brand: device._brand,
+    _model: device._model,
     _locale: 'en_US',
     _language: 'en',
     _cpu: 'aarch64',
     _lat: '0',
-    _udid: '0000000000000000',
-    _resolution: '1080x2340',
-    _ram: '8000000',
+    _udid: device._udid,
+    _resolution: device._resolution,
+    _ram: device._ram,
     _: String(ts),
     _tz: '0',
     _network: 'WIFI',
@@ -70,17 +100,17 @@ function makeSign(params, pathName) {
   return crypto.createHash('md5').update(pathName + query + SALT).digest('hex');
 }
 
-function signedPath(pathName, extra, ts) {
-  const params = Object.assign(commonParams(ts), extra);
+function signedPath(pathName, extra, ts, device = DEFAULT_DEVICE) {
+  const params = Object.assign(commonParams(ts, device), extra);
   params.sign = makeSign(params, pathName);
   const td = toonData(JSON.stringify(params), ts);
   return `${pathName}?toon_data=${encodeURIComponent(td)}&toon_s=${ts}`;
 }
 
-function requestRaw(method, pathAndQuery, body = null, agent = defaultAgent) {
+function requestRaw(method, pathAndQuery, body = null, agent = defaultAgent, device = DEFAULT_DEVICE) {
   return new Promise((resolve, reject) => {
     const headers = {
-      'user-agent': 'Dalvik/2.1.0 (Linux; U; Android 13; Pixel 6)',
+      'user-agent': `Dalvik/2.1.0 (Linux; U; Android ${device._ov}; ${device._model})`,
       'toon-network-state': 'true',
       'accept-encoding': 'identity'
     };
@@ -127,10 +157,10 @@ function parseJson(text) {
   }
 }
 
-async function call(pathName, extra = {}, body = null, agent = defaultAgent) {
+async function call(pathName, extra = {}, body = null, agent = defaultAgent, device = DEFAULT_DEVICE) {
   const ts = Math.floor(Date.now() / 1000);
-  const pq = signedPath(pathName, extra, ts);
-  const res = await requestRaw(body !== null ? 'POST' : 'GET', pq, body, agent);
+  const pq = signedPath(pathName, extra, ts, device);
+  const res = await requestRaw(body !== null ? 'POST' : 'GET', pq, body, agent, device);
   return { status: res.status, data: parseJson(res.body) };
 }
 
@@ -148,32 +178,44 @@ async function login(mail, password, agent) {
   };
 }
 
-async function sendCode(email) {
+function normalizeDevice(device) {
+  if (typeof device === 'string') return { ...DEFAULT_DEVICE, _udid: device };
+  return device || randomDevice();
+}
+
+async function sendCode(email, device = randomDevice()) {
+  const dev = normalizeDevice(device);
   const body = `type=2&email=${encodeURIComponent(email)}`;
-  const { data } = await call('/api/v2/passport/verify/sendVerifyCode', {}, body);
+  const { data } = await call('/api/v2/passport/verify/sendVerifyCode', {}, body, defaultAgent, dev);
   return {
     ok: data.status === 'success',
+    device: dev,
+    udid: dev._udid,
     message: data.message || ''
   };
 }
 
-async function register(mail, password, code) {
+async function register(mail, password, code, device = randomDevice()) {
+  const dev = normalizeDevice(device);
   const body =
     `password=${encodeURIComponent(password)}&code=${encodeURIComponent(code)}` +
     `&mail=${encodeURIComponent(mail)}&type=1`;
-  const { data } = await call('/api/v2/passport/users/registerWithEmail', {}, body);
+  const { data } = await call('/api/v2/passport/users/registerWithEmail', {}, body, defaultAgent, dev);
   const token = data.access_token || data.data?.access_token || '';
   const uid = String(data.user_id || data.data?.user_id || data.data?.id || '');
   return {
     ok: data.status === 'success' && Boolean(token),
     token,
     uid: uid === 'undefined' ? '' : uid,
+    device: dev,
+    udid: dev._udid,
     message: data.message || ''
   };
 }
 
-async function profile(token, agent) {
-  const { data } = await call('/api/users/profile', token ? { _token: token } : {}, null, agent);
+async function profile(token, agent = defaultAgent, device = DEFAULT_DEVICE) {
+  const dev = typeof device === 'string' ? { ...DEFAULT_DEVICE, _udid: device } : device;
+  const { data } = await call('/api/users/profile', token ? { _token: token } : {}, null, agent, dev);
   return data;
 }
 
@@ -237,6 +279,8 @@ async function readPage(token, episodeId, cache, agent) {
 }
 
 module.exports = {
+  randomUdid,
+  randomDevice,
   login,
   sendCode,
   register,

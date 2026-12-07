@@ -21,6 +21,7 @@ const MIME = {
   '.webmanifest': 'application/manifest+json; charset=utf-8'
 };
 const HISTORY_FILE = path.join(__dirname, '.history.json');
+const pendingRegisterDevices = new Map();
 
 function loadHistory() {
   try {
@@ -293,7 +294,9 @@ const server = http.createServer(async (req, res) => {
       if (!email || !email.includes('@')) {
         return json(res, 400, { ok: false, message: 'Valid email required' });
       }
-      const r = await mt.sendCode(email);
+      const device = mt.randomDevice();
+      pendingRegisterDevices.set(email.toLowerCase(), device);
+      const r = await mt.sendCode(email, device);
       if (!r.ok) return json(res, 400, { ok: false, message: r.message || 'Could not send OTP' });
       return json(res, 200, { ok: true, message: r.message || 'OTP sent' });
     }
@@ -306,14 +309,19 @@ const server = http.createServer(async (req, res) => {
       if (!email || !password || !code) {
         return json(res, 400, { ok: false, message: 'Email, OTP code and password required' });
       }
-      const reg = await mt.register(email, password, code);
+      const key = email.toLowerCase();
+      const device = pendingRegisterDevices.get(key) || mt.randomDevice();
+      pendingRegisterDevices.delete(key);
+      const reg = await mt.register(email, password, code, device);
       if (!reg.ok) return json(res, 400, { ok: false, message: reg.message || 'Registration failed' });
-      const p = await mt.profile(reg.token);
+      const p = await mt.profile(reg.token, undefined, reg.device);
       const s = {
         token: reg.token,
         email,
         nickname: p.data?.nickname || '',
-        uid: reg.uid || String(p.data?.id || '')
+        uid: reg.uid || String(p.data?.id || ''),
+        udid: reg.udid,
+        device: reg.device
       };
       saveSession(s);
       return json(res, 200, { ok: true, email: s.email, nickname: s.nickname, uid: s.uid });
