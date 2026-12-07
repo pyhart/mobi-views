@@ -81,6 +81,20 @@ function proxyLabel(p) {
   return `${scheme}${cred}${p.host}:${p.port}`;
 }
 
+// The UI shows saved proxies with the password masked (user:••@host:port). When that text is
+// sent back, restore the real password from the saved entry instead of storing the mask.
+const MASK = '••';
+function parseProxyText(text) {
+  const saved = loadProxyConfig().proxies;
+  const res = proxyLib.parseList(String(text || ''));
+  res.list = res.list.map((p) => {
+    if (p.pass !== MASK) return p;
+    const old = saved.find((s) => s.host === p.host && s.port === p.port && s.user === p.user);
+    return { ...p, pass: old ? old.pass : '' };
+  });
+  return res;
+}
+
 // The payload workers need to run a proxied job, or null when direct.
 function activeProxyPayload() {
   const c = loadProxyConfig();
@@ -396,7 +410,7 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'POST' && url.pathname === '/api/proxy') {
       const body = await readBody(req);
-      const { list, invalid } = proxyLib.parseList(String(body.text || ''));
+      const { list, invalid } = parseProxyText(body.text);
       const c = {
         enabled: Boolean(body.enabled),
         mode: body.mode === 'rotate' ? 'rotate' : 'failover',
@@ -419,7 +433,7 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req);
       let list;
       if (typeof body.text === 'string' && body.text.trim()) {
-        list = proxyLib.parseList(body.text).list;
+        list = parseProxyText(body.text).list;
       } else {
         list = loadProxyConfig().proxies;
       }

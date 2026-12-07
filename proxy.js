@@ -21,23 +21,42 @@ function parseLine(raw) {
     proto = p.startsWith('socks5') ? 'socks5' : p.startsWith('socks4') ? 'socks4' : 'http';
     s = s.slice(m[0].length);
   }
-  let user = '';
-  let pass = '';
+  s = s.replace(/\/+$/, '');
+  const isPort = (v) => /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 65535;
+  const isHost = (v) => /^[a-z0-9.-]+$/i.test(v);
+  let host, port, user = '', pass = '';
+
   const at = s.lastIndexOf('@');
   if (at > -1) {
+    // user:pass@host:port
     const cred = s.slice(0, at);
     const i = cred.indexOf(':');
     user = i > -1 ? cred.slice(0, i) : cred;
     pass = i > -1 ? cred.slice(i + 1) : '';
     s = s.slice(at + 1);
+    const j = s.lastIndexOf(':');
+    if (j < 1) return null;
+    host = s.slice(0, j).trim();
+    port = s.slice(j + 1);
+  } else {
+    const parts = s.split(':');
+    if (parts.length === 2) {
+      [host, port] = parts;                                   // host:port
+    } else if (parts.length >= 3 && isHost(parts[0]) && isPort(parts[1])) {
+      host = parts[0]; port = parts[1];                       // host:port:user[:pass]
+      user = parts[2];
+      pass = parts.slice(3).join(':');
+    } else if (parts.length >= 4 && isPort(parts[parts.length - 1]) && isHost(parts[parts.length - 2])) {
+      host = parts[parts.length - 2];                         // user:pass:host:port
+      port = parts[parts.length - 1];
+      user = parts[0];
+      pass = parts.slice(1, -2).join(':');
+    } else {
+      return null;
+    }
   }
-  s = s.replace(/\/+$/, '');
-  const i = s.lastIndexOf(':');
-  if (i < 1) return null;
-  const host = s.slice(0, i).trim();
-  const port = Number(s.slice(i + 1));
-  if (!/^[a-z0-9.-]+$/i.test(host) || !Number.isInteger(port) || port < 1 || port > 65535) return null;
-  return { host, port, proto, user, pass };
+  if (!isHost(host) || !isPort(port)) return null;
+  return { host, port: Number(port), proto, user, pass };
 }
 
 function parseList(text) {
@@ -48,7 +67,7 @@ function parseList(text) {
     if (!line.trim()) continue;
     const p = parseLine(line);
     if (!p) { invalid++; continue; }
-    const key = `${p.host}:${p.port}`;
+    const key = keyOf(p);
     if (seen.has(key)) continue;
     seen.add(key);
     list.push(p);
@@ -57,7 +76,8 @@ function parseList(text) {
   return { list, invalid };
 }
 
-const keyOf = (p) => `${p.host}:${p.port}`;
+// Same gateway with different logins (e.g. per-country usernames) counts as distinct proxies.
+function keyOf(p) { return `${p.user ? p.user + '@' : ''}${p.host}:${p.port}`; }
 
 /* ---------------------------------------------------------------- handshakes */
 
