@@ -855,10 +855,18 @@ $('loginAppForm').onsubmit = async (e) => {
   finally { $('lgGo').disabled = false; }
 };
 
+let offlineTimer = 0;
 async function init() {
   // 1. Who are you? The app login (ID + password) comes first.
   const st = await fetch('/api/auth/state').then((r) => r.json()).catch(() => null);
-  if (!st) { showLogin({ setup: false }); showMsg($('lgMsg'), 'Cannot reach the app. Is it running?'); return; }
+  if (!st || st.error) {
+    showLogin({ setup: false });
+    $('lgGo').disabled = true;
+    showMsg($('lgMsg'), st && st.error ? 'Your main computer is offline. Turn it on and run  npm run online  there. This page works while that computer is running the app. Trying again every few seconds.' : 'Cannot reach the app. Is it running?');
+    clearTimeout(offlineTimer); offlineTimer = setTimeout(init, 6000);
+    return;
+  }
+  $('lgGo').disabled = false;
   if (st.needsDb || st.setup || !st.loggedIn) { showLogin(st); return; }
   $('loginView').classList.add('hidden');
 
@@ -1212,6 +1220,8 @@ async function loadCreateInfo() {
     badge.textContent = i.ready ? '' : 'Not connected';
     badge.classList.toggle('bad', !i.ready);
     $('mkStart').classList.toggle('hidden', i.ready);
+    $('mkGo').disabled = !i.ready;
+    $('mkGo').title = i.ready ? '' : 'The mail service is not running. Press Start, or pick mail.tm in Settings.';
     if (i.ready) {
       mkRenderDomains(i.domains.filter((d) => !(i.off || []).includes(d) && !(i.blocked || []).includes(d)), i.last);
       if (!$('mkPass').value) $('mkPass').value = i.password;
@@ -1223,6 +1233,7 @@ async function loadCreateInfo() {
     if (currentTab === 'settings') renderNewAcctSettings();
   } catch (e) {
     badge.textContent = 'Not connected'; badge.classList.add('bad'); mkReady = false;
+    $('mkGo').disabled = true;
     $('mkStart').classList.remove('hidden');
     const el = $('mkMsg'); el.className = 'note err'; el.textContent = e.message;
   }
