@@ -165,6 +165,7 @@ async function start(opts) {
       state.running = false;
       state.finishedAt = Date.now();
       if (pool) pool.destroy();
+      if (typeof opts.onDone === 'function') { try { opts.onDone(getState()); } catch {} }
     }
   })();
   return true;

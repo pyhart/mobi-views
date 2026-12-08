@@ -64,7 +64,7 @@ One catch: browsers only allow installing on `localhost` or an `https` address. 
 The tabs at the top (or the bottom bar on a phone):
 
 - **Dashboard**: the page above.
-- **History**: every run you did, with the result and how long it took.
+- **History**: every view run and every like run. Each book shows once with its totals. Tap a book to see all of its runs, newest first.
 - **Likes**: search a book and like it from every worker in one tap.
 - **Accounts**: switch between Create, Add and Workers. Press **Edit** on a worker to change its name and picture on Mobi, or **Remove** to drop it from the list.
 - **Settings**: a short menu of pages (look, performance, proxies, license, new accounts, kuku mailbox, app login, install). Tap one to open it, tap back to return.

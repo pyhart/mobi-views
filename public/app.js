@@ -352,39 +352,83 @@ $('profTokenEye').onclick = async () => {
 $('refreshProfile').onclick = async () => { await loadProfile(); toast('Profile refreshed'); };
 
 let historyItems = [];
-async function loadHistory() {
-  try { historyItems = (await api('/api/history')).items || []; } catch { return; }
+let historyBook = null;
+function bookKey(h) { return h.novelId || (h.title ? 't:' + h.title : 'e:' + h.episodeId); }
+function mkCover(h) {
+  if (h.cover) { const img = document.createElement('img'); img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; img.src = h.cover; return img; }
+  const ph = document.createElement('div'); ph.className = 'h-ph'; return ph;
+}
+function when(t) { return new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }); }
+function renderHistory() {
   const list = $('historyList');
   list.innerHTML = '';
-  $('historyEmpty').classList.toggle('hidden', historyItems.length > 0);
-  $('clearHistory').classList.toggle('hidden', historyItems.length === 0);
+  const detail = historyBook !== null;
+  $('historyBack').classList.toggle('hidden', !detail);
+  $('clearHistory').classList.toggle('hidden', detail || historyItems.length === 0);
+  $('historyEmpty').classList.toggle('hidden', detail || historyItems.length > 0);
+  if (detail) {
+    const runs = historyItems.filter((h) => bookKey(h) === historyBook);
+    const first = runs[0];
+    $('historyTitle').textContent = (first && (first.title || `Episode ${first.episodeId}`)) || 'History';
+    for (const h of runs) {
+      const row = document.createElement('div'); row.className = 'h-item';
+      const tag = document.createElement('span'); tag.className = 'h-tag ' + (h.kind === 'like' ? 'like' : 'view'); tag.textContent = h.kind === 'like' ? 'Likes' : 'Views';
+      const main = document.createElement('div'); main.className = 'h-main';
+      const t = document.createElement('div'); t.className = 'sel-title'; t.textContent = when(h.at);
+      const m = document.createElement('div'); m.className = 'h-meta';
+      m.textContent = h.kind === 'like'
+        ? `${fmt(h.accounts || 0)} accounts · ${fmt(h.pages || 0)} page${h.pages === 1 ? '' : 's'} · ${((h.elapsedMs || 0) / 1000).toFixed(1)}s`
+        : `${((h.elapsedMs || 0) / 1000).toFixed(1)}s · ${h.rate}/s`;
+      main.append(t, m);
+      const res = document.createElement('div'); res.className = 'h-res';
+      const s1 = document.createElement('strong'); s1.textContent = `${fmt(h.ok)} / ${fmt(h.total)}`;
+      const s2 = document.createElement('span');
+      s2.textContent = h.fail ? `${fmt(h.fail)} failed` : (h.kind === 'like' && h.already ? `${fmt(h.already)} were already liked` : 'All delivered');
+      if (h.fail) s2.className = 'bad';
+      res.append(s1, s2);
+      row.append(tag, main, res);
+      list.appendChild(row);
+    }
+    return;
+  }
+  $('historyTitle').textContent = 'History';
+  const books = new Map();
   for (const h of historyItems) {
-    const row = document.createElement('div');
-    row.className = 'h-item';
-    if (h.cover) { const img = document.createElement('img'); img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; img.src = h.cover; row.appendChild(img); }
-    else { const ph = document.createElement('div'); ph.className = 'h-ph'; row.appendChild(ph); }
-    const main = document.createElement('div');
-    main.className = 'h-main';
+    const k = bookKey(h);
+    let b = books.get(k);
+    if (!b) { b = { key: k, first: h, views: 0, likes: 0, runs: 0 }; books.set(k, b); }
+    b.runs++;
+    if (!b.first.cover && h.cover) b.first = { ...b.first, cover: h.cover };
+    if (h.kind === 'like') b.likes += h.ok || 0; else b.views += h.ok || 0;
+  }
+  for (const b of books.values()) {
+    const h = b.first;
+    const row = document.createElement('button'); row.type = 'button'; row.className = 'h-item h-book';
+    const main = document.createElement('div'); main.className = 'h-main';
     const t = document.createElement('div'); t.className = 'sel-title'; t.textContent = h.title || `Episode ${h.episodeId}`;
-    const m = document.createElement('div'); m.className = 'h-meta';
-    m.textContent = `${new Date(h.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} · ${(h.elapsedMs / 1000).toFixed(1)}s · ${h.rate}/s`;
+    const m = document.createElement('div'); m.className = 'h-meta'; m.textContent = `${b.runs} run${b.runs === 1 ? '' : 's'} · last ${when(h.at)}`;
     main.append(t, m);
-    const res = document.createElement('div');
-    res.className = 'h-res';
-    const s1 = document.createElement('strong'); s1.textContent = `${fmt(h.ok)} / ${fmt(h.total)}`;
-    const s2 = document.createElement('span');
-    s2.textContent = h.fail ? `${fmt(h.fail)} failed` : 'All delivered';
-    if (h.fail) s2.className = 'bad';
+    const res = document.createElement('div'); res.className = 'h-res';
+    const s1 = document.createElement('strong'); s1.textContent = `${fmt(b.views)} views`;
+    const s2 = document.createElement('span'); s2.textContent = `${fmt(b.likes)} likes`;
     res.append(s1, s2);
-    row.append(main, res);
+    row.append(mkCover(h), main, res);
+    row.onclick = () => { historyBook = b.key; renderHistory(); };
     list.appendChild(row);
   }
-  const ok = historyItems.reduce((a, h) => a + h.ok, 0);
-  const total = historyItems.reduce((a, h) => a + h.total, 0);
-  $('lifeRuns').textContent = fmt(historyItems.length);
+}
+async function loadHistory() {
+  try { historyItems = (await api('/api/history')).items || []; } catch { return; }
+  if (historyBook !== null && !historyItems.some((h) => bookKey(h) === historyBook)) historyBook = null;
+  renderHistory();
+  const views = historyItems.filter((h) => h.kind !== 'like');
+  const ok = views.reduce((a, h) => a + h.ok, 0);
+  const total = views.reduce((a, h) => a + h.total, 0);
+  $('lifeRuns').textContent = fmt(views.length);
   $('lifeOk').textContent = fmt(ok);
   $('lifeRate').textContent = total ? `${((ok / total) * 100).toFixed(1)}%` : '-';
 }
+$('historyBack').onclick = () => { historyBook = null; renderHistory(); };
 $('clearHistory').onclick = async () => {
   if (!confirm('Clear all run history?')) return;
   await post('/api/history/clear');

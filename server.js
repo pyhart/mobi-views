@@ -46,10 +46,36 @@ function loadHistory() {
   }
 }
 
+function addLikeHistory(s) {
+  if (!s || !s.novel || s.phase === 'error' && !s.actionsDone) return;
+  const list = loadHistory();
+  list.unshift({
+    kind: 'like',
+    novelId: String(s.novel.id || ''),
+    at: s.finishedAt || Date.now(),
+    episodeId: String(s.novel.firstEpisodeId || ''),
+    title: s.novel.title || '',
+    cover: s.novel.cover || '',
+    total: s.actionsTotal,
+    ok: (s.liked || 0) + (s.already || 0),
+    fail: s.failed || 0,
+    liked: s.liked || 0,
+    already: s.already || 0,
+    accounts: s.accountsTotal,
+    pages: s.pages,
+    mode: s.mode,
+    phase: s.phase,
+    elapsedMs: s.elapsedMs || (s.finishedAt - s.startedAt) || 0
+  });
+  try { fs.writeFileSync(HISTORY_FILE, JSON.stringify(list.slice(0, 300), null, 2)); } catch {}
+}
+
 function addHistory(s) {
   if (!s || !s.done) return;
   const list = loadHistory();
   list.unshift({
+    kind: 'view',
+    novelId: String((s.novel && s.novel.id) || ''),
     at: s.endedAt || Date.now(),
     episodeId: s.episodeId,
     title: s.novel?.title || '',
@@ -63,7 +89,7 @@ function addHistory(s) {
     lanes: s.processes
   });
   try {
-    fs.writeFileSync(HISTORY_FILE, JSON.stringify(list.slice(0, 100), null, 2));
+    fs.writeFileSync(HISTORY_FILE, JSON.stringify(list.slice(0, 300), null, 2));
   } catch {}
 }
 
@@ -761,7 +787,8 @@ const server = http.createServer(async (req, res) => {
         },
         mode,
         accounts: accts,
-        proxy: activeProxyPayload()
+        proxy: activeProxyPayload(),
+        onDone: addLikeHistory
       });
       return json(res, 200, likesLib.getState());
     }

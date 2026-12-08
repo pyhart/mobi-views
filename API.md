@@ -67,7 +67,7 @@ After 6 wrong passwords from one address, sign in is paused for 2 minutes.
 | Start liking | POST | `/api/likes/start` | `novel`, `mode` (`all` or `first`), `emails` |
 | Stop liking | POST | `/api/likes/stop` | none |
 | Liking progress | GET | `/api/likes/status` | none |
-| Run history | GET | `/api/history` | none |
+| Run history | GET | `/api/history` | none. Each item has `kind`: `view` or `like` |
 | Clear history | POST | `/api/history/clear` | none |
 
 ## Proxies and profile

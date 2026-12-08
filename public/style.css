@@ -585,3 +585,9 @@ input[type="text"], input[type="email"], input[type="password"], input[type="num
 .kv .pwv { display: inline-flex; align-items: center; gap: 6px; }
 .qr-box { display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .qr-box canvas { width: 220px; height: 220px; border-radius: 10px; background: #fff; }
+
+.h-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.h-head h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.h-book { width: 100%; text-align: left; cursor: pointer; }
+.h-tag { flex: none; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--fill); color: var(--ink-2); }
+.h-tag.like { color: var(--ink); background: var(--fill-2); }
