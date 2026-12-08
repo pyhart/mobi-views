@@ -68,15 +68,23 @@ A license key works on one computer at a time. To move it, free it with `node li
 
 Your main computer stays online running the app. The website at **https://mobi-suite.pages.dev** is the same app page, and it reaches your main computer through a small relay on your Cloudflare account. Nothing is opened on your router, and no tunnel program is needed. You sign in with your normal ID and password.
 
-**Main computer, start from nothing** (needs `git`, [GitHub CLI](https://cli.github.com) signed in to the account that owns the repo, and Node 18+):
+**Any computer, from nothing** (needs `git`, [GitHub CLI](https://cli.github.com) signed in to the account that owns the repo, and Node 18+):
 
 ```bash
-gh repo clone pyhart/mobi-views && cd mobi-views && npm install && npm run cloud-setup && npm start
+gh repo clone pyhart/mobi-views && cd mobi-views && npm install && npm run online
 ```
 
-`npm run cloud-setup` asks for your app ID and password once, puts the secrets in your Cloudflare project, deploys the relay and the site, and turns the relay on for this computer. It uses the Cloudflare login that `wrangler` already has (run `npx wrangler login` first if it does not).
+It opens the page. Type your app ID and password once. That is all: the database address and the relay key come to this computer by themselves.
 
-**Every day:** keep `npm start` running on the main computer. You will see `relay: online`. If the computer is off, the website says so.
+**Next time, on that computer:**
+
+```bash
+npm run online
+```
+
+It starts the app, opens the page, and keeps it reachable from the website. You will see `relay: online`. If the computer is off, the website says so. Only one computer should run `online` at a time. Use plain `npm start` when you only want the app on that computer.
+
+**One time only, on a computer that already has the app working** (the very first one): run `npm run cloud-setup`. It asks for your app ID and password, puts the database address in your own Cloudflare project as a secret, and deploys the relay and the website. It uses the Cloudflare login that `wrangler` already has (run `npx wrangler login` first if it does not). After this, no computer is special.
 
 **After you change the app:** `npm run cloud-deploy` puts the new page online. Only one computer should keep the relay on. Other computers just run the app on their own.
 
@@ -180,6 +188,7 @@ node cli.js --episode 884700 --views 100 --processes 20
 | `runner.js` | Splits a run across your CPU cores |
 | `worker.js` | Does the actual requests: retries and auto speed |
 | `cli.js` | The terminal version |
+| `online.js` | `npm run online`: starts the app, turns the relay on, opens the page |
 | `relay.js` | Keeps this computer reachable from the website (outbound only) |
 | `cloud-setup.js`, `cloud-deploy.js` | One-time setup, and redeploy, of the Cloudflare parts |
 | `cloud/` | The website functions, the relay worker and the gateway |

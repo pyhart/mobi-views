@@ -7,9 +7,11 @@ const license = require('./license');
 const SITE = 'wss://mobi-suite.pages.dev/relay-pc';
 const SKIP = new Set(['connection', 'keep-alive', 'transfer-encoding', 'content-length', 'upgrade', 'host', 'accept-encoding']);
 
+let started = false;
 function start({ port }) {
   const { key, on } = license.relaySettings();
-  if (!on || !key || typeof WebSocket === 'undefined') return;
+  if (started || !on || !key || typeof WebSocket === 'undefined') return;
+  started = true;
   let wait = 2000;
   let ws = null;
   const live = new Map(); // request id -> local http request

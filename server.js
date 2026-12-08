@@ -372,6 +372,7 @@ const server = http.createServer(async (req, res) => {
         if (!r.ok || !d.mongoUri) return json(res, r.status === 401 ? 401 : 400, { error: d.error || 'The gateway refused.' });
         await license.setDatabase(d.mongoUri);
         license.saveRelayKey(d.relayKey);
+        try { require('./relay').start({ port: PORT }); } catch {}
         await auth.ensureLoaded();
         return json(res, 200, { ok: true });
       } catch (e) { return json(res, 400, { error: e.message }); }
