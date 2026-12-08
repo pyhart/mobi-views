@@ -341,7 +341,6 @@ async function loadProfile() {
   setAvatar($('profAvatar'), profile.avatar, name);
   setAvatar($('navAvatar'), profile.avatar, name);
   setSideUser(name, profile.email, profile.avatar);
-  $('greeting').textContent = `Hi ${profile.nickname || 'there'} - pick a book, choose a speed, send views.`;
 }
 let tokenShown = false;
 $('profTokenEye').onclick = async () => {
@@ -1428,9 +1427,8 @@ function buildSettingsMenu() {
   SET_PAGES.forEach((p) => {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'set-card'; b.dataset.page = p.id;
-    b.innerHTML = '<span class="sc-text"><b></b><small></small></span><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>';
+    b.innerHTML = '<span class="sc-text"><b></b></span><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>';
     b.querySelector('b').textContent = p.title;
-    b.querySelector('small').textContent = p.sub;
     b.onclick = () => openSettingsPage(p.id);
     $('setMenu').appendChild(b);
   });

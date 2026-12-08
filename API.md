@@ -38,7 +38,7 @@ After 6 wrong passwords from one address, sign in is paused for 2 minutes.
 | Add accounts from text | POST | `/api/accounts/import` | `text` (one `email:password` per line), `login` (default true) |
 | Log in again | POST | `/api/accounts/login` | `scope`: `pending`, `failed` or `all` |
 | Stop logging in | POST | `/api/accounts/stop` | none |
-| Remove accounts | POST | `/api/accounts/remove` | `scope`: `failed` or `all` |
+| Remove accounts | POST | `/api/accounts/remove` | `scope`: `failed` or `all`, or `emails`: a list to remove |
 | Change a name and picture | POST | `/api/accounts/profile` | `email`, `nickname`, `image` (base64), `imageName` |
 
 ## Create an account

@@ -1,6 +1,6 @@
 # mobi-views
 
-A small web app that sends views to a Mobi book, from a clean page in your browser. You search a book, pick how many views, press Start, and watch the progress ring fill up.
+A small web app that sends views and likes to a Mobi book, from a clean page in your browser. You search a book, pick how many views, press Start, and watch the progress ring fill up.
 
 It started as a terminal script. Then I wanted something nicer to look at, so it grew a proper page with a profile, a history, settings, and a dark mode. It also works on a phone.
 
@@ -65,8 +65,9 @@ The tabs at the top (or the bottom bar on a phone):
 
 - **Dashboard**: the page above.
 - **History**: every run you did, with the result and how long it took.
-- **Accounts**: your workers, plus the Create account card. Press **Edit** on a worker to change its name and picture on Mobi.
-- **Settings**: theme, retries, default numbers, proxies, your license, the rules for new accounts, the kuku mailbox account, and your app login.
+- **Likes**: search a book and like it from every worker in one tap.
+- **Accounts**: switch between Create, Add and Workers. Press **Edit** on a worker to change its name and picture on Mobi, or **Remove** to drop it from the list.
+- **Settings**: a short menu of pages (look, performance, proxies, license, new accounts, kuku mailbox, app login, install). Tap one to open it, tap back to return.
 - **Profile**: your name, email, user ID, and a hidden version of your token. You can sign out here.
 
 ## Create accounts by itself
@@ -89,6 +90,13 @@ Your accounts, mailboxes and settings are also saved to MongoDB under your licen
 ## Clean your proxy list
 
 In **Settings > Proxies**, press **Test and clean**. Each proxy is tested 3 times. Proxies that worked at least twice stay, and the others are removed from the list and saved. If every proxy fails (for example your internet dropped), nothing is removed.
+
+## Phone friendly and light on data
+
+- Pages are short cards, not one long scroll. Cards open only when you tap them.
+- The status bar on Android matches the app color, in light and dark.
+- Mobi replies are asked for in compressed form, and the app's own files are compressed too, so less internet is used.
+- Remove a worker that keeps failing with the **Remove** button in its row. **Remove failed** drops all failed ones at once.
 
 ## Why do fewer views fail now?
 

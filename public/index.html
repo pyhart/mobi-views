@@ -130,7 +130,7 @@
       <section id="tab-dashboard" class="pane">
         <div class="hero">
           <h1>Dashboard</h1>
-          <p class="sub" id="greeting">Pick a book, choose a speed, send views.</p>
+          
         </div>
 
         <div class="cols">
@@ -218,7 +218,7 @@
       <section id="tab-likes" class="pane hidden">
         <div class="hero">
           <h1>Likes</h1>
-          <p class="sub">Search a book, then like it from all your logged-in accounts in one click.</p>
+          
         </div>
         <div class="cols">
           <div class="stack-lg">
@@ -278,7 +278,7 @@
       <section id="tab-accounts" class="pane hidden">
         <div class="hero">
           <h1>Accounts</h1>
-          <p class="sub">Every account that logs in becomes a worker you can like with.</p>
+          
         </div>
         <div class="segmented ac-switch" id="acSwitch">
           <button class="seg active" data-ap="create" type="button">Create</button>
@@ -298,8 +298,8 @@
               <label class="field"><span>Password <em class="opt">same for every new account</em></span>
                 <div class="input-wrap"><input id="mkPass" type="password" autocomplete="off" spellcheck="false" list="mkPassList"><button class="eye eye-ic" type="button" data-eye="mkPass" aria-label="Show"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-eye"/></svg></button></div>
                 <datalist id="mkPassList"></datalist></label>
-              <small id="mkPassNote" class="foot left">Saved automatically. Tap the box to pick an earlier password.</small>
-              <small class="foot left">Will create <b id="mkPreview">name@domain</b>. Every account gets a brand-new device ID. Mailboxes go into your kuku account (<b id="mkBox">not set</b>) and everything is saved to your cloud. Takes 15 to 30 seconds.</small>
+              <small id="mkPassNote" class="foot left"></small>
+              <span id="mkPreview" hidden></span><span id="mkBox" hidden></span>
               <p id="mkMsg" class="note hidden"></p>
               <div class="actions">
                 <button id="mkGo" class="btn primary sm" type="button">Create account</button>
@@ -309,7 +309,6 @@
             <article class="card" data-ap="add">
               <div class="card-head"><h2>Add accounts</h2></div>
               <textarea id="acctText" class="proxy-area tall" spellcheck="false" placeholder="One per line:&#10;name@example.com:password&#10;other@example.com:password"></textarea>
-              <small class="foot">Paste them, or load a .txt file. They log in right away. Saved only on this computer.</small>
               <p id="acctMsg" class="note hidden"></p>
               <div class="actions">
                 <label class="btn ghost sm file-btn">Load .txt<input id="acctFile" type="file" accept=".txt,text/plain" hidden></label>
@@ -379,7 +378,7 @@
       <!-- HISTORY -->
       <section id="tab-history" class="pane hidden">
         <div class="hero row">
-          <div><h1>History</h1><p class="sub">Your most recent runs.</p></div>
+          <div><h1>History</h1></div>
           <button id="clearHistory" class="btn ghost sm" type="button">Clear</button>
         </div>
         <div id="historyList" class="list"></div>
@@ -388,7 +387,7 @@
 
       <!-- SETTINGS -->
       <section id="tab-settings" class="pane hidden">
-        <div class="hero" id="setHero"><h1>Settings</h1><p class="sub">Saved on this device.</p></div>
+        <div class="hero" id="setHero"><h1>Settings</h1></div>
         <div id="setMenu" class="set-menu"></div>
         <div id="setHead" class="set-head hidden"><button id="setBack" class="set-back" type="button" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="setHeadTitle">Settings</h2></div>
         <div class="group-title">Appearance</div>
@@ -409,7 +408,6 @@
           <div class="row-item col">
             <div class="between"><span>Retries per view</span><b id="retriesVal">4</b></div>
             <input id="retriesInput" type="range" min="0" max="8" step="1" value="4">
-            <small>More retries recover more failed views. The engine also slows itself down automatically when the server pushes back, then speeds up again.</small>
           </div>
           <div class="row-item"><span>Default views</span><input id="defViews" class="inline-input" type="number" inputmode="numeric" min="1" value="100"></div>
           <div class="row-item"><span>Default concurrency</span><input id="defProcs" class="inline-input" type="number" inputmode="numeric" min="1" value="20"></div>
@@ -431,11 +429,10 @@
               <span class="seg-thumb"></span>
             </div>
           </div>
-          <label class="row-item"><span>Fall back to a direct connection<small class="inl">uses your real IP if every proxy is down — off keeps you fully masked</small></span><input id="proxyFallback" class="switch" type="checkbox"></label>
+          <label class="row-item"><span>Fall back to a direct connection</span><input id="proxyFallback" class="switch" type="checkbox"></label>
           <div class="row-item col">
             <div class="between"><span>Proxy list</span><b id="proxyCount" class="chip">0</b></div>
             <textarea id="proxyList" class="proxy-area" spellcheck="false" placeholder="One per line, e.g.&#10;198.199.86.11:1081&#10;socks5://user:pass@1.2.3.4:1080&#10;152.70.237.238:3129"></textarea>
-            <small>SOCKS5, SOCKS4 and HTTP are all supported. No scheme? The type is detected for you. Optional <b>user:pass@</b> for private proxies.</small>
           </div>
           <div class="row-item proxy-actions">
             <button id="proxySave" class="btn primary sm" type="button">Save</button>
@@ -465,13 +462,13 @@
 
         <div class="group-title">New accounts</div>
         <div class="group">
-          <div class="row-item"><span>Name prefix<small class="inl">used when you press Create with the name empty</small></span><input id="setPrefix" class="inline-input wide" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
-          <div class="row-item"><span>Next number<small class="inl">names that are taken are skipped</small></span><input id="setNext" class="inline-input" type="number" inputmode="numeric" min="0"></div>
-          <label class="row-item"><span>Sign up through my proxies<small class="inl">each new account uses a different IP than yours (needs proxies in the list above)</small></span><input id="setProxy" class="switch" type="checkbox"></label>
-          <label class="row-item"><span>Give new accounts a name and picture<small class="inl">random name; pictures come from the avatars folder if you add one</small></span><input id="setProfile" class="switch" type="checkbox"></label>
+          <div class="row-item"><span>Name prefix</span><input id="setPrefix" class="inline-input wide" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+          <div class="row-item"><span>Next number</span><input id="setNext" class="inline-input" type="number" inputmode="numeric" min="0"></div>
+          <label class="row-item"><span>Sign up through my proxies</span><input id="setProxy" class="switch" type="checkbox"></label>
+          <label class="row-item"><span>Give new accounts a name and picture</span><input id="setProfile" class="switch" type="checkbox"></label>
           <div class="row-item"><span>Next name</span><b id="setNextName" class="mono">-</b></div>
           <div class="row-item col">
-            <div class="between"><span>Domains<small class="inl">only the ones switched on are offered when creating</small></span>
+            <div class="between"><span>Domains</span>
               <span class="mini-actions"><button id="domAll" class="linkbtn" type="button">All on</button><button id="domNone" class="linkbtn" type="button">All off</button></span></div>
             <div id="domToggles" class="dom-toggles"><small>Loading…</small></div>
           </div>
