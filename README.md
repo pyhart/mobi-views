@@ -116,6 +116,31 @@ It checks that the folder is really `mobi-views` before it deletes anything, and
 
 What it cannot remove from here: the page if you installed it as an app (remove that in your browser or phone), anything your browser saved for the page, and the Cloudflare login that `wrangler` keeps for your user (`npx wrangler logout` takes that away).
 
+## Put it on a PC that stays on
+
+The website only works while one computer runs the app, so I keep it on a PC that never sleeps. Views go from that PC straight to Mobi, so they do not use any Cloudflare limit. The website only carries the page and the progress.
+
+On that PC (needs [Node.js](https://nodejs.org) 18+, `git` and the [GitHub CLI](https://cli.github.com) signed in to the account that owns the repo):
+
+```bash
+gh repo clone pyhart/mobi-views && cd mobi-views && npm install && npm run online
+```
+
+Type your app ID and password once. After that, any phone or computer can open **https://mobi-suite.pages.dev**, sign in, and use it.
+
+Next time, only this is needed:
+
+```bash
+npm run online
+```
+
+Tips:
+- Turn off sleep for that PC. On Windows: Settings > System > Power > Screen and sleep > set "Sleep" to Never. On Mac: System Settings > Battery or Energy > prevent sleep. On Linux, `sudo systemctl mask sleep.target`.
+- Run it on only one PC at a time.
+- A license key works on one computer, so use the key on that PC. To move it, run `node license-admin.js reset <key>` first.
+- If that PC is off, the website says "Your main computer is offline" and tries again by itself.
+- To clean a PC, run `npm run remove`.
+
 ## Who can sign in
 
 Only people the admin has added. The first login ever made on the app is the admin. In **Settings > Users** the admin can add a person (an ID and a password), change anyone's ID, set a new password for someone, and remove people. Everyone else can only change their own password, not their ID. Nobody can sign themselves up.
