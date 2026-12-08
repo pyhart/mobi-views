@@ -580,7 +580,10 @@ const server = http.createServer(async (req, res) => {
       if (!list.length) return json(res, 200, { results: [], kept: 0, removed: 0 });
       const out = await proxyLib.cleanAll(list.map((p) => ({ ...p })));
       const results = list.map((p, i) => ({ proxy: proxyLabel(p), ok: out[i].ok, passed: out[i].passed, ms: out[i].ms, proto: out[i].proto, error: out[i].error }));
-      const keep = list.filter((p, i) => results[i].ok).map((p, i, arr) => p);
+      // Fastest first, so the best proxies are used first and sit at the top of the list.
+      const ranked = list.map((p, i) => ({ p, r: results[i] })).filter((x) => x.r.ok).sort((a, b) => a.r.ms - b.r.ms);
+      const keep = ranked.map((x) => x.p);
+      results.sort((a, b) => (b.ok - a.ok) || (a.ms - b.ms));
       // Never wipe the list because of one bad moment (for example the internet dropped): keep it and say so.
       if (!keep.length) return json(res, 200, { results, kept: 0, removed: 0, none: true, proxies: list.map(proxyLabel), count: list.length });
       saveProxyConfig({ ...c, proxies: keep });
