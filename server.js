@@ -648,7 +648,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'POST' && url.pathname === '/api/accounts/create/settings') {
-      try { const c = mailbox.saveSettings(await readBody(req)); return json(res, 200, { ok: true, prefix: c.prefix, next: c.next, off: c.off, last: c.last }); }
+      try { const c = mailbox.saveSettings(await readBody(req)); return json(res, 200, { ok: true, prefix: c.prefix, next: c.next, off: c.off, last: c.last, provider: c.provider }); }
       catch (e) { return json(res, 400, { ok: false, message: e.message }); }
     }
 

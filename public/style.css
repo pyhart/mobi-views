@@ -598,3 +598,5 @@ input[type="text"], input[type="email"], input[type="password"], input[type="num
 .status.live::before { content: none; }
 .status.bad { color: var(--err); }
 .status:empty { display: none; }
+
+.hide-prov { display: none !important; }

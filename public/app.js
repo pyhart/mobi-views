@@ -887,6 +887,10 @@ function renderNewAcctSettings() {
   $('setProxy').checked = i.proxy !== false;
   $('setProfile').checked = i.randomProfile !== false;
   renderMbCard(i);
+  $$('#provSeg .seg').forEach((b) => b.classList.toggle('active', b.dataset.prov === (i.provider || 'kuku')));
+  moveThumb($('provSeg'));
+  document.querySelectorAll('.set-card[data-page="kuku"]').forEach((el) => el.classList.toggle('hide-prov', i.provider === 'mailtm'));
+  document.querySelectorAll('[data-sec="kuku"]').forEach((el) => el.classList.toggle('hide-prov', i.provider === 'mailtm'));
   if (!$('mbId').value && i.account) $('mbId').value = i.account.id;
   renderSaved(i.saved);
   const t = $('domToggles');
@@ -1590,3 +1594,11 @@ $('mkStart').onclick = async () => {
   } catch (e) { el.className = 'note err'; showMsg(el, e.message); }
   b.disabled = false;
 };
+
+$$('#provSeg .seg').forEach((b) => (b.onclick = async () => {
+  try {
+    await post('/api/accounts/create/settings', { provider: b.dataset.prov });
+    await loadCreateInfo();
+    toast(b.dataset.prov === 'mailtm' ? 'Using mail.tm' : 'Using kuku');
+  } catch (e) { toast(e.message); }
+}));

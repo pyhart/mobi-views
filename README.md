@@ -72,7 +72,10 @@ The tabs at the top (or the bottom bar on a phone):
 
 ## Create accounts by itself
 
-The Create account card makes one new Mobi account in about 15 to 30 seconds. It needs [instaddr](https://github.com/pyhart/instaddr) logged in. If the instaddr folder sits next to this one, `npm start` starts it for you. If the card says Not connected, press **Start** next to it.
+The Create account card makes one new Mobi account. You pick the mail service in **Settings > New accounts > Mail service**:
+
+- **kuku** needs [instaddr](https://github.com/pyhart/instaddr) logged in (it drives a real Chrome window). It takes about 15 to 30 seconds.
+- **mail.tm** needs nothing else. It is plain HTTP, so it also works in a terminal on a phone. The code arrives in about 5 seconds. It has fewer domains, so names can run out faster.
 
 1. It makes a throwaway mailbox (`name@domain`).
 2. Mobi emails a code to it. The app reads the code from that mailbox.

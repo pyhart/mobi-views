@@ -50,6 +50,7 @@ After 6 wrong passwords from one address, sign in is paused for 2 minutes.
 | Save the shared password | POST | `/api/accounts/create/password` | `password` |
 | Save new-account rules | POST | `/api/accounts/create/settings` | any of `prefix`, `next`, `off` (list of domains), `last`, `proxy`, `randomProfile` |
 | Log in to, log out of, or forget a kuku account | POST | `/api/accounts/create/mailbox-login` | `id`, `password`, `remember`, `confirmcode`, or `logout: true`, or `forget: id` |
+| Choose the mail service | POST | `/api/accounts/create/settings` | `provider`: `kuku` or `mailtm` (also `prefix`, `next`, `off`, `proxy`, `randomProfile`) |
 | Start instaddr if it is not running | POST | `/api/accounts/create/start` | none. Returns `result`: `running`, `started`, `missing`, `failed` or `remote` |
 | Read the kuku account in use | GET | `/api/accounts/create/mailbox-account` | none. Returns `id`, `password`, `recovery` |
 

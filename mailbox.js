@@ -12,6 +12,7 @@ const CFG = path.join(__dirname, '.create.json'); // holds the shared password; 
 // npm start brings instaddr up too, if it sits next to this folder (or INSTADDR_DIR points to it)
 // and is not running yet. It keeps running on its own, so Chrome and the kuku login stay put.
 async function ensureInstaddr() {
+  if (useMailtm()) return 'not-needed';
   if (!/^https?:\/\/(127\.0\.0\.1|localhost)/.test(BASE)) return 'remote';
   try { const r = await fetch(BASE + '/api/status', { signal: AbortSignal.timeout(2000) }); if (r.status) return 'running'; } catch {}
   const dir = process.env.INSTADDR_DIR || path.join(__dirname, '..', 'instaddr');
@@ -37,7 +38,7 @@ async function call(p, opt = {}, ms = 15000) {
   return { status: r.status, body };
 }
 
-const DEFAULTS = { prefix: 'cindrella029', next: 1, off: [], last: '', box: '', proxy: true, randomProfile: true };
+const DEFAULTS = { prefix: 'cindrella029', next: 1, off: [], last: '', box: '', proxy: true, randomProfile: true, provider: 'kuku' };
 function config() {
   let c = {};
   try { c = JSON.parse(fs.readFileSync(CFG, 'utf8')); } catch {}
@@ -65,6 +66,11 @@ function saveSettings(patch) {
   if (patch.last !== undefined) c.last = String(patch.last).toLowerCase();
   if (patch.randomProfile !== undefined) c.randomProfile = Boolean(patch.randomProfile);
   if (patch.proxy !== undefined) c.proxy = Boolean(patch.proxy);
+  if (patch.provider !== undefined) {
+    if (!['kuku', 'mailtm'].includes(patch.provider)) throw new Error('Mail service must be kuku or mailtm.');
+    c.provider = patch.provider;
+    c.last = '';
+  }
   if (patch.box !== undefined) c.box = String(patch.box);
   fs.writeFileSync(CFG, JSON.stringify(c, null, 2));
   cloud.push('config', () => [config()], () => 'create');
@@ -119,9 +125,70 @@ async function syncFromCloud() {
   await cloud.pushNow('config', [config()], () => 'create');
 }
 
+
+// ---- mail.tm: a normal mail service with a plain HTTP API, so no browser is needed ----
+const TM = 'https://api.mail.tm';
+const tmTokens = new Map(); // address -> bearer token
+async function tm(p, opt = {}, token = '') {
+  const headers = { 'content-type': 'application/json' };
+  if (token) headers.authorization = `Bearer ${token}`;
+  let r;
+  try { r = await fetch(TM + p, { ...opt, headers, signal: AbortSignal.timeout(15000) }); }
+  catch { throw new Error("Can't reach mail.tm. Check your internet."); }
+  const body = await r.json().catch(() => ({}));
+  return { status: r.status, body };
+}
+async function tmDomains() {
+  const r = await tm('/domains');
+  return (r.body['hydra:member'] || []).filter((d) => d.isActive && !d.isPrivate).map((d) => d.domain);
+}
+async function tmCreate(user, domain) {
+  const address = `${user}@${domain}`;
+  const password = crypto.randomBytes(9).toString('base64url');
+  const r = await tm('/accounts', { method: 'POST', body: JSON.stringify({ address, password }) });
+  if (r.status !== 201) {
+    const msg = String(r.body['hydra:description'] || r.body.detail || r.body.message || `mail.tm said ${r.status}`);
+    const taken = /already used|exists/i.test(msg);
+    const e = new Error(taken ? `${address} is not available` : msg);
+    e.taken = taken;
+    throw e;
+  }
+  const t = await tm('/token', { method: 'POST', body: JSON.stringify({ address, password }) });
+  if (!t.body.token) throw new Error('mail.tm gave no mailbox token');
+  tmTokens.set(address, t.body.token);
+  return address;
+}
+async function tmOtp(address, timeout) {
+  const token = tmTokens.get(address);
+  if (!token) throw new Error('This mailbox was not created in this session.');
+  const end = Date.now() + timeout * 1000;
+  const seen = new Set();
+  while (Date.now() < end) {
+    await new Promise((ok) => setTimeout(ok, 2000));
+    const list = await tm('/messages', {}, token).catch(() => null);
+    for (const msg of (list && list.body['hydra:member']) || []) {
+      if (seen.has(msg.id)) continue;
+      seen.add(msg.id);
+      const full = await tm('/messages/' + msg.id, {}, token).catch(() => null);
+      const text = String((full && (full.body.text || full.body.intro)) || msg.intro || '');
+      const code = /\b(\d{4,8})\b/.exec(text);
+      if (code) return code[1];
+    }
+  }
+  throw new Error('No code arrived');
+}
+function useMailtm() { return config().provider === 'mailtm'; }
+
 async function info() {
   const c = config();
   const out = { password: c.password, history: c.history || [], prefix: c.prefix, next: c.next, off: c.off, last: c.last, box: c.box, proxy: c.proxy !== false, randomProfile: c.randomProfile !== false, instaddr: BASE, ready: false, domains: [], problem: '', saved: listMailboxes() };
+  if (useMailtm()) {
+    out.provider = 'mailtm';
+    try { out.domains = await tmDomains(); out.ready = out.domains.length > 0; if (!out.ready) out.problem = 'mail.tm returned no domains.'; }
+    catch (e) { out.problem = e.message; }
+    return out;
+  }
+  out.provider = 'kuku';
   try {
     const s = await call('/api/status');
     if (s.status !== 200) throw new Error('instaddr refused the request (API key needed? set INSTADDR_KEY)');
@@ -138,6 +205,7 @@ async function info() {
 
 // Create name@domain. Throws with the site's own message when the name is taken.
 async function createAddress(user, domain) {
+  if (useMailtm()) return tmCreate(user, domain);
   const r = await call('/api/addresses', { method: 'POST', body: JSON.stringify({ mode: 'manual', user, domain }) }, 30000);
   const a = r.body.created && r.body.created[0];
   if (!a) {
@@ -150,6 +218,7 @@ async function createAddress(user, domain) {
 
 // Start waiting before the mail is sent; resolves with the code. Await it after sending.
 function waitOtp(address, { from = 'mangatoon', timeout = 120 } = {}) {
+  if (useMailtm()) return tmOtp(address, timeout);
   return call(`/api/otp?address=${encodeURIComponent(address)}&from=${encodeURIComponent(from)}&timeout=${timeout}`, {}, (timeout + 15) * 1000)
     .then((r) => {
       if (!r.body.otp) throw new Error(r.body.error || 'No code arrived');
