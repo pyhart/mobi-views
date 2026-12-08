@@ -85,7 +85,8 @@ function randomDevice() {
   };
 }
 
-const DEFAULT_DEVICE = randomDevice();
+// Searching and reading must look like a normal English phone, so the shared default keeps the plain region.
+const DEFAULT_DEVICE = { ...randomDevice(), _locale: 'en_US', _language: 'en', _tz: '0', _network: 'WIFI' };
 
 function commonParams(ts, device = DEFAULT_DEVICE) {
   return {
