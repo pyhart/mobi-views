@@ -72,15 +72,14 @@ function applyTheme() {
 }
 
 /* ---------------- icons ---------------- */
-const ICONS = {
-  dashboard: 'M4 13h6V4H4v9zm0 7h6v-5H4v5zm10 0h6v-9h-6v9zm0-16v5h6V4h-6z',
-  likes: 'M12 21l-1.5-1.3C5.4 15.1 2 12.1 2 8.5 2 5.5 4.4 3 7.5 3c1.7 0 3.4.8 4.5 2.1C13.1 3.8 14.8 3 16.5 3 19.6 3 22 5.5 22 8.5c0 3.6-3.4 6.6-8.5 11.2L12 21z',
-  accounts: 'M9 11a4 4 0 100-8 4 4 0 000 8zm0 2c-3.3 0-7 1.6-7 4v2h14v-2c0-2.4-3.7-4-7-4zm8-2a3 3 0 100-6 3 3 0 000 6zm.5 2c2.6.2 4.5 1.5 4.5 3.5V19h-4v-2c0-1.4-.7-2.8-1.9-3.8.4-.1.9-.2 1.4-.2z',
-  history: 'M13 3a9 9 0 00-9 9H1l4 4 4-4H6a7 7 0 117 7 7 7 0 01-4.9-2l-1.4 1.4A9 9 0 1013 3zm-1 5v5l4 2 .8-1.3-3.3-1.7V8H12z',
-  settings: 'M19.4 13a7.6 7.6 0 000-2l2.1-1.6-2-3.4-2.5 1a7.4 7.4 0 00-1.7-1L15 3h-4l-.4 3a7.4 7.4 0 00-1.7 1l-2.5-1-2 3.4L6.6 11a7.6 7.6 0 000 2l-2.1 1.6 2 3.4 2.5-1c.5.4 1.1.7 1.7 1l.4 3h4l.4-3c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.4L19.4 13zM13 15.5a3.5 3.5 0 110-7 3.5 3.5 0 010 7z',
-  search: 'M11 4a7 7 0 105.2 11.7l3.6 3.6 1.4-1.4-3.6-3.6A7 7 0 0011 4zm0 2a5 5 0 110 10 5 5 0 010-10z'
-};
-$$('.ic-slot').forEach((el) => { el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[el.dataset.ic] || ''}"/></svg>`; });
+// Icons come from the reinhart-py/svg pack (assets/icons.svg): outline when idle, solid when active.
+const ICONS = { dashboard: 'dashboard', likes: 'star', accounts: 'users', history: 'clock', settings: 'settings', search: 'search' };
+$$('.ic-slot').forEach((el) => {
+  const id = ICONS[el.dataset.ic] || 'dashboard';
+  el.innerHTML =
+    `<svg class="ico ico-line" aria-hidden="true"><use href="/assets/icons.svg#i-${id}-line"/></svg>` +
+    `<svg class="ico ico-fill" aria-hidden="true"><use href="/assets/icons.svg#i-${id}-filled"/></svg>`;
+});
 const TITLES = { dashboard: 'Dashboard', likes: 'Likes', accounts: 'Accounts', history: 'History', settings: 'Settings', profile: 'Profile' };
 
 function moveSideThumb() {
