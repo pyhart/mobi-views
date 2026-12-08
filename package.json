@@ -7,7 +7,8 @@
   },
   "scripts": {
     "start": "node server.js",
-    "cli": "node cli.js"
+    "cli": "node cli.js",
+    "cloud-setup": "node cloud-setup.js"
   },
   "dependencies": {
     "mongodb": "^6.22.0"

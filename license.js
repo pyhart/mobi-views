@@ -56,6 +56,8 @@ async function setDatabase(uri) {
   writeCfg({ ...readCfg(), mongoUri: uri });
 }
 const hasDatabase = () => Boolean(cfg().mongoUri);
+// Public address of the gateway that hands the database address to a computer that knows your ID and password.
+function bootUrl() { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'defaults.json'), 'utf8')).bootUrl || ''; } catch { return ''; } }
 
 /* ---------------------------------------------------------------- validation */
 const MESSAGES = {
@@ -153,4 +155,4 @@ function publicState() {
 const current = () => state;
 
 const savedKey = () => String(cfg().key || "");
-module.exports = { setDatabase, hasDatabase, savedKey, isValid, refresh, activate, deactivate, publicState, current, onValid, db, hwid, check, PRODUCT, DB_NAME };
+module.exports = { bootUrl, setDatabase, hasDatabase, savedKey, isValid, refresh, activate, deactivate, publicState, current, onValid, db, hwid, check, PRODUCT, DB_NAME };

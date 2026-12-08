@@ -603,3 +603,45 @@ input[type="text"], input[type="email"], input[type="password"], input[type="num
 
 .dom-toggle.blocked { opacity: .4; }
 .dom-toggle.blocked span { text-decoration: line-through; }
+
+/* ---------- icon buttons and status icons ---------- */
+.ibtn { width: 36px; height: 36px; flex: none; display: inline-grid; place-items: center; border-radius: 10px; color: var(--ink-2); background: transparent; transition: background-color .18s var(--ease, ease), color .18s, transform .12s; }
+.ibtn .ic { width: 19px; height: 19px; }
+.ibtn:hover { background: var(--fill); color: var(--ink); }
+.ibtn:active { transform: scale(.9); }
+.ibtn.danger:hover { color: var(--err); }
+.actions .ibtn { width: 42px; height: 42px; background: var(--fill); }
+.st-ic { flex: none; width: 20px; height: 20px; display: inline-grid; place-items: center; color: var(--ink-3); }
+.st-ic .ic { width: 18px; height: 18px; }
+.st-ic.bad { color: var(--err); }
+.st-ic.good { color: var(--ink-2); }
+.st-ic.spin .ic { animation: spin 1.6s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.side-count { background: none !important; color: var(--ink-2) !important; padding: 0 !important; font-size: 12px !important; }
+.acct-row .dot, .proxy-note .dot { display: none; }
+
+/* ---------- motion: transform and opacity only, so it stays smooth on phones ---------- */
+:root { --ease: cubic-bezier(.22, .8, .28, 1); }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes pop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+.pane:not(.hidden) { animation: rise .32s var(--ease) both; }
+.set-card, .h-item { animation: rise .36s var(--ease) both; }
+.list > :nth-child(1) { animation-delay: .02s; }
+.list > :nth-child(2) { animation-delay: .05s; }
+.list > :nth-child(3) { animation-delay: .08s; }
+.list > :nth-child(4) { animation-delay: .11s; }
+.list > :nth-child(n+5) { animation-delay: .14s; }
+.set-menu .set-card:nth-child(2) { animation-delay: .04s; } .set-menu .set-card:nth-child(3) { animation-delay: .08s; }
+.set-menu .set-card:nth-child(4) { animation-delay: .12s; } .set-menu .set-card:nth-child(5) { animation-delay: .16s; }
+.set-menu .set-card:nth-child(n+6) { animation-delay: .2s; }
+.btn, .seg, .set-card, .h-item, .side-item, .preset, .saved-chip, .linkbtn, .eye { transition: transform .14s var(--ease), background-color .2s, color .2s, border-color .2s, box-shadow .2s, opacity .2s; }
+.btn:active, .set-card:active, .h-book:active, .preset:active, .side-item:active, .saved-chip:active { transform: scale(.975); }
+.set-card:hover { transform: translateX(2px); }
+.switch { transition: background-color .22s var(--ease), box-shadow .22s; }
+.auth-card { animation: pop .42s var(--ease) both; }
+.bar > i, #acctBar, .progress-fill { transition: width .35s var(--ease); }
+.qr-box:not(.hidden) { animation: pop .3s var(--ease) both; }
+body, .card, .appbar, .side, .dock { transition: background-color .3s ease, border-color .3s ease, color .3s ease; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-delay: 0s !important; transition-duration: .001ms !important; }
+}

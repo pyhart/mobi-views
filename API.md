@@ -69,7 +69,7 @@ After 6 wrong passwords from one address, sign in is paused for 2 minutes.
 | Start liking | POST | `/api/likes/start` | `novel`, `mode` (`all` or `first`), `emails` |
 | Stop liking | POST | `/api/likes/stop` | none |
 | Liking progress | GET | `/api/likes/status` | none |
-| Connect the database (first run, this computer only) | POST | `/api/db/connect` | `uri` |
+| Connect this computer to your database (first run, this computer only) | POST | `/api/db/connect` | `id`, `password` (the gateway checks them) |
 | Read or save the settings that follow your license | GET, POST | `/api/prefs` | `prefs`: `retries`, `defViews`, `defProcs`, `notify` |
 | Check every mail domain against Mobi | POST | `/api/accounts/create/check-domains` | none. Returns `checked` and `blocked` |
 | Run history | GET | `/api/history` | none. Each item has `kind`: `view` or `like` |

@@ -23,9 +23,11 @@
   <section id="dbView" class="auth hidden">
     <form id="dbForm" class="auth-card" autocomplete="off">
       <div class="logo logo-xl"><img src="/assets/logo.png" alt="Mobi Views"></div>
-      <h1>Connect your database</h1>
-      <label class="field"><span>MongoDB address</span>
-        <input id="dbUri" type="text" autocapitalize="off" spellcheck="false" placeholder="mongodb+srv://..."></label>
+      <h1>Connect this computer</h1>
+      <label class="field"><span>User ID</span>
+        <input id="dbId" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="your id"></label>
+      <label class="field"><span>Password</span>
+        <input id="dbPw" type="password" autocomplete="current-password" placeholder="Password"></label>
       <p id="dbMsg" class="note err hidden"></p>
       <button id="dbGo" class="btn primary block" type="submit">Connect</button>
     </form>
@@ -215,7 +217,7 @@
               </div>
               <p id="retryNote" class="foot hidden"></p>
               <div id="proxyNote" class="proxy-note hidden">
-                <span class="dot"></span><span id="proxyNoteText"></span>
+                <span class="st-ic spin"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-clock-ic"/></svg></span><span id="proxyNoteText"></span>
               </div>
               <div id="workersWrap" class="workers hidden">
                 <div id="workersTitle" class="workers-title"></div>
@@ -501,11 +503,11 @@
             <div class="kv"><span>Password</span><b class="pwv"><span id="mbCardPw" data-hidden="1">••••••••</span><button id="mbCardEye" class="eye eye-ic" type="button" aria-label="Show"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-eye"/></svg></button></b></div>
             <div class="kv"><span>Recovery email</span><b id="mbCardRec">None</b></div>
             <div class="actions">
-              <button id="mbCopy" class="btn ghost sm" type="button">Copy</button>
-              <button id="mbDl" class="btn ghost sm" type="button">Download</button>
-              <button id="mbQr" class="btn ghost sm" type="button">QR code</button>
+              <button id="mbCopy" class="ibtn" type="button" title="Copy" aria-label="Copy"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-copy"/></svg></button>
+              <button id="mbDl" class="ibtn" type="button" title="Download" aria-label="Download"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-download"/></svg></button>
+              <button id="mbQr" class="ibtn" type="button" title="QR code" aria-label="QR code"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-scan"/></svg></button>
             </div>
-            <div id="mbQrBox" class="qr-box hidden"><canvas id="mbQrCanvas" width="220" height="220"></canvas><button id="mbQrDl" class="btn ghost sm" type="button">Save QR</button></div>
+            <div id="mbQrBox" class="qr-box hidden"><canvas id="mbQrCanvas" width="220" height="220"></canvas><button id="mbQrDl" class="ibtn" type="button" title="Save QR" aria-label="Save QR"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-download"/></svg></button></div>
           </div>
           <div class="row-item col">
             <span>ID</span>

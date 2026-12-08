@@ -36,6 +36,15 @@ async function syncPrefs() {
   } catch {}
 }
 const fmt = (n) => Number(n || 0).toLocaleString();
+// Small icons from the icon pack, used in place of dots and text buttons.
+const ico = (id) => `<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-${id}"/></svg>`;
+function stIcon(state) {
+  const el = document.createElement('span');
+  const kind = /^(ok|done)$/.test(state) ? 'check' : state === 'failed' ? 'alert' : 'clock-ic';
+  el.className = `st-ic ${kind === 'check' ? 'good' : kind === 'alert' ? 'bad' : ''} ${/^(running|working)$/.test(state) ? 'spin' : ''}`;
+  el.innerHTML = ico(kind);
+  return el;
+}
 
 let licenseBounce = false;
 async function api(url, opts) {
@@ -810,7 +819,7 @@ function showLogin(state) {
   if (state.needsDb) {
     $('appView').classList.add('hidden'); $('authView').classList.add('hidden'); $('loginView').classList.add('hidden');
     $('dbView').classList.remove('hidden');
-    if (!state.canSetup) showMsg($('dbMsg'), 'Do this on the computer that runs the app, or set MONGO_URI before npm start.');
+    if (!state.canSetup) showMsg($('dbMsg'), 'Do this on the computer that runs the app.');
     return;
   }
   $('appView').classList.add('hidden');
@@ -1068,20 +1077,20 @@ function renderAccounts() {
   for (const a of rows) {
     const row = document.createElement('div');
     row.className = `acct-row ${a.status}`;
-    const dot = document.createElement('span'); dot.className = 'dot';
+    const dot = stIcon(a.status);
     const name = document.createElement('span'); name.className = 'name'; name.textContent = a.email + (a.primary ? '  ·  this device' : '');
     const info = document.createElement('span'); info.className = 'info'; info.textContent = acctInfo(a);
     if (a.detail && a.status === 'failed') info.title = a.detail;
     row.append(dot, name, info);
     if (a.status === 'ok') {
       const ed = document.createElement('button');
-      ed.type = 'button'; ed.className = 'linkbtn'; ed.textContent = 'Edit';
+      ed.type = 'button'; ed.className = 'ibtn'; ed.innerHTML = ico('pencil'); ed.title = 'Edit'; ed.setAttribute('aria-label', 'Edit');
       ed.onclick = () => openProfileEditor(a);
       row.appendChild(ed);
     }
     if (!a.primary) {
       const rm = document.createElement('button');
-      rm.type = 'button'; rm.className = 'linkbtn danger-text'; rm.textContent = 'Remove';
+      rm.type = 'button'; rm.className = 'ibtn danger'; rm.innerHTML = ico('trash'); rm.title = 'Remove'; rm.setAttribute('aria-label', 'Remove');
       rm.onclick = async () => {
         const r = await post('/api/accounts/remove', { emails: [a.email] });
         toast(r.removed ? 'Account removed' : 'Nothing removed');
@@ -1430,7 +1439,7 @@ function renderLikes(s) {
   for (const a of rows) {
     const row = document.createElement('div');
     row.className = `acct-row ${a.state}`;
-    const dot = document.createElement('span'); dot.className = 'dot';
+    const dot = stIcon(a.state);
     const name = document.createElement('span'); name.className = 'name'; name.textContent = a.email;
     const info = document.createElement('span'); info.className = 'info';
     info.textContent = a.state === 'queued' ? 'waiting'
@@ -1645,14 +1654,14 @@ $('domCheck').onclick = async () => {
 $('dbForm').onsubmit = async (e) => {
   e.preventDefault();
   const m = $('dbMsg'); showMsg(m, '');
-  const uri = $('dbUri').value.trim();
-  if (!uri) return showMsg(m, 'Paste the MongoDB address.');
+  const id = $('dbId').value.trim(), password = $('dbPw').value;
+  if (!id || !password) return showMsg(m, 'Type your ID and password.');
   $('dbGo').disabled = true; $('dbGo').textContent = 'Connecting…';
   try {
-    const res = await fetch('/api/db/connect', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ uri }) });
+    const res = await fetch('/api/db/connect', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, password }) });
     const d = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(d.error || 'Could not connect.');
-    $('dbUri').value = '';
+    $('dbPw').value = '';
     $('dbView').classList.add('hidden');
     await init();
   } catch (err) { showMsg(m, err.message); }

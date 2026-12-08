@@ -9,7 +9,7 @@ Mobi signs every API call, so you can't just point `curl` at their server. The s
 ## What you need
 
 - [Node.js](https://nodejs.org) 18 or newer.
-- A license key. It is checked against MongoDB. The app asks for your database address the first time you open it (or read `MONGO_URI`). Keys are made with `node license-admin.js create "Your name"`.
+- A license key. It is checked against MongoDB. The app connects to it for you (see *Use it on another computer*), or reads `MONGO_URI`. Keys are made with `node license-admin.js create "Your name"`.
 - Optional: the [instaddr](https://github.com/pyhart/instaddr) helper, only if you want the app to create new Mobi accounts for you.
 
 ## Run it
@@ -44,12 +44,21 @@ $env:PORT = "3000"; npm start   # Windows PowerShell
 
 ## Use it on another computer
 
-Your data follows your license through MongoDB. On a new computer:
+Your data follows your license through MongoDB, and the database address is never typed on a new computer and never put in GitHub.
 
-1. Clone the repo and run `npm install` and `npm start`.
-2. Open http://localhost:8799. It asks for your **MongoDB address** once. Paste it (or set `MONGO_URI` before `npm start`). It is never in the repo.
-3. Sign in with the same ID and password. They come from the database, and your license key comes back with them.
-4. Your Mobi accounts, saved mailboxes, new-account settings, proxy list, and retries and default numbers are there.
+**Once, on your main computer:**
+
+```bash
+npm run cloud-setup
+```
+
+It asks for your app ID and password, then stores the database address in your own Cloudflare project (`mobi-suite.pages.dev`) as a secret and deploys a tiny gateway. It uses the Cloudflare login that `wrangler` already has on that computer.
+
+**On any other computer:**
+
+1. Clone the repo, then `npm install` and `npm start`.
+2. Open http://localhost:8799 and type your **ID and password**. The gateway checks them and lets this computer connect to your database.
+3. Sign in. Your license key comes back with your login, and your Mobi accounts, saved mailboxes, new-account settings, proxy list, and retries and default numbers are there.
 
 Not synced on purpose: your run history, and the theme (each device keeps its own).
 

@@ -361,8 +361,19 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/db/connect' && req.method === 'POST') {
       if (!auth.isLocal(req)) return json(res, 403, { error: 'Do this on the computer that runs the app, or set MONGO_URI before npm start.' });
       if (license.hasDatabase()) return json(res, 400, { error: 'A database is already connected.' });
-      try { await license.setDatabase(String((await readBody(req)).uri || '')); await auth.ensureLoaded(); return json(res, 200, { ok: true }); }
-      catch (e) { return json(res, 400, { error: e.message }); }
+      try {
+        const b = await readBody(req);
+        const boot = license.bootUrl();
+        if (!boot) return json(res, 400, { error: 'No gateway address in defaults.json.' });
+        let r;
+        try { r = await fetch(boot, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: b.id, password: b.password }), signal: AbortSignal.timeout(15000) }); }
+        catch { return json(res, 400, { error: 'Could not reach the gateway. Check your internet.' }); }
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.mongoUri) return json(res, r.status === 401 ? 401 : 400, { error: d.error || 'The gateway refused.' });
+        await license.setDatabase(d.mongoUri);
+        await auth.ensureLoaded();
+        return json(res, 200, { ok: true });
+      } catch (e) { return json(res, 400, { error: e.message }); }
     }
     if (url.pathname === '/api/auth/setup' && req.method === 'POST') {
       // first run only, and only from this computer

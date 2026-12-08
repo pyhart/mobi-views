@@ -1,6 +1,6 @@
 // Mobi Views service worker: caches the app shell so it opens fast and works offline.
 // API calls (/api/...) always go to the network, never cached.
-const CACHE = 'mv-shell-v26';
+const CACHE = 'mv-shell-v28';
 const SHELL = ['/', '/style.css', '/app.js', '/manifest.webmanifest', '/assets/logo.png', '/assets/icons.svg', '/assets/logo-192.png', '/assets/logo-512.png', '/assets/favicon.png'];
 
 self.addEventListener('install', (e) => {
