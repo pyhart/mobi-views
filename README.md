@@ -91,7 +91,7 @@ Your accounts, mailboxes and settings are also saved to MongoDB under your licen
 
 ## Clean your proxy list
 
-In **Settings > Proxies**, press **Test and clean**. Each proxy is tested 3 times. Proxies that worked at least twice stay, and the others are removed from the list and saved. If every proxy fails (for example your internet dropped), nothing is removed.
+In **Settings > Proxies**, press **Test and clean**. It is best of 3, but it stops early: a proxy that works twice stays, a proxy that fails twice is removed, and only a split result gets a third test. Many proxies are tested at the same time, so 300 to 400 take under a minute. Removed proxies are saved out of the list. If every proxy fails (for example your internet dropped), nothing is removed.
 
 ## Phone friendly and light on data
 
