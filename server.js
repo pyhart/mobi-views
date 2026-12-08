@@ -355,7 +355,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/auth/state' && req.method === 'GET') {
       await auth.ensureLoaded();
       const me = auth.who(req);
-      return json(res, 200, { setup: !auth.hasUser(), loggedIn: Boolean(me), user: me || '', canSetup: auth.isLocal(req), needsDb: !license.hasDatabase() });
+      return json(res, 200, { setup: !auth.hasUser(), loggedIn: Boolean(me), user: me || '', admin: auth.isAdmin(me), canSetup: auth.isLocal(req), needsDb: !license.hasDatabase() });
     }
     // First run on a new computer: type the database address once. Only on the computer itself, only if none is set.
     if (url.pathname === '/api/db/connect' && req.method === 'POST') {
@@ -383,7 +383,7 @@ const server = http.createServer(async (req, res) => {
       const b = await readBody(req);
       try {
         const id = await auth.setup(b.id, b.password);
-        res.setHeader('Set-Cookie', auth.login(req, id, b.password));
+        res.setHeader('Set-Cookie', await auth.login(req, id, b.password));
         await auth.saveLicenseKey(id, license.savedKey());
         return json(res, 200, { ok: true });
       } catch (e) { return json(res, 400, { ok: false, error: e.message }); }
@@ -391,7 +391,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/auth/login' && req.method === 'POST') {
       const b = await readBody(req);
       try {
-        res.setHeader('Set-Cookie', auth.login(req, b.id, b.password));
+        res.setHeader('Set-Cookie', await auth.login(req, b.id, b.password));
         await auth.restoreLicense(b.id);
         await auth.saveLicenseKey(String(b.id).trim().toLowerCase(), license.savedKey());
         return json(res, 200, { ok: true });
@@ -409,6 +409,25 @@ const server = http.createServer(async (req, res) => {
       const b = await readBody(req);
       try { await auth.changePassword(auth.who(req), b.current, b.next); return json(res, 200, { ok: true }); }
       catch (e) { return json(res, 400, { ok: false, error: e.message }); }
+    }
+
+    /* ---------------- users: only the admin manages them ---------------- */
+    if (url.pathname.startsWith('/api/users')) {
+      const me = auth.who(req);
+      if (!auth.isAdmin(me)) return json(res, 403, { error: 'Only the admin can do this.' });
+      if (url.pathname === '/api/users' && req.method === 'GET') { await auth.sync(); return json(res, 200, { users: auth.list(), me }); }
+      const b = await readBody(req);
+      try {
+        if (url.pathname === '/api/users/create') await auth.createUser(b.id, b.password);
+        else if (url.pathname === '/api/users/rename') {
+          const to = await auth.renameUser(b.from, b.to);
+          if (String(b.from).trim().toLowerCase() === me) res.setHeader('Set-Cookie', auth.cookieFor(to, Boolean(req.headers['x-mv-relay'])));
+        }
+        else if (url.pathname === '/api/users/password') await auth.setUserPassword(b.id, b.password);
+        else if (url.pathname === '/api/users/remove') await auth.removeUser(b.id, me);
+        else return json(res, 404, { error: 'Not found' });
+        return json(res, 200, { ok: true, users: auth.list() });
+      } catch (e) { return json(res, 400, { ok: false, error: e.message }); }
     }
 
     /* ---------------- license (managed from Settings) ---------------- */

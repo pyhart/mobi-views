@@ -541,6 +541,18 @@
           </div>
         </div>
 
+        <div class="group-title">Users</div>
+        <div class="group">
+          <div id="userList"></div>
+          <div class="row-item col">
+            <span>Add a person</span>
+            <input id="nuId" type="text" placeholder="ID" autocomplete="off" autocapitalize="none">
+            <div class="input-wrap"><input id="nuPw" type="password" placeholder="Password, at least 8 characters" autocomplete="new-password"><button class="eye eye-ic" type="button" data-eye="nuPw" aria-label="Show"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-eye"/></svg></button></div>
+            <p id="nuMsg" class="note hidden"></p>
+          </div>
+          <div class="row-item proxy-actions"><button id="nuGo" class="btn primary sm" type="button">Add</button></div>
+        </div>
+
         <div class="group-title">App</div>
         <div class="group">
           <button id="installBtn" class="row-item link-row" type="button"><span>Install Mobi Views</span><small id="installHint">Add to your home screen</small></button>

@@ -907,6 +907,9 @@ async function loadSettingsExtra() {
   renderLicense(lic);
   if (!$('licKey').dataset.dirty) $('licKey').value = key.key || '';
   $('appUser').textContent = st.user || '-';
+  isAdmin = Boolean(st.admin);
+  const uc = document.querySelector('.set-card[data-page="users"]'); if (uc) uc.classList.toggle('hidden', !isAdmin);
+  if (isAdmin) loadUsers();
   if (licLocked) return;
   try { setInfo = await api('/api/accounts/create/info'); } catch { return; }
   renderNewAcctSettings();
@@ -999,6 +1002,37 @@ $('pwGo').onclick = async () => {
     $('pwCur').value = ''; $('pwNew').value = '';
     m.className = 'note ok'; showMsg(m, 'Password changed.');
   } catch (e) { m.className = 'note err'; showMsg(m, e.message); }
+};
+let isAdmin = false;
+async function loadUsers() {
+  let d; try { d = await api('/api/users'); } catch { return; }
+  const box = $('userList'); box.innerHTML = '';
+  d.users.forEach((u) => {
+    const r = document.createElement('div'); r.className = 'row-item';
+    const nm = document.createElement('span'); const b = document.createElement('b'); b.textContent = u.id;
+    const sm = document.createElement('small'); sm.className = 'inl'; sm.textContent = u.role === 'admin' ? 'admin' : '';
+    nm.append(b, sm);
+    const act = document.createElement('span'); act.style.display = 'flex';
+    const mk = (icon, label, fn) => { const x = document.createElement('button'); x.type = 'button'; x.className = 'ibtn'; x.title = label; x.setAttribute('aria-label', label); x.innerHTML = '<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#' + icon + '"/></svg>'; x.onclick = fn; act.appendChild(x); };
+    mk('i-pencil', 'Change ID', async () => {
+      const to = prompt('New ID for ' + u.id, u.id); if (!to || to === u.id) return;
+      try { await post('/api/users/rename', { from: u.id, to }); toast('ID changed.'); await init(); } catch (e) { toast(e.message); }
+    });
+    mk('i-eye', 'Set a new password', async () => {
+      const pw = prompt('New password for ' + u.id + ' (at least 8 characters)'); if (!pw) return;
+      try { await post('/api/users/password', { id: u.id, password: pw }); toast('Password set.'); } catch (e) { toast(e.message); }
+    });
+    if (u.role !== 'admin') mk('i-trash', 'Remove', async () => {
+      if (!confirm('Remove ' + u.id + '? They will not be able to sign in.')) return;
+      try { await post('/api/users/remove', { id: u.id }); loadUsers(); } catch (e) { toast(e.message); }
+    });
+    r.append(nm, act); box.appendChild(r);
+  });
+}
+$('nuGo').onclick = async () => {
+  const m = $('nuMsg');
+  try { await post('/api/users/create', { id: $('nuId').value, password: $('nuPw').value }); $('nuId').value = ''; $('nuPw').value = ''; m.className = 'note ok'; showMsg(m, 'Added.'); loadUsers(); }
+  catch (e) { m.className = 'note err'; showMsg(m, e.message); }
 };
 $('appOut').onclick = async () => { await post('/api/auth/logout').catch(() => {}); location.reload(); };
 
@@ -1541,6 +1575,7 @@ const SET_PAGES = [
   { id: 'newacct', title: 'New accounts', sub: 'Name prefix, domains, proxies, profile', titles: ['New accounts'] },
   { id: 'kuku', title: 'Mailbox account (kuku)', sub: 'The account that holds your mailboxes', titles: ['Mailbox account (kuku)'] },
   { id: 'login', title: 'App login', sub: 'Password and sign out', titles: ['App login'] },
+  { id: 'users', title: 'Users', sub: 'Add people, change IDs (admin only)', titles: ['Users'] },
   { id: 'app', title: 'App', sub: 'Install on your device', titles: ['App'] }
 ];
 function buildSettingsMenu() {

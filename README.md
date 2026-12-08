@@ -116,6 +116,12 @@ It checks that the folder is really `mobi-views` before it deletes anything, and
 
 What it cannot remove from here: the page if you installed it as an app (remove that in your browser or phone), anything your browser saved for the page, and the Cloudflare login that `wrangler` keeps for your user (`npx wrangler logout` takes that away).
 
+## Who can sign in
+
+Only people the admin has added. The first login ever made on the app is the admin. In **Settings > Users** the admin can add a person (an ID and a password), change anyone's ID, set a new password for someone, and remove people. Everyone else can only change their own password, not their ID. Nobody can sign themselves up.
+
+Everyone shares the same Mobi accounts, history and license on that app. A user is just another door into the same room.
+
 ## Install it as an app (PWA)
 
 The page can be installed like a normal app, with its own icon and no browser bar.
