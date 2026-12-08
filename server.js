@@ -521,6 +521,26 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    // Test every proxy 3 times, keep the ones that worked at least 2 times, drop the rest.
+    if (req.method === 'POST' && url.pathname === '/api/proxy/clean') {
+      const body = await readBody(req);
+      const c = loadProxyConfig();
+      const list = typeof body.text === 'string' && body.text.trim() ? parseProxyText(body.text).list : c.proxies;
+      if (!list.length) return json(res, 200, { results: [], kept: 0, removed: 0 });
+      const rounds = [];
+      for (let i = 0; i < 3; i++) rounds.push(await proxyLib.testAll(list.map((p) => ({ ...p }))));
+      const results = list.map((p, i) => {
+        const hits = rounds.map((r) => r[i]).filter((r) => r && r.ok);
+        const ms = hits.length ? Math.round(hits.reduce((a, r) => a + r.ms, 0) / hits.length) : 0;
+        return { proxy: proxyLabel(p), ok: hits.length >= 2, passed: hits.length, ms, proto: hits[0] && hits[0].proto, error: hits.length < 2 ? `${hits.length} of 3 worked` : undefined };
+      });
+      const keep = list.filter((p, i) => results[i].ok).map((p, i, arr) => p);
+      // Never wipe the list because of one bad moment (for example the internet dropped): keep it and say so.
+      if (!keep.length) return json(res, 200, { results, kept: 0, removed: 0, none: true, proxies: list.map(proxyLabel), count: list.length });
+      saveProxyConfig({ ...c, proxies: keep });
+      return json(res, 200, { results, kept: keep.length, removed: list.length - keep.length, proxies: keep.map(proxyLabel), count: keep.length });
+    }
+
     if (req.method === 'POST' && url.pathname === '/api/proxy/test') {
       const body = await readBody(req);
       let list;

@@ -86,6 +86,10 @@ All mailboxes live in one kuku account. You log in to it once in **Settings > Ma
 
 Your accounts, mailboxes and settings are also saved to MongoDB under your license, so a new computer gets them back.
 
+## Clean your proxy list
+
+In **Settings > Proxies**, press **Test and clean**. Each proxy is tested 3 times. Proxies that worked at least twice stay, and the others are removed from the list and saved. If every proxy fails (for example your internet dropped), nothing is removed.
+
 ## Why do fewer views fail now?
 
 Each view is one request. Requests fail sometimes: the network drops, or the server is busy. So the app does three things:

@@ -469,7 +469,7 @@ function renderProxyResults(results) {
     const dot = document.createElement('span'); dot.className = 'pr-dot';
     const name = document.createElement('span'); name.className = 'pr-name'; name.textContent = r.proxy;
     const info = document.createElement('span'); info.className = 'pr-info';
-    info.textContent = r.ok ? `${r.proto || 'ok'} · ${r.ms}ms` : (r.error || 'failed');
+    info.textContent = r.ok ? `${r.passed ? r.passed + '/3 · ' : ''}${r.proto || 'ok'} · ${r.ms}ms` : (r.error || 'failed');
     row.append(dot, name, info);
     box.appendChild(row);
   }
@@ -488,6 +488,28 @@ $('proxyTest').onclick = async () => {
     else {
       const up = r.results.filter((x) => x.ok).length;
       toast(`${up} of ${r.results.length} working`);
+    }
+  } catch (err) { toast(err.message); } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+};
+
+$('proxyClean').onclick = async () => {
+  const btn = $('proxyClean');
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Testing 3 times…';
+  $('proxyResults').classList.add('hidden');
+  try {
+    const r = await post('/api/proxy/clean', { text: $('proxyList').value });
+    renderProxyResults((r.results || []).map((x) => ({ ...x, error: x.ok ? '' : x.error })));
+    if (!r.results || !r.results.length) toast('Add some proxies first.');
+    else if (r.none) toast('None worked, so nothing was removed. Check your internet and try again.', 5000);
+    else {
+      $('proxyList').value = (r.proxies || []).join('\n');
+      $('proxyCount').textContent = r.count;
+      toast(`Kept ${r.kept}, removed ${r.removed}`);
     }
   } catch (err) { toast(err.message); } finally {
     btn.disabled = false;

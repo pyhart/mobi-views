@@ -76,5 +76,6 @@ After 6 wrong passwords from one address, sign in is paused for 2 minutes.
 | Read proxy settings | GET | `/api/proxy` | none |
 | Save proxy settings | POST | `/api/proxy` | `enabled`, `mode`, `fallbackDirect`, `text` |
 | Test the proxies | POST | `/api/proxy/test` | `text` |
+| Test 3 times, keep the ones that worked at least twice, remove the rest | POST | `/api/proxy/clean` | `text` (optional, defaults to the saved list) |
 | The signed-in Mobi profile | GET | `/api/profile` | none |
 | Show the full session token | GET | `/api/session/token` | none |
