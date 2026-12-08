@@ -89,9 +89,11 @@ function randomDevice() {
 // Searching and reading must look like a normal English phone, so the shared default keeps the plain region.
 // A fresh phone that always answers in English, so messages from Mobi can be read reliably.
 function englishDevice() { return { ...randomDevice(), _locale: 'en_US', _language: 'en', _tz: '0', _network: 'WIFI' }; }
-const DEFAULT_DEVICE = { ...randomDevice(), _locale: 'en_US', _language: 'en', _tz: '0', _network: 'WIFI' };
+// Made on first use (a Cloudflare Worker may not generate random values while it loads).
+let _dd = null;
+const dd = () => _dd || (_dd = { ...randomDevice(), _locale: 'en_US', _language: 'en', _tz: '0', _network: 'WIFI' });
 
-function commonParams(ts, device = DEFAULT_DEVICE) {
+function commonParams(ts, device = dd()) {
   return {
     _package: 'mobi.mangatoon.comics.aphone',
     _v: '3.39.05',
@@ -121,14 +123,14 @@ function makeSign(params, pathName) {
   return crypto.createHash('md5').update(pathName + query + SALT).digest('hex');
 }
 
-function signedPath(pathName, extra, ts, device = DEFAULT_DEVICE) {
+function signedPath(pathName, extra, ts, device = dd()) {
   const params = Object.assign(commonParams(ts, device), extra);
   params.sign = makeSign(params, pathName);
   const td = toonData(JSON.stringify(params), ts);
   return `${pathName}?toon_data=${encodeURIComponent(td)}&toon_s=${ts}`;
 }
 
-function requestRaw(method, pathAndQuery, body = null, agent = defaultAgent, device = DEFAULT_DEVICE, contentType = 'application/x-www-form-urlencoded') {
+function requestRaw(method, pathAndQuery, body = null, agent = defaultAgent, device = dd(), contentType = 'application/x-www-form-urlencoded') {
   return new Promise((resolve, reject) => {
     const headers = {
       'user-agent': `Dalvik/2.1.0 (Linux; U; Android ${device._ov}; ${device._model})`,
@@ -182,7 +184,7 @@ function parseJson(text) {
   }
 }
 
-async function call(pathName, extra = {}, body = null, agent = defaultAgent, device = DEFAULT_DEVICE, contentType) {
+async function call(pathName, extra = {}, body = null, agent = defaultAgent, device = dd(), contentType) {
   const ts = Math.floor(Date.now() / 1000);
   const pq = signedPath(pathName, extra, ts, device);
   const res = await requestRaw(body !== null ? 'POST' : 'GET', pq, body, agent, device, contentType);
@@ -206,7 +208,7 @@ async function login(mail, password, agent, device) {
 }
 
 function normalizeDevice(device) {
-  if (typeof device === 'string') return { ...DEFAULT_DEVICE, _udid: device };
+  if (typeof device === 'string') return { ...dd(), _udid: device };
   return device || randomDevice();
 }
 
@@ -241,7 +243,7 @@ async function register(mail, password, code, device = randomDevice(), agent = d
 }
 
 // Change name / picture / gender / bio. `fields` is any of nickname, gender, image_url, biography.
-async function updateProfile(token, fields, agent = defaultAgent, device = DEFAULT_DEVICE) {
+async function updateProfile(token, fields, agent = defaultAgent, device = dd()) {
   const body = Object.entries(fields).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
   const { data } = await call('/api/users/update', { _token: token }, body, agent, device);
   return { ok: data.status === 'success' || data.status === undefined && !data.error_code, message: data.message || '', data };
@@ -295,7 +297,7 @@ ${sha1(httpString)}
 }
 
 // Returns { ok, key, message }. `key` is what users/update wants as image_url.
-async function uploadImage(token, bytes, { uid, agent = defaultAgent, device = DEFAULT_DEVICE } = {}) {
+async function uploadImage(token, bytes, { uid, agent = defaultAgent, device = dd() } = {}) {
   const kind = sniffImage(bytes);
   if (!kind) return { ok: false, key: '', message: 'Use a JPEG, PNG or WebP picture.' };
   if (!uid) return { ok: false, key: '', message: 'This account has no user id yet.' };
@@ -309,8 +311,8 @@ async function uploadImage(token, bytes, { uid, agent = defaultAgent, device = D
   return { ok: true, key, message: '' };
 }
 
-async function profile(token, agent = defaultAgent, device = DEFAULT_DEVICE) {
-  const dev = typeof device === 'string' ? { ...DEFAULT_DEVICE, _udid: device } : device;
+async function profile(token, agent = defaultAgent, device = dd()) {
+  const dev = typeof device === 'string' ? { ...dd(), _udid: device } : device;
   const { data } = await call('/api/users/profile', token ? { _token: token } : {}, null, agent, dev);
   return data;
 }

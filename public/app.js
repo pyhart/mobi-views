@@ -1149,7 +1149,7 @@ async function loadAccounts() {
   clearTimeout(acctTimer);
   try { acctData = await api('/api/accounts'); } catch { return; }
   renderAccounts();
-  if (acctData.job && acctData.job.running) acctTimer = setTimeout(loadAccounts, 700);
+  if (acctData.job && acctData.job.running) acctTimer = setTimeout(loadAccounts, document.hidden ? 5000 : 700);
 }
 
 async function importAccounts(text) {
@@ -1500,7 +1500,7 @@ async function pollLikes() {
   let s;
   try { s = await api('/api/likes/status'); } catch { return; }
   renderLikes(s);
-  if (s.running || currentTab === 'likes' && s.phase === 'collecting') likeTimer = setTimeout(pollLikes, 600);
+  if (s.running || currentTab === 'likes' && s.phase === 'collecting') likeTimer = setTimeout(pollLikes, document.hidden ? 5000 : 600);
 }
 
 $('likeStart').onclick = async () => {

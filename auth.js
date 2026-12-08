@@ -45,6 +45,11 @@ async function sync() {
     const m = {};
     for (const u of docs) m[u.id] = { salt: u.salt, hash: u.hash, role: u.role || 'user' };
     if (docs.length) saveUsers(m);
+    // One cookie secret for every computer and the website, so a sign-in works wherever the app answers.
+    const cfgc = (await license.db()).collection('mobi_config');
+    const sc = await cfgc.findOne({ _id: 'auth' });
+    if (sc && sc.secret) { const d = read(); if (d.secret !== sc.secret) { d.secret = sc.secret; write(d); } }
+    else await cfgc.updateOne({ _id: 'auth' }, { $set: { secret: secret() } }, { upsert: true });
     return true;
   } catch { return false; }
 }
