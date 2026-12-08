@@ -150,8 +150,22 @@ async function ensureAuth(rl) {
   }
 }
 
+// start / online / remove, same as the npm scripts, so the CLI can do everything
+function runApp(name) {
+  if (name === 'online') process.env.MOBI_RELAY = '1';
+  require(name === 'online' ? './online' : './server');
+}
+function runRemove(extra) {
+  const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'remove.js'), ...extra], { stdio: 'inherit' });
+  process.exit(r.status || 0);
+}
+
 async function main() {
-  const flags = parseFlags(process.argv.slice(2));
+  const rawArgs = process.argv.slice(2);
+  const cmd = rawArgs[0];
+  if (cmd === 'start' || cmd === 'online') return runApp(cmd);
+  if (cmd === 'remove') return runRemove(rawArgs.slice(1));
+  const flags = parseFlags(rawArgs);
   if (flags.episode && flags.views) {
     const session = loadSession();
     if (!session?.token) {
@@ -169,8 +183,10 @@ async function main() {
     const session = await ensureAuth(rl);
 
     while (true) {
-      const q = await ask(rl, '\nSearch book (or episode:<id>, q to quit): ');
+      const q = await ask(rl, '\nSearch book (or episode:<id>, start, online, remove, q to quit): ');
       if (!q || q.toLowerCase() === 'q') break;
+      if (q === 'start' || q === 'online') { rl.close(); return runApp(q); }
+      if (q === 'remove') { rl.close(); return runRemove([]); }
 
       let episodeId = '';
       let novel = null;

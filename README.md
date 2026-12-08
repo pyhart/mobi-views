@@ -14,6 +14,8 @@ Mobi signs every API call, so you can't just point `curl` at their server. The s
 
 ## Run it
 
+The same steps work on Windows, Mac and Linux. Open a terminal (PowerShell on Windows, Terminal on Mac or Linux) and type:
+
 ```bash
 git clone https://github.com/pyhart/mobi-views.git
 cd mobi-views
@@ -27,7 +29,9 @@ You will see:
 mobi-views running on http://localhost:8799
 ```
 
-Now open **http://localhost:8799** in your browser.
+Now open **http://localhost:8799** in your browser. Next time you only need `npm start` inside the folder.
+
+I also made `npm run online`. It does the same as `npm start`, then opens the page and keeps this computer reachable from the website (more on that below).
 
 The first time, it asks you to create a login (an ID and a password, at least 8 characters). This can only be done on the computer that runs the app, and only once. After that, anyone who opens the page must sign in with that ID and password. The login is stored as a hash on your computer and in your MongoDB, so a new computer with the same license knows it too. You can change the password later in **Settings > App login**.
 
@@ -87,6 +91,30 @@ It starts the app, opens the page, and keeps it reachable from the website. You 
 **One time only, on a computer that already has the app working** (the very first one): run `npm run cloud-setup`. It asks for your app ID and password, puts the database address in your own Cloudflare project as a secret, and deploys the relay and the website. It uses the Cloudflare login that `wrangler` already has (run `npx wrangler login` first if it does not). After this, no computer is special.
 
 **After you change the app:** `npm run cloud-deploy` puts the new page online. Only one computer should keep the relay on. Other computers just run the app on their own.
+
+## Take it off a computer
+
+If this computer is not yours for good, there is one command that cleans it up:
+
+```bash
+npm run remove
+```
+
+It stops the app, then deletes the whole `mobi-views` folder: your local accounts, proxies, history, login, license file and `node_modules`. It asks you to type `yes` first. Your database and your Cloudflare project stay as they are, so you can set it up again on any computer and get everything back.
+
+A program cannot delete the folder it is running from, so at the end it starts a tiny helper that waits one second and then deletes the folder. That is why you should close the terminal after it says "Removed".
+
+Other ways to run it:
+
+```bash
+npm run remove -- --dry    # only shows what it would delete
+npm run remove -- --yes    # does not ask
+npm run remove -- --all    # also deletes the instaddr folder next to this one, with its Chrome profile
+```
+
+It checks that the folder is really `mobi-views` before it deletes anything, and it refuses to touch a drive root or your home folder.
+
+What it cannot remove from here: the page if you installed it as an app (remove that in your browser or phone), anything your browser saved for the page, and the Cloudflare login that `wrangler` keeps for your user (`npx wrangler logout` takes that away).
 
 ## Install it as an app (PWA)
 
@@ -167,7 +195,15 @@ There is also a command-line version:
 npm run cli
 ```
 
-It asks you to sign in, then you search a book and choose the numbers. You can also skip the questions:
+It asks you to sign in, then you search a book and choose the numbers. At the search prompt you can also type `start`, `online` or `remove` to do the same as the npm commands. They work straight from the command line too:
+
+```bash
+node cli.js start
+node cli.js online
+node cli.js remove
+```
+
+You can also skip the questions:
 
 ```bash
 node cli.js --episode 884700 --views 100 --processes 20
@@ -188,6 +224,7 @@ node cli.js --episode 884700 --views 100 --processes 20
 | `runner.js` | Splits a run across your CPU cores |
 | `worker.js` | Does the actual requests: retries and auto speed |
 | `cli.js` | The terminal version |
+| `remove.js` | `npm run remove`: takes the app off this computer, leaves the database alone |
 | `online.js` | `npm run online`: starts the app, turns the relay on, opens the page |
 | `relay.js` | Keeps this computer reachable from the website (outbound only) |
 | `cloud-setup.js`, `cloud-deploy.js` | One-time setup, and redeploy, of the Cloudflare parts |
