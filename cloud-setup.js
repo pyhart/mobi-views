@@ -29,7 +29,8 @@ function wrangler(args, input) {
 (async () => {
   let uri = process.env.MONGO_URI || '';
   try { uri = uri || JSON.parse(fs.readFileSync(path.join(dir, '.license.json'), 'utf8')).mongoUri; } catch {}
-  if (!uri) { console.log('No database address here. Run this on the computer where the app already works.'); process.exit(1); }
+  if (!uri) { console.log('This computer does not need this step. cloud-setup is done once, on the first computer, and that is finished.
+Here, just run:  npm run online  and sign in with your ID and password.'); process.exit(1); }
 
   const id = (await ask('Your Mobi Views ID: ')).toLowerCase();
   const password = await ask('Your Mobi Views password: ', true);
