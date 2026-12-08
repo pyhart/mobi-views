@@ -85,6 +85,8 @@ Every new account looks like a different phone: its own device ID, model, Androi
 
 All mailboxes live in one kuku account. You log in to it once in **Settings > Mailbox account (kuku)**, and you can switch to another saved account with one tap.
 
+That page shows the account in use right now: its ID, password (hidden until you tap the eye) and recovery email. You can copy them, download them as a text file, or show a QR code and save it as a picture. Logging in to the account you are already in just says so, instead of failing.
+
 Your accounts, mailboxes and settings are also saved to MongoDB under your license, so a new computer gets them back.
 
 ## Clean your proxy list

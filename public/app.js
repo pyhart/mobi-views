@@ -842,8 +842,8 @@ function renderNewAcctSettings() {
   nextNamePreview();
   $('setProxy').checked = i.proxy !== false;
   $('setProfile').checked = i.randomProfile !== false;
-  $('mbNow').textContent = i.box || 'Not logged in';
-  if (!$('mbId').value) $('mbId').value = i.box || '';
+  renderMbCard(i);
+  if (!$('mbId').value && i.account) $('mbId').value = i.account.id;
   renderSaved(i.saved);
   const t = $('domToggles');
   if (!i.domains.length) { t.innerHTML = `<small>${i.problem || 'No domains yet.'}</small>`; return; }
@@ -1107,6 +1107,48 @@ async function loadCreateInfo() {
   mkPreview();
 }
 /* ---- mailbox (kuku) account login ---- */
+let mbAcct = null;
+async function renderMbCard(i) {
+  const card = $('mbCard');
+  if (!i || !i.account) {
+    mbAcct = null; card.classList.add('hidden');
+    $('mbNow').textContent = i && i.ready === false && i.problem ? 'Not connected' : 'Not logged in';
+    return;
+  }
+  $('mbNow').textContent = 'Logged in';
+  card.classList.remove('hidden');
+  try { mbAcct = await api('/api/accounts/create/mailbox-account'); } catch { mbAcct = null; }
+  if (!mbAcct || !mbAcct.ok) { card.classList.add('hidden'); return; }
+  $('mbCardId').textContent = mbAcct.id;
+  $('mbCardRec').textContent = mbAcct.recovery || 'None';
+  const pw = $('mbCardPw'); pw.dataset.hidden = '1'; pw.textContent = '••••••••';
+  setEyeIcon($('mbCardEye'), false);
+}
+function setEyeIcon(btn, shown) { btn.querySelector('use').setAttribute('href', '/assets/icons.svg#' + (shown ? 'i-eye-off' : 'i-eye')); btn.setAttribute('aria-label', shown ? 'Hide' : 'Show'); }
+function mbText() { return `ID: ${mbAcct.id}\nPassword: ${mbAcct.password}${mbAcct.recovery ? '\nRecovery email: ' + mbAcct.recovery : ''}\n`; }
+function mbFile(name, blob) { const u = URL.createObjectURL(blob); const l = document.createElement('a'); l.href = u; l.download = name; document.body.appendChild(l); l.click(); l.parentNode.removeChild(l); setTimeout(() => URL.revokeObjectURL(u), 2000); }
+$('mbCardEye').onclick = () => {
+  if (!mbAcct) return;
+  const pw = $('mbCardPw'), hide = pw.dataset.hidden !== '1';
+  pw.dataset.hidden = hide ? '1' : '0'; pw.textContent = hide ? '••••••••' : mbAcct.password; setEyeIcon($('mbCardEye'), !hide);
+};
+$('mbCopy').onclick = async () => { if (!mbAcct) return; try { await navigator.clipboard.writeText(mbText()); toast('Copied'); } catch { toast('Could not copy'); } };
+$('mbDl').onclick = () => { if (mbAcct) mbFile(`kuku-${mbAcct.id}.txt`, new Blob([mbText()], { type: 'text/plain' })); };
+function loadQr() {
+  return window.qrcode ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = '/assets/qr.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+}
+$('mbQr').onclick = async () => {
+  if (!mbAcct) return;
+  const box = $('mbQrBox');
+  if (!box.classList.contains('hidden')) { box.classList.add('hidden'); return; }
+  try { await loadQr(); } catch { toast('Could not load the QR maker'); return; }
+  const q = window.qrcode(0, 'M'); q.addData(mbText()); q.make();
+  const c = $('mbQrCanvas'), n = q.getModuleCount(), px = Math.floor(c.width / (n + 4)), off = Math.floor((c.width - px * n) / 2), x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#000';
+  for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) x.fillRect(off + k * px, off + r * px, px, px);
+  box.classList.remove('hidden');
+};
+$('mbQrDl').onclick = () => { $('mbQrCanvas').toBlob((b) => mbAcct && mbFile(`kuku-${mbAcct.id}.png`, b)); };
 function renderSaved(list) {
   const box = $('mbSaved'); box.innerHTML = '';
   if (!list || !list.length) return;
@@ -1125,7 +1167,7 @@ async function mbLogin(id, password) {
     if (r.need === '2fa') { $('mbCodeRow').classList.remove('hidden'); showMsg(el, r.message || 'Enter the verification code.'); return; }
     if (!r.ok) { el.className = 'note err'; showMsg(el, 'kuku needs a choice we did not expect: ' + r.need); return; }
     $('mbCodeRow').classList.add('hidden'); $('mbCode').value = ''; $('mbPw').value = '';
-    el.className = 'note ok'; showMsg(el, `Logged in as ${id}. New mailboxes will be created in this account.`);
+    el.className = 'note ok'; showMsg(el, r.already ? `Already logged in as ${id}.` : `Logged in as ${id}. New mailboxes will be created in this account.`);
     loadCreateInfo();
   } catch (e) { el.className = 'note err'; showMsg(el, e.message); } finally { $('mbGo').disabled = false; }
 }

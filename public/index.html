@@ -476,7 +476,18 @@
 
         <div class="group-title">Mailbox account (kuku)</div>
         <div class="group">
-          <div class="row-item"><span>Logged in as</span><b id="mbNow">-</b></div>
+          <div class="row-item"><span>Status</span><b id="mbNow">-</b></div>
+          <div id="mbCard" class="row-item col hidden">
+            <div class="kv"><span>ID</span><b id="mbCardId">-</b></div>
+            <div class="kv"><span>Password</span><b class="pwv"><span id="mbCardPw" data-hidden="1">••••••••</span><button id="mbCardEye" class="eye eye-ic" type="button" aria-label="Show"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-eye"/></svg></button></b></div>
+            <div class="kv"><span>Recovery email</span><b id="mbCardRec">None</b></div>
+            <div class="actions">
+              <button id="mbCopy" class="btn ghost sm" type="button">Copy</button>
+              <button id="mbDl" class="btn ghost sm" type="button">Download</button>
+              <button id="mbQr" class="btn ghost sm" type="button">QR code</button>
+            </div>
+            <div id="mbQrBox" class="qr-box hidden"><canvas id="mbQrCanvas" width="220" height="220"></canvas><button id="mbQrDl" class="btn ghost sm" type="button">Save QR</button></div>
+          </div>
           <div class="row-item col">
             <span>ID</span>
             <input id="mbId" class="full-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">

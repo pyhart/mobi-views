@@ -110,6 +110,8 @@ async function info() {
     const s = await call('/api/status');
     if (s.status !== 200) throw new Error('instaddr refused the request (API key needed? set INSTADDR_KEY)');
     if (!s.body.loggedIn) { out.problem = 'instaddr is running but not logged in. Open its page and log in in the Chrome window.'; return out; }
+    const who = await call('/api/account').catch(() => null);
+    if (who && who.status === 200 && who.body.id) { out.account = { id: who.body.id, recovery: who.body.recovery || '', twofa: who.body.twofa || '' }; out.box = who.body.id; if (c.box !== who.body.id) saveSettings({ box: who.body.id }); }
     const d = await call('/api/domains');
     out.domains = d.body.domains || [];
     out.ready = out.domains.length > 0;
@@ -141,13 +143,20 @@ function waitOtp(address, { from = 'mangatoon', timeout = 120 } = {}) {
 
 // Log the mailbox (kuku) account in or out, or list the accounts remembered by instaddr.
 async function login({ id, password, remember, confirmcode }) {
+  const cur = await account().catch(() => null);
+  if (cur && cur.id && cur.id === String(id).trim()) return { ok: true, already: true };
   const r = await call('/api/login', { method: 'POST', body: JSON.stringify({ id, password, remember: Boolean(remember), confirmcode: confirmcode || '' }) }, 40000);
   if (r.status === 200 || r.status === 202) return r.body;
   throw new Error(r.body.error || 'Login failed');
+}
+async function account() {
+  const r = await call('/api/account');
+  if (r.status !== 200 || !r.body.id) throw new Error(r.body.error || 'Not logged in');
+  return r.body;
 }
 async function logout() {
   const r = await call('/api/logout', { method: 'POST' }, 30000);
   if (r.status !== 200) throw new Error(r.body.error || 'Could not log out');
   return r.body;
 }
-module.exports = { saveSettings, info, createAddress, waitOtp, setPassword, config, login, logout, listMailboxes, passwordOf, rememberMailbox, forgetMailbox, syncFromCloud };
+module.exports = { account, saveSettings, info, createAddress, waitOtp, setPassword, config, login, logout, listMailboxes, passwordOf, rememberMailbox, forgetMailbox, syncFromCloud };

@@ -598,6 +598,11 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true, history: c.history });
     }
 
+    if (req.method === 'GET' && url.pathname === '/api/accounts/create/mailbox-account') {
+      try { return json(res, 200, { ok: true, ...(await mailbox.account()) }); }
+      catch (e) { return json(res, 200, { ok: false, message: e.message }); }
+    }
+
     if (req.method === 'POST' && url.pathname === '/api/accounts/create/mailbox-login') {
       const body = await readBody(req);
       try {
