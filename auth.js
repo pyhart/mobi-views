@@ -85,6 +85,23 @@ function who(req) {
   } catch { return null; }
 }
 
+// The license key is kept with the login in the database, so a new computer gets it back after you sign in.
+async function saveLicenseKey(id, key) {
+  if (!id || !key) return;
+  try { const d = await license.db(); await d.collection('mobi_users').updateOne({ id }, { $set: { licenseKey: String(key) } }); } catch {}
+}
+async function restoreLicense(id) {
+  try {
+    const d = await license.db();
+    const u = await d.collection('mobi_users').findOne({ id: norm(id) });
+    const key = u && u.licenseKey;
+    if (!key || license.savedKey() === key) return false;
+    if (license.savedKey() && await license.isValid()) return false;   // this computer already has a working key
+    const r = await license.activate(key);
+    return Boolean(r && r.ok);
+  } catch { return false; }
+}
+
 async function changePassword(id, current, next) {
   const u = user();
   if (!u || !safeEq(hashPw(current, u.salt), u.hash)) throw new Error('Current password is wrong.');
@@ -95,4 +112,4 @@ async function changePassword(id, current, next) {
   try { const d = await license.db(); await d.collection('mobi_users').updateOne({ id: u.id }, { $set: { ...nu, updatedAt: new Date() } }, { upsert: true }); } catch {}
 }
 
-module.exports = { hasUser, ensureLoaded, setup, login, who, clearCookie, changePassword, isLocal, user };
+module.exports = { saveLicenseKey, restoreLicense, hasUser, ensureLoaded, setup, login, who, clearCookie, changePassword, isLocal, user };

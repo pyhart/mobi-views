@@ -9,7 +9,7 @@ Mobi signs every API call, so you can't just point `curl` at their server. The s
 ## What you need
 
 - [Node.js](https://nodejs.org) 18 or newer.
-- A license key. It is checked against MongoDB, so the app needs a `.license.json` file with your database address (`{ "mongoUri": "..." }`). Keys are made with `node license-admin.js create "Your name"`.
+- A license key. It is checked against MongoDB. The app asks for your database address the first time you open it (or read `MONGO_URI`). Keys are made with `node license-admin.js create "Your name"`.
 - Optional: the [instaddr](https://github.com/pyhart/instaddr) helper, only if you want the app to create new Mobi accounts for you.
 
 ## Run it
@@ -41,6 +41,19 @@ Different port? Set `PORT` first:
 PORT=3000 npm start             # Mac / Linux
 $env:PORT = "3000"; npm start   # Windows PowerShell
 ```
+
+## Use it on another computer
+
+Your data follows your license through MongoDB. On a new computer:
+
+1. Clone the repo and run `npm install` and `npm start`.
+2. Open http://localhost:8799. It asks for your **MongoDB address** once. Paste it (or set `MONGO_URI` before `npm start`). It is never in the repo.
+3. Sign in with the same ID and password. They come from the database, and your license key comes back with them.
+4. Your Mobi accounts, saved mailboxes, new-account settings, proxy list, and retries and default numbers are there.
+
+Not synced on purpose: your run history, and the theme (each device keeps its own).
+
+A license key works on one computer at a time. To move it, free it with `node license-admin.js reset <key>`. If it expired, paste a new key in **Settings > License**. The new key is saved with your login too.
 
 ## Install it as an app (PWA)
 

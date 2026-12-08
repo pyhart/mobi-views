@@ -87,6 +87,8 @@ function randomDevice() {
 }
 
 // Searching and reading must look like a normal English phone, so the shared default keeps the plain region.
+// A fresh phone that always answers in English, so messages from Mobi can be read reliably.
+function englishDevice() { return { ...randomDevice(), _locale: 'en_US', _language: 'en', _tz: '0', _network: 'WIFI' }; }
 const DEFAULT_DEVICE = { ...randomDevice(), _locale: 'en_US', _language: 'en', _tz: '0', _network: 'WIFI' };
 
 function commonParams(ts, device = DEFAULT_DEVICE) {
@@ -418,6 +420,7 @@ async function episodeChain(token, firstEpisodeId, agent, max = 1000) {
 }
 
 module.exports = {
+  englishDevice,
   like,
   episodeChain,
   randomUdid,

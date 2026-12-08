@@ -19,6 +19,18 @@
 <body>
   <div id="toasts" class="toasts" aria-live="polite"></div>
 
+  <!-- ========== CONNECT DATABASE (first run on a new computer) ========== -->
+  <section id="dbView" class="auth hidden">
+    <form id="dbForm" class="auth-card" autocomplete="off">
+      <div class="logo logo-xl"><img src="/assets/logo.png" alt="Mobi Views"></div>
+      <h1>Connect your database</h1>
+      <label class="field"><span>MongoDB address</span>
+        <input id="dbUri" type="text" autocapitalize="off" spellcheck="false" placeholder="mongodb+srv://..."></label>
+      <p id="dbMsg" class="note err hidden"></p>
+      <button id="dbGo" class="btn primary block" type="submit">Connect</button>
+    </form>
+  </section>
+
   <!-- ========== APP LOGIN ========== -->
   <section id="loginView" class="auth hidden">
     <form id="loginAppForm" class="auth-card" autocomplete="on">
@@ -476,7 +488,7 @@
           <div class="row-item"><span>Next name</span><b id="setNextName" class="mono">-</b></div>
           <div class="row-item col">
             <div class="between"><span>Domains</span>
-              <span class="mini-actions"><button id="domAll" class="linkbtn" type="button">All on</button><button id="domNone" class="linkbtn" type="button">All off</button></span></div>
+              <span class="mini-actions"><button id="domCheck" class="linkbtn" type="button">Check domains</button><button id="domAll" class="linkbtn" type="button">All on</button><button id="domNone" class="linkbtn" type="button">All off</button></span></div>
             <div id="domToggles" class="dom-toggles"><small>Loading…</small></div>
           </div>
         </div>

@@ -9,6 +9,7 @@ const proxyLib = require('./proxy');
 const accountsLib = require('./accounts');
 const mailbox = require('./mailbox');
 const license = require('./license');
+const cloud = require('./cloud');
 const auth = require('./auth');
 let creatingAccount = false;
 
@@ -16,6 +17,8 @@ let creatingAccount = false;
 license.onValid(async () => {
   const a = await accountsLib.syncFromCloud();
   await mailbox.syncFromCloud();
+  await syncProxiesFromCloud();
+  cloud.markReady('prefs');
   console.log(`  license ok: ${a.total} Mobi accounts in sync (${a.pulled} pulled from the cloud)`);
 });
 const likesLib = require('./likes');
@@ -112,6 +115,17 @@ function loadProxyConfig() {
 
 function saveProxyConfig(c) {
   try { fs.writeFileSync(PROXY_FILE, JSON.stringify(c, null, 2)); } catch {}
+  cloud.push('proxy', () => [loadProxyConfig()], () => 'list');
+}
+
+// The proxy list follows your license too. If the database already has one, it is the truth.
+async function syncProxiesFromCloud() {
+  try {
+    const remote = (await cloud.pull('proxy'))[0];
+    if (remote && Array.isArray(remote.proxies)) { try { fs.writeFileSync(PROXY_FILE, JSON.stringify(remote, null, 2)); } catch {} }
+    cloud.markReady('proxy');
+    await cloud.pushNow('proxy', [loadProxyConfig()], () => 'list');
+  } catch (e) { console.error('proxy sync:', e.message); }
 }
 
 // A proxy line as the user sees it, with any password hidden.
@@ -341,7 +355,14 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/auth/state' && req.method === 'GET') {
       await auth.ensureLoaded();
       const me = auth.who(req);
-      return json(res, 200, { setup: !auth.hasUser(), loggedIn: Boolean(me), user: me || '', canSetup: auth.isLocal(req) });
+      return json(res, 200, { setup: !auth.hasUser(), loggedIn: Boolean(me), user: me || '', canSetup: auth.isLocal(req), needsDb: !license.hasDatabase() });
+    }
+    // First run on a new computer: type the database address once. Only on the computer itself, only if none is set.
+    if (url.pathname === '/api/db/connect' && req.method === 'POST') {
+      if (!auth.isLocal(req)) return json(res, 403, { error: 'Do this on the computer that runs the app, or set MONGO_URI before npm start.' });
+      if (license.hasDatabase()) return json(res, 400, { error: 'A database is already connected.' });
+      try { await license.setDatabase(String((await readBody(req)).uri || '')); await auth.ensureLoaded(); return json(res, 200, { ok: true }); }
+      catch (e) { return json(res, 400, { error: e.message }); }
     }
     if (url.pathname === '/api/auth/setup' && req.method === 'POST') {
       // first run only, and only from this computer
@@ -350,6 +371,7 @@ const server = http.createServer(async (req, res) => {
       try {
         const id = await auth.setup(b.id, b.password);
         res.setHeader('Set-Cookie', auth.login(req, id, b.password));
+        await auth.saveLicenseKey(id, license.savedKey());
         return json(res, 200, { ok: true });
       } catch (e) { return json(res, 400, { ok: false, error: e.message }); }
     }
@@ -357,6 +379,8 @@ const server = http.createServer(async (req, res) => {
       const b = await readBody(req);
       try {
         res.setHeader('Set-Cookie', auth.login(req, b.id, b.password));
+        await auth.restoreLicense(b.id);
+        await auth.saveLicenseKey(String(b.id).trim().toLowerCase(), license.savedKey());
         return json(res, 200, { ok: true });
       } catch (e) { return json(res, 401, { ok: false, error: e.message }); }
     }
@@ -383,7 +407,9 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, license.publicState());
     }
     if (url.pathname === '/api/license/activate' && req.method === 'POST') {
-      const r = await license.activate(String((await readBody(req)).key || ''));
+      const key = String((await readBody(req)).key || '');
+      const r = await license.activate(key);
+      if (r.ok) await auth.saveLicenseKey(auth.who(req), key.trim());
       return json(res, r.ok ? 200 : 400, r);
     }
     if (url.pathname === '/api/license/deactivate' && req.method === 'POST') {
@@ -393,6 +419,24 @@ const server = http.createServer(async (req, res) => {
     // everything else under /api needs a valid license too
     if (url.pathname.startsWith('/api/') && !(await license.isValid())) {
       return json(res, 402, { error: 'A valid license is required.', license: true });
+    }
+
+    // The few app settings that should follow you (not the theme: that is per device).
+    if (url.pathname === '/api/prefs' && req.method === 'GET') {
+      const p = (await cloud.pull('prefs'))[0];
+      return json(res, 200, { prefs: p || null });
+    }
+    if (url.pathname === '/api/prefs' && req.method === 'POST') {
+      const b = (await readBody(req)).prefs || {};
+      const p = {
+        retries: Math.min(10, Math.max(0, Math.floor(Number(b.retries) || 0))),
+        defViews: Math.max(1, Math.floor(Number(b.defViews) || 100)),
+        defProcs: Math.max(1, Math.floor(Number(b.defProcs) || 20)),
+        notify: Boolean(b.notify)
+      };
+      cloud.markReady('prefs');
+      cloud.push('prefs', () => [p], () => 'main');
+      return json(res, 200, { ok: true });
     }
 
     // reveal buttons (the eye next to a hidden value) fetch the real value here, only for the signed-in user
@@ -622,6 +666,27 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true, history: c.history });
     }
 
+    // Ask Mobi about every domain that is switched on: it answers "not supported" for the ones it blocks.
+    if (req.method === 'POST' && url.pathname === '/api/accounts/create/check-domains') {
+      const info = await mailbox.info();
+      const c = mailbox.config();
+      const todo = info.domains.filter((d) => !(c.off || []).includes(d) && !(c.blocked || []).includes(d));
+      const blocked = [];
+      // Slowly and one at a time: Mobi answers "try again later" when it is asked too fast, and that is not a block.
+      for (const d of todo) {
+        for (let t = 0; t < 4; t++) {
+          let r;
+          try { r = await mt.sendCode(`check${Date.now().toString(36)}${Math.floor(Math.random() * 99)}@${d}`, mt.englishDevice()); } catch { break; }
+          if (r.ok) break;
+          if (/not supported/i.test(r.message || '')) { mailbox.markBlocked(d); blocked.push(d); break; }
+          if (/try again/i.test(r.message || '')) { await new Promise((ok) => setTimeout(ok, 7000)); continue; }
+          break;
+        }
+        await new Promise((ok) => setTimeout(ok, 1200));
+      }
+      return json(res, 200, { ok: true, checked: todo.length, blocked });
+    }
+
     if (req.method === 'POST' && url.pathname === '/api/accounts/create/start') {
       return json(res, 200, { ok: true, result: await mailbox.ensureInstaddr() });
     }
@@ -711,7 +776,17 @@ const server = http.createServer(async (req, res) => {
         waiting.catch(() => {});
         await new Promise((r) => setTimeout(r, 3500));
         const sent = await mt.sendCode(email, device, agent);                    // 3. Mobi sends the code
-        if (!sent.ok) return json(res, 400, { ok: false, step, email, message: `Mobi would not send the code: ${sent.message || 'unknown reason'}` });
+        if (!sent.ok) {
+          // Mobi answers in the language of the fake phone, so ask once more with an English one to be sure.
+          const dom = email.split('@')[1];
+          let refused = /not supported/i.test(sent.message || '');
+          if (!refused && !/try again|later/i.test(sent.message || '')) {
+            const probe = await mt.sendCode(`probe${Date.now().toString(36)}@${dom}`, mt.englishDevice()).catch(() => null);
+            refused = Boolean(probe && !probe.ok && /not supported/i.test(probe.message || ''));
+          }
+          if (refused) mailbox.markBlocked(dom);
+          return json(res, 400, { ok: false, step, email, blocked: refused ? (domain || email.split('@')[1]) : '', message: refused ? `Mobi does not accept ${email.split('@')[1]}. It is now greyed out in Settings. Pick another domain.` : `Mobi would not send the code: ${sent.message || 'unknown reason'}` });
+        }
         const code = await waiting;                                       // 4. read the code from the mailbox
         step = 'register';
         const reg = await mt.register(email, password, code, sent.device || device, agent); // 5. create the account

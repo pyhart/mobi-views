@@ -44,6 +44,19 @@ async function db() {
   return client.db(DB_NAME);
 }
 
+// First run on a new computer: the database address is typed once in the app and kept in .license.json.
+async function setDatabase(uri) {
+  uri = String(uri || '').trim();
+  if (!/^mongodb(\+srv)?:\/\//.test(uri)) throw new Error('That is not a MongoDB address. It starts with mongodb:// or mongodb+srv://');
+  const c = new MongoClient(uri, { serverSelectionTimeoutMS: 8000 });
+  try { await c.connect(); await c.db(DB_NAME).command({ ping: 1 }); }
+  catch (e) { try { await c.close(); } catch {} throw new Error('Could not connect: ' + String(e.message || e).slice(0, 120)); }
+  if (client) { try { await client.close(); } catch {} }
+  client = c;
+  writeCfg({ ...readCfg(), mongoUri: uri });
+}
+const hasDatabase = () => Boolean(cfg().mongoUri);
+
 /* ---------------------------------------------------------------- validation */
 const MESSAGES = {
   key_required: 'Enter your license key.',
@@ -140,4 +153,4 @@ function publicState() {
 const current = () => state;
 
 const savedKey = () => String(cfg().key || "");
-module.exports = { savedKey, isValid, refresh, activate, deactivate, publicState, current, onValid, db, hwid, check, PRODUCT, DB_NAME };
+module.exports = { setDatabase, hasDatabase, savedKey, isValid, refresh, activate, deactivate, publicState, current, onValid, db, hwid, check, PRODUCT, DB_NAME };

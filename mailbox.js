@@ -38,7 +38,7 @@ async function call(p, opt = {}, ms = 15000) {
   return { status: r.status, body };
 }
 
-const DEFAULTS = { prefix: 'cindrella029', next: 1, off: [], last: '', box: '', proxy: true, randomProfile: true, provider: 'kuku' };
+const DEFAULTS = { prefix: 'cindrella029', next: 1, off: [], last: '', box: '', proxy: true, randomProfile: true, provider: 'kuku', blocked: [] };
 function config() {
   let c = {};
   try { c = JSON.parse(fs.readFileSync(CFG, 'utf8')); } catch {}
@@ -66,6 +66,7 @@ function saveSettings(patch) {
   if (patch.last !== undefined) c.last = String(patch.last).toLowerCase();
   if (patch.randomProfile !== undefined) c.randomProfile = Boolean(patch.randomProfile);
   if (patch.proxy !== undefined) c.proxy = Boolean(patch.proxy);
+  if (Array.isArray(patch.blocked)) c.blocked = [...new Set(patch.blocked.map((d) => String(d).toLowerCase()))];
   if (patch.provider !== undefined) {
     if (!['kuku', 'mailtm'].includes(patch.provider)) throw new Error('Mail service must be kuku or mailtm.');
     c.provider = patch.provider;
@@ -119,7 +120,8 @@ async function syncFromCloud() {
     const local = config();
     const history = [...new Set([...(remote.history || []), ...(local.history || [])])].slice(0, 8);
     const off = remote.off || local.off;
-    fs.writeFileSync(CFG, JSON.stringify({ ...local, password: remote.password, history, prefix: remote.prefix || local.prefix, next: Math.max(Number(remote.next) || 0, Number(local.next) || 0), off, last: remote.last || local.last, box: remote.box || local.box }, null, 2));
+    const blocked = [...new Set([...(remote.blocked || []), ...(local.blocked || [])])];
+    fs.writeFileSync(CFG, JSON.stringify({ ...local, password: remote.password, history, prefix: remote.prefix || local.prefix, next: Math.max(Number(remote.next) || 0, Number(local.next) || 0), off, blocked, last: remote.last || local.last, box: remote.box || local.box }, null, 2));
   }
   cloud.markReady('config');
   await cloud.pushNow('config', [config()], () => 'create');
@@ -177,11 +179,18 @@ async function tmOtp(address, timeout) {
   }
   throw new Error('No code arrived');
 }
+// Mobi refuses some mail domains ("This email address is not supported"). Remember them so they stay greyed out.
+function markBlocked(domain) {
+  const d = String(domain || '').toLowerCase();
+  if (!d) return;
+  const c = config();
+  if (!(c.blocked || []).includes(d)) saveSettings({ blocked: [...(c.blocked || []), d] });
+}
 function useMailtm() { return config().provider === 'mailtm'; }
 
 async function info() {
   const c = config();
-  const out = { password: c.password, history: c.history || [], prefix: c.prefix, next: c.next, off: c.off, last: c.last, box: c.box, proxy: c.proxy !== false, randomProfile: c.randomProfile !== false, instaddr: BASE, ready: false, domains: [], problem: '', saved: listMailboxes() };
+  const out = { blocked: c.blocked || [], password: c.password, history: c.history || [], prefix: c.prefix, next: c.next, off: c.off, last: c.last, box: c.box, proxy: c.proxy !== false, randomProfile: c.randomProfile !== false, instaddr: BASE, ready: false, domains: [], problem: '', saved: listMailboxes() };
   if (useMailtm()) {
     out.provider = 'mailtm';
     try { out.domains = await tmDomains(); out.ready = out.domains.length > 0; if (!out.ready) out.problem = 'mail.tm returned no domains.'; }
@@ -244,4 +253,4 @@ async function logout() {
   if (r.status !== 200) throw new Error(r.body.error || 'Could not log out');
   return r.body;
 }
-module.exports = { ensureInstaddr, account, saveSettings, info, createAddress, waitOtp, setPassword, config, login, logout, listMailboxes, passwordOf, rememberMailbox, forgetMailbox, syncFromCloud };
+module.exports = { markBlocked, ensureInstaddr, account, saveSettings, info, createAddress, waitOtp, setPassword, config, login, logout, listMailboxes, passwordOf, rememberMailbox, forgetMailbox, syncFromCloud };

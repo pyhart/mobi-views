@@ -15,7 +15,26 @@ let profile = null;
 let currentTab = 'dashboard';
 
 function safeParse(s) { try { return JSON.parse(s) || {}; } catch { return {}; } }
-function saveSettings() { localStorage.setItem('mv.settings', JSON.stringify(settings)); }
+let prefsTimer = null;
+function saveSettings() {
+  localStorage.setItem('mv.settings', JSON.stringify(settings));
+  clearTimeout(prefsTimer);
+  prefsTimer = setTimeout(() => {
+    fetch('/api/prefs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prefs: settings }) }).catch(() => {});
+  }, 1200);
+}
+// Settings that follow your license to another computer (the theme stays per device).
+async function syncPrefs() {
+  try {
+    const p = (await api('/api/prefs')).prefs;
+    if (!p) return;
+    for (const k of ['retries', 'defViews', 'defProcs', 'notify']) if (p[k] !== undefined) settings[k] = p[k];
+    localStorage.setItem('mv.settings', JSON.stringify(settings));
+    $('retriesInput').value = settings.retries; $('retriesVal').textContent = settings.retries;
+    $('defViews').value = settings.defViews; $('defProcs').value = settings.defProcs;
+    $('viewsInput').value = settings.defViews; $('procsInput').value = settings.defProcs;
+  } catch {}
+}
 const fmt = (n) => Number(n || 0).toLocaleString();
 
 let licenseBounce = false;
@@ -787,6 +806,13 @@ function renderLicense(l) {
 }
 
 function showLogin(state) {
+  $('dbView').classList.add('hidden');
+  if (state.needsDb) {
+    $('appView').classList.add('hidden'); $('authView').classList.add('hidden'); $('loginView').classList.add('hidden');
+    $('dbView').classList.remove('hidden');
+    if (!state.canSetup) showMsg($('dbMsg'), 'Do this on the computer that runs the app, or set MONGO_URI before npm start.');
+    return;
+  }
   $('appView').classList.add('hidden');
   $('authView').classList.add('hidden');
   $('loginView').classList.remove('hidden');
@@ -824,7 +850,7 @@ async function init() {
   // 1. Who are you? The app login (ID + password) comes first.
   const st = await fetch('/api/auth/state').then((r) => r.json()).catch(() => null);
   if (!st) { showLogin({ setup: false }); showMsg($('lgMsg'), 'Cannot reach the app. Is it running?'); return; }
-  if (st.setup || !st.loggedIn) { showLogin(st); return; }
+  if (st.needsDb || st.setup || !st.loggedIn) { showLogin(st); return; }
   $('loginView').classList.add('hidden');
 
   // 2. The license lives in Settings. Without a valid one only Settings opens.
@@ -842,6 +868,7 @@ async function init() {
     return;
   }
 
+  await syncPrefs();
   const session = await api('/api/session').catch(() => ({ loggedIn: false }));
   connectEvents();
   loadHistory();
@@ -902,7 +929,9 @@ function renderNewAcctSettings() {
     l.innerHTML = `<span></span><input class="switch" type="checkbox">`;
     l.firstChild.textContent = d;
     const c = l.querySelector('input');
-    c.checked = !(i.off || []).includes(d);
+    const bl = (i.blocked || []).includes(d);
+    c.checked = !bl && !(i.off || []).includes(d);
+    if (bl) { c.disabled = true; l.classList.add('blocked'); l.title = 'Mobi does not accept this domain'; }
     c.onchange = () => saveDomains();
     c.dataset.d = d;
     t.appendChild(l);
@@ -1141,7 +1170,7 @@ async function loadCreateInfo() {
     badge.classList.toggle('bad', !i.ready);
     $('mkStart').classList.toggle('hidden', i.ready);
     if (i.ready) {
-      mkRenderDomains(i.domains.filter((d) => !(i.off || []).includes(d)), i.last);
+      mkRenderDomains(i.domains.filter((d) => !(i.off || []).includes(d) && !(i.blocked || []).includes(d)), i.last);
       if (!$('mkPass').value) $('mkPass').value = i.password;
       if (!$('mkMsg').classList.contains('ok')) showMsg($('mkMsg'), '');
     } else {
@@ -1602,3 +1631,30 @@ $$('#provSeg .seg').forEach((b) => (b.onclick = async () => {
     toast(b.dataset.prov === 'mailtm' ? 'Using mail.tm' : 'Using kuku');
   } catch (e) { toast(e.message); }
 }));
+
+$('domCheck').onclick = async () => {
+  const b = $('domCheck'); b.disabled = true; b.textContent = 'Checking…';
+  try {
+    const r = await post('/api/accounts/create/check-domains', {});
+    toast(r.blocked.length ? `${r.blocked.length} of ${r.checked} not accepted by Mobi` : `All ${r.checked} accepted`);
+    await loadCreateInfo();
+  } catch (e) { toast(e.message); }
+  b.disabled = false; b.textContent = 'Check domains';
+};
+
+$('dbForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const m = $('dbMsg'); showMsg(m, '');
+  const uri = $('dbUri').value.trim();
+  if (!uri) return showMsg(m, 'Paste the MongoDB address.');
+  $('dbGo').disabled = true; $('dbGo').textContent = 'Connecting…';
+  try {
+    const res = await fetch('/api/db/connect', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ uri }) });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(d.error || 'Could not connect.');
+    $('dbUri').value = '';
+    $('dbView').classList.add('hidden');
+    await init();
+  } catch (err) { showMsg(m, err.message); }
+  finally { $('dbGo').disabled = false; $('dbGo').textContent = 'Connect'; }
+};
