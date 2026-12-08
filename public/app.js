@@ -1135,6 +1135,7 @@ async function loadCreateInfo() {
     $('mkPassList').innerHTML = (i.history || []).map((p) => `<option value="${p.replace(/"/g, '&quot;')}">`).join('');
     badge.textContent = i.ready ? '' : 'Not connected';
     badge.classList.toggle('bad', !i.ready);
+    $('mkStart').classList.toggle('hidden', i.ready);
     if (i.ready) {
       mkRenderDomains(i.domains.filter((d) => !(i.off || []).includes(d)), i.last);
       if (!$('mkPass').value) $('mkPass').value = i.password;
@@ -1146,6 +1147,7 @@ async function loadCreateInfo() {
     if (currentTab === 'settings') renderNewAcctSettings();
   } catch (e) {
     badge.textContent = 'Not connected'; badge.classList.add('bad'); mkReady = false;
+    $('mkStart').classList.remove('hidden');
     const el = $('mkMsg'); el.className = 'note err'; el.textContent = e.message;
   }
   mkPreview();
@@ -1577,3 +1579,14 @@ function onShown(el, fn) {
 })();
 
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (settings.theme === 'auto') applyTheme(); });
+
+$('mkStart').onclick = async () => {
+  const b = $('mkStart'), el = $('mkMsg');
+  b.disabled = true;
+  try {
+    const r = await post('/api/accounts/create/start', {});
+    el.className = 'note'; showMsg(el, r.result === 'missing' ? 'The instaddr folder was not found next to this one.' : 'Starting…');
+    for (let n = 0; n < 8 && !mkReady; n++) { await new Promise((ok) => setTimeout(ok, 1500)); await loadCreateInfo(); }
+  } catch (e) { el.className = 'note err'; showMsg(el, e.message); }
+  b.disabled = false;
+};

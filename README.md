@@ -72,7 +72,7 @@ The tabs at the top (or the bottom bar on a phone):
 
 ## Create accounts by itself
 
-The Create account card makes one new Mobi account in about 15 to 30 seconds. It needs [instaddr](https://github.com/pyhart/instaddr) running and logged in.
+The Create account card makes one new Mobi account in about 15 to 30 seconds. It needs [instaddr](https://github.com/pyhart/instaddr) logged in. If the instaddr folder sits next to this one, `npm start` starts it for you. If the card says Not connected, press **Start** next to it.
 
 1. It makes a throwaway mailbox (`name@domain`).
 2. Mobi emails a code to it. The app reads the code from that mailbox.

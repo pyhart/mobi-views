@@ -622,6 +622,10 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true, history: c.history });
     }
 
+    if (req.method === 'POST' && url.pathname === '/api/accounts/create/start') {
+      return json(res, 200, { ok: true, result: await mailbox.ensureInstaddr() });
+    }
+
     if (req.method === 'GET' && url.pathname === '/api/accounts/create/mailbox-account') {
       try { return json(res, 200, { ok: true, ...(await mailbox.account()) }); }
       catch (e) { return json(res, 200, { ok: false, message: e.message }); }
@@ -878,6 +882,7 @@ function lanAddresses() {
 
 // Listen on 0.0.0.0 so the page is reachable from phones/other devices on the network.
 server.listen(PORT, '0.0.0.0', () => {
+  mailbox.ensureInstaddr().then((r) => { if (r === 'started') console.log('  instaddr started'); else if (r === 'missing') console.log('  instaddr not found next to this folder: account creation is off (see README)'); });
   const lines = [
     '',
     `  mobi-views  ready`,

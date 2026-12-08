@@ -8,6 +8,22 @@ const BASE = (process.env.INSTADDR_URL || 'http://127.0.0.1:8801').replace(/\/$/
 const KEY = process.env.INSTADDR_KEY || '';
 const CFG = path.join(__dirname, '.create.json'); // holds the shared password; git-ignored
 
+
+// npm start brings instaddr up too, if it sits next to this folder (or INSTADDR_DIR points to it)
+// and is not running yet. It keeps running on its own, so Chrome and the kuku login stay put.
+async function ensureInstaddr() {
+  if (!/^https?:\/\/(127\.0\.0\.1|localhost)/.test(BASE)) return 'remote';
+  try { const r = await fetch(BASE + '/api/status', { signal: AbortSignal.timeout(2000) }); if (r.status) return 'running'; } catch {}
+  const dir = process.env.INSTADDR_DIR || path.join(__dirname, '..', 'instaddr');
+  const entry = path.join(dir, 'server.js');
+  if (!fs.existsSync(entry)) return 'missing';
+  try {
+    const child = require('child_process').spawn(process.execPath, [entry], { cwd: dir, detached: true, stdio: 'ignore', windowsHide: true });
+    child.unref();
+    return 'started';
+  } catch { return 'failed'; }
+}
+
 async function call(p, opt = {}, ms = 15000) {
   const headers = { 'content-type': 'application/json' };
   if (KEY) headers.authorization = `Bearer ${KEY}`;
@@ -159,4 +175,4 @@ async function logout() {
   if (r.status !== 200) throw new Error(r.body.error || 'Could not log out');
   return r.body;
 }
-module.exports = { account, saveSettings, info, createAddress, waitOtp, setPassword, config, login, logout, listMailboxes, passwordOf, rememberMailbox, forgetMailbox, syncFromCloud };
+module.exports = { ensureInstaddr, account, saveSettings, info, createAddress, waitOtp, setPassword, config, login, logout, listMailboxes, passwordOf, rememberMailbox, forgetMailbox, syncFromCloud };
