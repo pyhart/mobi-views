@@ -6,6 +6,17 @@ const mt = require('./mt');
 const { ViewRunner } = require('./runner');
 const proxyLib = require('./proxy');
 const accountsLib = require('./accounts');
+const mailbox = require('./mailbox');
+const license = require('./license');
+const auth = require('./auth');
+let creatingAccount = false;
+
+// When the license becomes valid, pull your accounts and mailboxes from MongoDB and merge them in.
+license.onValid(async () => {
+  const a = await accountsLib.syncFromCloud();
+  await mailbox.syncFromCloud();
+  console.log(`  license ok: ${a.total} Mobi accounts in sync (${a.pulled} pulled from the cloud)`);
+});
 const likesLib = require('./likes');
 
 const PORT = Number(process.env.PORT || 8799);
@@ -160,12 +171,16 @@ const runner = new ViewRunner();
 const clients = new Set();
 let broadcastTimer = null;
 
+// The signed-in session. With the license gate there is no separate Mobi sign-in any more:
+// when no session is saved, the first logged-in account from the Accounts tab is used.
 function loadSession() {
   try {
-    return JSON.parse(fs.readFileSync(SESSION_FILE, 'utf8'));
-  } catch {
-    return null;
-  }
+    const s = JSON.parse(fs.readFileSync(SESSION_FILE, 'utf8'));
+    if (s && s.token) return s;
+  } catch {}
+  const a = accountsLib.usable()[0];
+  if (!a) return null;
+  return { token: a.token, email: a.email, nickname: a.nickname || '', uid: a.uid || '', udid: a.device && a.device._udid, device: a.device, fromAccounts: true };
 }
 
 function saveSession(data) {
@@ -259,7 +274,82 @@ function serveStatic(res, urlPath) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
 
+  // Safe defaults for every response: no sniffing, no framing, no referrer leaks, API never cached.
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  if (url.pathname.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
+
   try {
+    /* ---------------- app login (ID + password) ---------------- */
+    // State-changing calls must come from this site itself, never from another website in the browser.
+    if (url.pathname.startsWith('/api/') && req.method !== 'GET' && req.method !== 'HEAD') {
+      const o = req.headers.origin;
+      if (o && new URL(o).host !== req.headers.host) return json(res, 403, { error: 'Cross-site request blocked.' });
+    }
+    if (url.pathname === '/api/auth/state' && req.method === 'GET') {
+      await auth.ensureLoaded();
+      const me = auth.who(req);
+      return json(res, 200, { setup: !auth.hasUser(), loggedIn: Boolean(me), user: me || '', canSetup: auth.isLocal(req) });
+    }
+    if (url.pathname === '/api/auth/setup' && req.method === 'POST') {
+      // first run only, and only from this computer
+      if (!auth.isLocal(req)) return json(res, 403, { error: 'Create the login on the computer that runs the app.' });
+      const b = await readBody(req);
+      try {
+        const id = await auth.setup(b.id, b.password);
+        res.setHeader('Set-Cookie', auth.login(req, id, b.password));
+        return json(res, 200, { ok: true });
+      } catch (e) { return json(res, 400, { ok: false, error: e.message }); }
+    }
+    if (url.pathname === '/api/auth/login' && req.method === 'POST') {
+      const b = await readBody(req);
+      try {
+        res.setHeader('Set-Cookie', auth.login(req, b.id, b.password));
+        return json(res, 200, { ok: true });
+      } catch (e) { return json(res, 401, { ok: false, error: e.message }); }
+    }
+    if (url.pathname === '/api/auth/logout' && req.method === 'POST') {
+      res.setHeader('Set-Cookie', auth.clearCookie());
+      return json(res, 200, { ok: true });
+    }
+    // everything else under /api needs the signed-in user
+    if (url.pathname.startsWith('/api/') && !auth.who(req)) {
+      return json(res, 401, { error: 'Sign in first.', auth: true });
+    }
+    if (url.pathname === '/api/auth/password' && req.method === 'POST') {
+      const b = await readBody(req);
+      try { await auth.changePassword(auth.who(req), b.current, b.next); return json(res, 200, { ok: true }); }
+      catch (e) { return json(res, 400, { ok: false, error: e.message }); }
+    }
+
+    /* ---------------- license (managed from Settings) ---------------- */
+    if (url.pathname === '/api/license/key' && req.method === 'GET') {
+      return json(res, 200, { key: license.savedKey() });
+    }
+    if (url.pathname === '/api/license' && req.method === 'GET') {
+      await license.isValid();
+      return json(res, 200, license.publicState());
+    }
+    if (url.pathname === '/api/license/activate' && req.method === 'POST') {
+      const r = await license.activate(String((await readBody(req)).key || ''));
+      return json(res, r.ok ? 200 : 400, r);
+    }
+    if (url.pathname === '/api/license/deactivate' && req.method === 'POST') {
+      license.deactivate();
+      return json(res, 200, { ok: true });
+    }
+    // everything else under /api needs a valid license too
+    if (url.pathname.startsWith('/api/') && !(await license.isValid())) {
+      return json(res, 402, { error: 'A valid license is required.', license: true });
+    }
+
+    // reveal buttons (the eye next to a hidden value) fetch the real value here, only for the signed-in user
+    if (req.method === 'GET' && url.pathname === '/api/session/token') {
+      const s = loadSession();
+      return json(res, 200, { token: s && s.token || '' });
+    }
+
     if (req.method === 'GET' && url.pathname === '/api/session') {
       const s = loadSession();
       if (!s || !s.token) return json(res, 200, { loggedIn: false });
@@ -451,6 +541,124 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ...accountsLib.summary(), accounts: accountsLib.view() });
     }
 
+    // Create ONE new account: throwaway address (instaddr) -> Mobi emails the OTP -> we read it -> register -> save.
+    if (req.method === 'GET' && url.pathname === '/api/accounts/create/info') {
+      return json(res, 200, await mailbox.info());
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/accounts/create/password') {
+      const pw = String((await readBody(req)).password || '').trim();
+      if (pw.length < 6) return json(res, 400, { ok: false, message: 'Password must be at least 6 characters.' });
+      const c = mailbox.setPassword(pw);
+      return json(res, 200, { ok: true, history: c.history });
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/accounts/create/mailbox-login') {
+      const body = await readBody(req);
+      try {
+        if (body.logout) { const r = await mailbox.logout(); mailbox.saveSettings({ box: '' }); return json(res, 200, r); }
+        if (body.forget) { mailbox.forgetMailbox(String(body.forget)); return json(res, 200, { ok: true, saved: mailbox.listMailboxes() }); }
+        const id = String(body.id || '').trim();
+        const password = body.password || mailbox.passwordOf(id);   // empty password = use the remembered one (one-click switch)
+        const r = await mailbox.login({ id, password, remember: false, confirmcode: body.confirmcode });
+        if (r.ok) mailbox.saveSettings({ box: id });
+        if (r.ok && body.remember) mailbox.rememberMailbox(id, password);
+        return json(res, 200, { ...r, saved: mailbox.listMailboxes() });
+      } catch (e) {
+        return json(res, 400, { ok: false, message: e.message });
+      }
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/accounts/create/settings') {
+      try { const c = mailbox.saveSettings(await readBody(req)); return json(res, 200, { ok: true, prefix: c.prefix, next: c.next, off: c.off, last: c.last }); }
+      catch (e) { return json(res, 400, { ok: false, message: e.message }); }
+    }
+
+    // Change one account's name and picture (image sent as base64 so the JSON helper can carry it)
+    if (req.method === 'POST' && url.pathname === '/api/accounts/profile') {
+      const body = await readBody(req);
+      try {
+        const image = body.image ? Buffer.from(String(body.image), 'base64') : null;
+        if (image && image.length > 5e6) return json(res, 400, { ok: false, message: 'Picture is too big (max 5 MB).' });
+        return json(res, 200, await accountsLib.editProfile(String(body.email || ''), { nickname: body.nickname, image, imageName: body.imageName }));
+      } catch (e) { return json(res, 400, { ok: false, message: e.message }); }
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/accounts/create') {
+      const body = await readBody(req);
+      let name = String(body.name || '').trim().toLowerCase();
+      const cfgNow = mailbox.config();
+      const domain = String(body.domain || cfgNow.last || '').trim().toLowerCase();
+      if (name && !/^[a-z0-9][a-z0-9._-]{2,30}$/.test(name)) {
+        return json(res, 400, { ok: false, step: 'input', message: 'Name: 3 to 31 letters, numbers, dot, dash or underscore.' });
+      }
+      if (!domain) return json(res, 400, { ok: false, step: 'input', message: 'Pick a domain.' });
+      if ((cfgNow.off || []).includes(domain)) return json(res, 400, { ok: false, step: 'input', message: `${domain} is switched off in Settings.` });
+      if (body.password) {
+        const pw = String(body.password);
+        if (pw.length < 6) return json(res, 400, { ok: false, step: 'input', message: 'Password must be at least 6 characters.' });
+        mailbox.setPassword(pw);
+      }
+      const password = mailbox.config().password;
+      if (creatingAccount) return json(res, 409, { ok: false, step: 'busy', message: 'One account is already being created. Wait for it to finish.' });
+      creatingAccount = true;
+      let step = 'mailbox';
+      let agent;
+      try {
+        let email;
+        if (name) {
+          email = await mailbox.createAddress(name, domain);              // 1. make the address the user typed
+        } else {
+          // No name typed: prefix + next number, skipping any that are already taken.
+          const c = mailbox.config();
+          let n = c.next;
+          for (let tries = 0; tries < 40 && !email; tries++, n++) {
+            try { email = await mailbox.createAddress(`${c.prefix}${n}`, domain); }
+            catch (e) { if (!e.taken) throw e; }
+          }
+          if (!email) throw new Error('Could not find a free name after 40 tries. Change the prefix in Settings.');
+          mailbox.saveSettings({ next: n });                              // n was incremented once more by the loop
+          name = `${c.prefix}${n - 1}`;
+        }
+        mailbox.saveSettings({ last: domain });
+        step = 'otp';
+        const device = mt.randomDevice();                                 // always a brand-new phone (id, model, region, network)
+        // Sign up from a proxy too, so accounts do not all share your IP. Same proxy for the code and the signup.
+        const pc = loadProxyConfig();
+        if (mailbox.config().proxy !== false && pc.proxies.length) {
+          const p = pc.proxies[Math.floor(Math.random() * pc.proxies.length)];
+          agent = new proxyLib.ProxyAgent({ ...p });
+        }
+        const waiting = mailbox.waitOtp(email);                           // 2. start listening first
+        waiting.catch(() => {});
+        await new Promise((r) => setTimeout(r, 3500));
+        const sent = await mt.sendCode(email, device, agent);                    // 3. Mobi sends the code
+        if (!sent.ok) return json(res, 400, { ok: false, step, email, message: `Mobi would not send the code: ${sent.message || 'unknown reason'}` });
+        const code = await waiting;                                       // 4. read the code from the mailbox
+        step = 'register';
+        const reg = await mt.register(email, password, code, sent.device || device, agent); // 5. create the account
+        if (!reg.ok) return json(res, 400, { ok: false, step, email, message: `Mobi rejected the signup: ${reg.message || 'unknown reason'}` });
+        const acct = await accountsLib.addCreated({ email, password, token: reg.token, uid: reg.uid, device: reg.device || sent.device || device });
+        // Give it a name and a picture so it does not stay "Anonymous" (best effort: never fails the signup).
+        let profileNote = '';
+        if (mailbox.config().randomProfile !== false) {
+          try {
+            const dir = path.join(__dirname, 'avatars');
+            const pics = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /\.(jpe?g|png|webp)$/i.test(f)) : [];
+            const pic = pics.length ? pics[Math.floor(Math.random() * pics.length)] : '';
+            const r = await accountsLib.editProfile(email, { nickname: accountsLib.randomName(), image: pic ? fs.readFileSync(path.join(dir, pic)) : null, imageName: pic, agent });
+            acct.nickname = r.nickname;
+          } catch (e) { profileNote = ` (name/picture not set: ${e.message})`; }
+        }
+        return json(res, 200, { ok: true, email, note: profileNote, uid: acct.uid, nickname: acct.nickname, ...accountsLib.summary(), accounts: accountsLib.view() });
+      } catch (e) {
+        return json(res, 400, { ok: false, step, message: e.message });
+      } finally {
+        if (agent) agent.destroy();
+        creatingAccount = false;
+      }
+    }
+
     if (req.method === 'POST' && url.pathname === '/api/accounts/import') {
       const body = await readBody(req);
       const { list, invalid } = accountsLib.parseText(body.text);
@@ -611,4 +819,7 @@ server.listen(PORT, '0.0.0.0', () => {
   lines.push('  Open a Network URL on another device on the same Wi-Fi.');
   lines.push('');
   process.stdout.write(lines.join('\n') + '\n');
+  // Check the saved license now, so your accounts sync from MongoDB as soon as the app starts.
+  license.refresh().then((s) => console.log(s.valid ? `  license: valid (${s.owner})` : '  license: not activated yet. Open the page and enter your key.'))
+    .catch((e) => console.log('  license check failed:', e.message));
 });

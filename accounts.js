@@ -27,7 +27,31 @@ function save() {
   saveTimer = setTimeout(() => {
     saveTimer = null;
     try { fs.writeFileSync(FILE, JSON.stringify(accounts, null, 2)); } catch {}
+    cloudPush();
   }, 300);
+}
+
+// Mirror to MongoDB (tied to your license). The "primary" entry is just the signed-in session, so it stays local.
+const cloud = require('./cloud');
+const cloudList = () => accounts.filter((a) => !a.primary);
+function cloudPush() { cloud.push('account', cloudList, (a) => norm(a.email)); }
+
+// Merge what is stored in your license with what is on this computer (newest login wins), then push the result.
+async function syncFromCloud() {
+  const remote = await cloud.pull('account');
+  const byEmail = new Map(accounts.map((a) => [norm(a.email), a]));
+  let pulled = 0;
+  for (const r of remote) {
+    if (!r || !r.email) continue;
+    if (r.status === 'working') r.status = 'pending';
+    const mine = byEmail.get(norm(r.email));
+    if (!mine) { accounts.push(r); byEmail.set(norm(r.email), r); pulled++; }
+    else if (!mine.primary && (r.at || 0) > (mine.at || 0)) { Object.assign(mine, r); pulled++; }
+  }
+  cloud.markReady('account');
+  try { fs.writeFileSync(FILE, JSON.stringify(accounts, null, 2)); } catch {}
+  await cloud.pushNow('account', cloudList(), (a) => norm(a.email));
+  return { pulled, total: accounts.length };
 }
 
 const norm = (email) => String(email || '').trim().toLowerCase();
@@ -211,6 +235,48 @@ function addMany(list) {
   return { added, updated };
 }
 
+// Saves an account that was just registered here (already has a token), as a ready worker.
+async function addCreated({ email, password, token, uid, device }) {
+  let nickname = '';
+  try {
+    const p = await mt.profile(token, undefined, device);
+    nickname = p.data?.nickname || '';
+    if (!uid && p.data?.id) uid = String(p.data.id);
+  } catch {}
+  let a = accounts.find((x) => norm(x.email) === norm(email));
+  if (!a) { a = { email }; accounts.push(a); }
+  Object.assign(a, {
+    password, token, uid: uid || '', nickname, device,
+    status: 'ok', reason: '', label: '', detail: '', at: Date.now(), created: true
+  });
+  save();
+  return a;
+}
+
+const FIRST = ['Mika','Luna','Kai','Nora','Leo','Aria','Finn','Zoe','Milo','Ivy','Jude','Maya','Theo','Ruby','Axel','Esme','Noel','Cleo','Owen','Tess','Remy','Sana','Hugo','Lila','Jonas','Vera','Niko','Iris','Dane','Yuki'];
+function randomName() {
+  const n = require('crypto').randomInt;
+  return `${FIRST[n(FIRST.length)]}${n(2) ? '_' : ''}${FIRST[n(FIRST.length)].toLowerCase()}${n(10, 999)}`;
+}
+
+// Change an account's name and/or picture on Mobi. image = Buffer. Uses that account's own device.
+async function editProfile(email, { nickname, image, imageName, agent } = {}) {
+  const a = accounts.find((x) => norm(x.email) === norm(email));
+  if (!a || !a.token) throw new Error('That account is not logged in.');
+  const fields = {};
+  if (image && image.length) {
+    const up = await mt.uploadImage(a.token, image, { uid: a.uid, agent, device: a.device });
+    if (!up.ok) throw new Error(`Picture upload failed: ${up.message || 'unknown reason'}`);
+    fields.image_url = up.key;
+  }
+  if (nickname) fields.nickname = String(nickname).trim().slice(0, 30);
+  if (!Object.keys(fields).length) throw new Error('Nothing to change.');
+  const r = await mt.updateProfile(a.token, fields, agent, a.device);
+  if (!r.ok) throw new Error(`Mobi refused: ${r.message || 'unknown reason'}`);
+  if (fields.nickname) { a.nickname = fields.nickname; save(); }
+  return { ok: true, nickname: a.nickname || '', image_url: fields.image_url || '' };
+}
+
 function remove(scope) {
   const before = accounts.length;
   if (Array.isArray(scope)) {
@@ -263,4 +329,4 @@ function usable(emails) {
 
 syncPrimary();
 
-module.exports = { parseText, addMany, remove, startLogin, stopLogin, summary, view, usable, classify };
+module.exports = { editProfile, randomName, syncFromCloud, parseText, addMany, addCreated, remove, startLogin, stopLogin, summary, view, usable, classify };

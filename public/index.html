@@ -19,6 +19,21 @@
 <body>
   <div id="toasts" class="toasts" aria-live="polite"></div>
 
+  <!-- ========== APP LOGIN ========== -->
+  <section id="loginView" class="auth hidden">
+    <form id="loginAppForm" class="auth-card" autocomplete="on">
+      <div class="logo logo-xl"><img src="/assets/logo.png" alt="Mobi Views"></div>
+      <h1 id="lgTitle">Sign in</h1>
+      <p id="lgSub" class="sub">Use your Mobi Views ID and password.</p>
+      <label class="field"><span>User ID</span>
+        <input id="lgId" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="your id"></label>
+      <label class="field"><span>Password</span>
+        <div class="input-wrap"><input id="lgPw" type="password" autocomplete="current-password" placeholder="Password"><button class="eye eye-ic" type="button" data-eye="lgPw" aria-label="Show"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-eye"/></svg></button></div></label>
+      <p id="lgMsg" class="note err hidden"></p>
+      <button id="lgGo" class="btn primary block" type="submit">Sign in</button>
+    </form>
+  </section>
+
   <!-- ========== AUTH ========== -->
   <section id="authView" class="auth hidden">
     <div class="auth-card">
@@ -267,6 +282,24 @@
         </div>
         <div class="cols">
           <div class="stack-lg">
+            <article class="card" id="mkCard">
+              <div class="card-head"><h2>Create account</h2><span id="mkBadge" class="status">Checking</span></div>
+              <label class="field"><span>Mail name <em class="opt">optional</em></span>
+                <input id="mkName" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Leave empty for the next number"></label>
+              <div class="field"><span>Domain <em id="mkDomainPick" class="opt"></em></span>
+                <input id="mkDomain" type="hidden">
+                <div id="mkDomains" class="dom-grid"></div></div>
+              <label class="field"><span>Password <em class="opt">same for every new account</em></span>
+                <div class="input-wrap"><input id="mkPass" type="password" autocomplete="off" spellcheck="false" list="mkPassList"><button class="eye eye-ic" type="button" data-eye="mkPass" aria-label="Show"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-eye"/></svg></button></div>
+                <datalist id="mkPassList"></datalist></label>
+              <small id="mkPassNote" class="foot left">Saved automatically. Tap the box to pick an earlier password.</small>
+              <small class="foot left">Will create <b id="mkPreview">name@domain</b>. Every account gets a brand-new device ID. Mailboxes go into your kuku account (<b id="mkBox">not set</b>) and everything is saved to your cloud. Takes 15 to 30 seconds.</small>
+              <p id="mkMsg" class="note hidden"></p>
+              <div class="actions">
+                <button id="mkGo" class="btn primary sm" type="button">Create account</button>
+              </div>
+            </article>
+
             <article class="card">
               <div class="card-head"><h2>Add accounts</h2></div>
               <textarea id="acctText" class="proxy-area tall" spellcheck="false" placeholder="One per line:&#10;name@example.com:password&#10;other@example.com:password"></textarea>
@@ -313,6 +346,18 @@
               <button id="acctRemoveFailed" class="link" type="button">Remove failed</button>
               <button id="acctRemoveAll" class="link danger-text" type="button">Remove all</button>
             </div>
+          </div>
+          <div id="pfBox" class="pf-box hidden">
+            <div class="pf-head"><b>Edit profile</b><span id="pfEmail" class="chip">-</span></div>
+            <div class="pf-row">
+              <img id="pfPreview" class="pf-pic" alt="" hidden>
+              <div class="pf-fields">
+                <label class="field"><span>Name</span><input id="pfName" type="text" maxlength="30" autocomplete="off" placeholder="Leave empty to keep it"></label>
+                <label class="field"><span>Picture</span><input id="pfFile" type="file" accept="image/png,image/jpeg,image/webp"></label>
+              </div>
+            </div>
+            <p id="pfMsg" class="note hidden"></p>
+            <div class="actions"><button id="pfClose" class="btn ghost sm" type="button">Close</button><button id="pfSave" class="btn primary sm" type="button">Save to Mobi</button></div>
           </div>
           <div class="segmented mini" id="acctFilter" style="margin-bottom:12px;min-width:0">
             <button class="seg active" data-af="all" type="button">All</button>
@@ -391,6 +436,73 @@
           <div id="proxyResults" class="proxy-results hidden"></div>
         </div>
 
+        <div class="group-title">License</div>
+        <div class="group">
+          <div class="row-item"><span>Status</span><b id="licStatus" class="ok-text">-</b></div>
+          <div class="row-item"><span>Owner</span><b id="licOwner">-</b></div>
+          <div class="row-item"><span>Plan</span><b id="licPlan">-</b></div>
+          <div class="row-item"><span>Expires</span><b id="licExp">-</b></div>
+          <div class="row-item"><span>This computer</span><b id="licDev" class="mono">-</b></div>
+          <div class="row-item col">
+            <span>License key</span>
+            <div class="input-wrap"><input id="licKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste a new key to change it"><button class="eye eye-ic" type="button" data-eye="licKey" aria-label="Show"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-eye"/></svg></button></div>
+            <p id="licMsg" class="note hidden"></p>
+          </div>
+          <div class="row-item proxy-actions">
+            <button id="licGo" class="btn primary sm" type="button">Save key</button>
+            <button id="licOff" class="btn ghost sm danger-text" type="button">Remove from this computer</button>
+          </div>
+        </div>
+
+        <div class="group-title">New accounts</div>
+        <div class="group">
+          <div class="row-item"><span>Name prefix<small class="inl">used when you press Create with the name empty</small></span><input id="setPrefix" class="inline-input wide" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+          <div class="row-item"><span>Next number<small class="inl">names that are taken are skipped</small></span><input id="setNext" class="inline-input" type="number" inputmode="numeric" min="0"></div>
+          <label class="row-item"><span>Sign up through my proxies<small class="inl">each new account uses a different IP than yours (needs proxies in the list above)</small></span><input id="setProxy" class="switch" type="checkbox"></label>
+          <label class="row-item"><span>Give new accounts a name and picture<small class="inl">random name; pictures come from the avatars folder if you add one</small></span><input id="setProfile" class="switch" type="checkbox"></label>
+          <div class="row-item"><span>Next name</span><b id="setNextName" class="mono">-</b></div>
+          <div class="row-item col">
+            <div class="between"><span>Domains<small class="inl">only the ones switched on are offered when creating</small></span>
+              <span class="mini-actions"><button id="domAll" class="linkbtn" type="button">All on</button><button id="domNone" class="linkbtn" type="button">All off</button></span></div>
+            <div id="domToggles" class="dom-toggles"><small>Loading…</small></div>
+          </div>
+        </div>
+
+        <div class="group-title">Mailbox account (kuku)</div>
+        <div class="group">
+          <div class="row-item"><span>Logged in as</span><b id="mbNow">-</b></div>
+          <div class="row-item col">
+            <span>ID</span>
+            <input id="mbId" class="full-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
+            <span>Password</span>
+            <div class="input-wrap"><input id="mbPw" type="password" autocomplete="off" placeholder="Leave empty to use the saved one"><button class="eye eye-ic" type="button" data-eye="mbPw" aria-label="Show"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-eye"/></svg></button></div>
+            <div id="mbCodeRow" class="hidden"><span>Verification code</span><input id="mbCode" class="full-input" type="text" inputmode="numeric" autocomplete="off"></div>
+            <label class="check"><input id="mbRem" type="checkbox" checked> Remember on this computer (also saved to your cloud)</label>
+            <div id="mbSaved" class="saved-list"></div>
+            <p id="mbMsg" class="note hidden"></p>
+          </div>
+          <div class="row-item proxy-actions">
+            <button id="mbGo" class="btn primary sm" type="button">Log in</button>
+            <button id="mbOut" class="btn ghost sm" type="button">Log out</button>
+          </div>
+        </div>
+
+        <div class="group-title">App login</div>
+        <div class="group">
+          <div class="row-item"><span>Signed in as</span><b id="appUser">-</b></div>
+          <div class="row-item col">
+            <span>Current password</span>
+            <div class="input-wrap"><input id="pwCur" type="password" autocomplete="current-password"><button class="eye eye-ic" type="button" data-eye="pwCur" aria-label="Show"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-eye"/></svg></button></div>
+            <span>New password</span>
+            <div class="input-wrap"><input id="pwNew" type="password" autocomplete="new-password" placeholder="At least 8 characters"><button class="eye eye-ic" type="button" data-eye="pwNew" aria-label="Show"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-eye"/></svg></button></div>
+            <p id="pwMsg" class="note hidden"></p>
+          </div>
+          <div class="row-item proxy-actions">
+            <button id="pwGo" class="btn primary sm" type="button">Change password</button>
+            <button id="appOut" class="btn ghost sm danger-text" type="button">Sign out</button>
+          </div>
+        </div>
+
         <div class="group-title">App</div>
         <div class="group">
           <button id="installBtn" class="row-item link-row" type="button"><span>Install Mobi Views</span><small id="installHint">Add to your home screen</small></button>
@@ -412,7 +524,7 @@
         <div class="group-title">Account</div>
         <div class="group">
           <div class="row-item"><span>User ID</span><b id="profUid" class="mono">-</b></div>
-          <div class="row-item"><span>Session token</span><b id="profToken" class="mono">-</b></div>
+          <div class="row-item"><span>Session token</span><b id="profToken" class="mono">-</b><button id="profTokenEye" class="eye-inline eye-ic" type="button" aria-label="Show"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-eye"/></svg></button></div>
           <div class="row-item"><span>Status</span><b id="profStatus" class="ok-text">Signed in</b></div>
         </div>
 

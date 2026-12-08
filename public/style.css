@@ -487,3 +487,55 @@ input[type="text"], input[type="email"], input[type="password"], input[type="num
 .stack-lg, .card, .group, .cols > *, .results, .result-item, .selected, .sel-meta { min-width: 0; }
 .page { overflow-x: clip; }
 .app-main { overflow-x: clip; }
+
+/* domain picker in Accounts > Create account */
+.dom-grid { display: flex; flex-wrap: wrap; gap: 6px; max-height: 148px; overflow-y: auto; padding: 2px; margin-top: 6px; }
+.dom-grid button { font: inherit; font-size: 13px; padding: 7px 11px; border: 0; border-radius: 10px; cursor: pointer; background: var(--fill); color: var(--ink); }
+.dom-grid button:hover { background: var(--fill-2); }
+.dom-grid button.on { background: var(--accent); color: var(--accent-ink); }
+
+/* ---- login, eye buttons, settings sections ---- */
+.auth-card.login { text-align: left; }
+#loginView .auth-card { text-align: center; display: flex; flex-direction: column; gap: 14px; }
+#loginView .auth-card .field { text-align: left; }
+#loginView .auth-card .sub { margin: 0 0 6px; }
+#loginView .auth-card .btn { margin-top: 4px; }
+.input-wrap input { width: 100%; }
+.eye-ic { width: 40px; padding: 0 !important; display: inline-grid; place-items: center; color: var(--ink-2) !important; }
+.eye-ic:hover { color: var(--ink) !important; }
+.eye-ic .ic { width: 20px; height: 20px; }
+.input-wrap:has(.eye-ic) input { padding-right: 52px; }
+.eye-inline { display: inline-grid; place-items: center; width: 30px; height: 30px; margin-left: 6px; border-radius: 8px; color: var(--ink-2); vertical-align: middle; }
+.eye-inline:hover { background: var(--fill); color: var(--ink); }
+.eye-inline .ic { width: 18px; height: 18px; }
+#tab-profile .row-item b.mono { word-break: break-all; text-align: right; }
+.opt { font-style: normal; font-weight: 400; color: var(--ink-3); font-size: 12px; margin-left: 4px; }
+.foot.left { text-align: left; margin-top: 10px; line-height: 1.5; }
+.row-item .full-input, .row-item.col input:not([type=checkbox]):not(.switch) { width: 100%; }
+.inline-input.wide { width: 170px !important; }
+.mini-actions { display: inline-flex; gap: 6px; flex: none; }
+.linkbtn { font-size: 13px; font-weight: 600; color: var(--link); padding: 4px 8px; border-radius: 8px; }
+.linkbtn:hover { background: var(--fill); }
+.between { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.dom-toggles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 18px; max-height: 320px; overflow-y: auto; border-top: 1px solid var(--line); margin-top: 4px; }
+.dom-toggle { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.dom-toggle .switch { transform: scale(.85); transform-origin: right center; }
+.saved-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.saved-chip { font-size: 13px; padding: 6px 12px; border-radius: 980px; background: var(--fill); color: var(--ink); border: 1px solid var(--line); }
+.saved-chip:hover { background: var(--fill-2); }
+.check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); }
+.check input { width: 18px !important; min-height: 0 !important; height: 18px; padding: 0; }
+.row-item.col .note { margin: 0; }
+.btn.ghost.danger-text { color: var(--err); }
+#mkCard .field + .field, #mkCard .field + small { margin-top: 12px; }
+#mkCard .actions { margin-top: 14px; }
+
+/* ---- profile editor ---- */
+.pf-box { border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 14px; background: var(--fill); display: flex; flex-direction: column; gap: 12px; }
+.pf-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pf-head .chip { max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
+.pf-row { display: flex; gap: 14px; align-items: flex-start; }
+.pf-fields { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.pf-pic { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 1px var(--line); flex: none; }
+.pf-box .note { margin: 0; }
+.acct-row .linkbtn { margin-left: auto; flex: none; }

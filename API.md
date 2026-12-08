@@ -1,0 +1,80 @@
+# mobi-views API
+
+The page talks to the server with plain JSON over `/api/...`. You can use these routes from a script too. Every route except the three `auth` ones needs the cookie you get from signing in, and most also need a valid license.
+
+If you are not signed in you get `401 {"auth": true}`. If the license is missing or off you get `402 {"license": true}`.
+
+## Sign in
+
+| What | Method | Route | Body |
+| --- | --- | --- | --- |
+| Is a login set up, am I signed in | GET | `/api/auth/state` | none |
+| Create the first login (this computer only, once) | POST | `/api/auth/setup` | `id`, `password` |
+| Sign in | POST | `/api/auth/login` | `id`, `password` |
+| Sign out | POST | `/api/auth/logout` | none |
+| Change password | POST | `/api/auth/password` | `current`, `next` |
+
+```bash
+curl -c jar -H "content-type: application/json" -d '{"id":"me","password":"my-long-password"}' http://localhost:8799/api/auth/login
+curl -b jar http://localhost:8799/api/accounts
+```
+
+After 6 wrong passwords from one address, sign in is paused for 2 minutes.
+
+## License
+
+| What | Method | Route | Body |
+| --- | --- | --- | --- |
+| Status | GET | `/api/license` | none |
+| Show the saved key | GET | `/api/license/key` | none |
+| Save a key | POST | `/api/license/activate` | `key` |
+| Remove it from this computer | POST | `/api/license/deactivate` | none |
+
+## Accounts
+
+| What | Method | Route | Body |
+| --- | --- | --- | --- |
+| List accounts and login progress | GET | `/api/accounts` | none |
+| Add accounts from text | POST | `/api/accounts/import` | `text` (one `email:password` per line), `login` (default true) |
+| Log in again | POST | `/api/accounts/login` | `scope`: `pending`, `failed` or `all` |
+| Stop logging in | POST | `/api/accounts/stop` | none |
+| Remove accounts | POST | `/api/accounts/remove` | `scope`: `failed` or `all` |
+| Change a name and picture | POST | `/api/accounts/profile` | `email`, `nickname`, `image` (base64), `imageName` |
+
+## Create an account
+
+| What | Method | Route | Body |
+| --- | --- | --- | --- |
+| Domains, password, prefix, counter, kuku account | GET | `/api/accounts/create/info` | none |
+| Create one account | POST | `/api/accounts/create` | `name` (optional), `domain` (optional, last used if empty), `password` (optional) |
+| Save the shared password | POST | `/api/accounts/create/password` | `password` |
+| Save new-account rules | POST | `/api/accounts/create/settings` | any of `prefix`, `next`, `off` (list of domains), `last`, `proxy`, `randomProfile` |
+| Log in to, log out of, or forget a kuku account | POST | `/api/accounts/create/mailbox-login` | `id`, `password`, `remember`, `confirmcode`, or `logout: true`, or `forget: id` |
+
+`create` answers `{ok, email, uid, nickname, note}` or `{ok: false, step, message}`. The `step` is `input`, `mailbox`, `otp`, `register` or `busy`. Only one account is made at a time.
+
+## Views and likes
+
+| What | Method | Route | Body or query |
+| --- | --- | --- | --- |
+| Search books | GET | `/api/search` | `q` |
+| Book detail | GET | `/api/detail` | `id` |
+| Start a run | POST | `/api/start` | `episodeId`, `totalViews`, `processes`, `retries` |
+| Stop a run | POST | `/api/stop` | none |
+| Live progress (server-sent events) | GET | `/api/events` | none |
+| Current state | GET | `/api/status` | none |
+| Start liking | POST | `/api/likes/start` | `novel`, `mode` (`all` or `first`), `emails` |
+| Stop liking | POST | `/api/likes/stop` | none |
+| Liking progress | GET | `/api/likes/status` | none |
+| Run history | GET | `/api/history` | none |
+| Clear history | POST | `/api/history/clear` | none |
+
+## Proxies and profile
+
+| What | Method | Route | Body |
+| --- | --- | --- | --- |
+| Read proxy settings | GET | `/api/proxy` | none |
+| Save proxy settings | POST | `/api/proxy` | `enabled`, `mode`, `fallbackDirect`, `text` |
+| Test the proxies | POST | `/api/proxy/test` | `text` |
+| The signed-in Mobi profile | GET | `/api/profile` | none |
+| Show the full session token | GET | `/api/session/token` | none |

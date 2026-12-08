@@ -8,13 +8,16 @@ Mobi signs every API call, so you can't just point `curl` at their server. The s
 
 ## What you need
 
-Just [Node.js](https://nodejs.org) 18 or newer. No `npm install`, no dependencies, nothing to set up.
+- [Node.js](https://nodejs.org) 18 or newer.
+- A license key. It is checked against MongoDB, so the app needs a `.license.json` file with your database address (`{ "mongoUri": "..." }`). Keys are made with `node license-admin.js create "Your name"`.
+- Optional: the [instaddr](https://github.com/pyhart/instaddr) helper, only if you want the app to create new Mobi accounts for you.
 
 ## Run it
 
 ```bash
 git clone https://github.com/pyhart/mobi-views.git
 cd mobi-views
+npm install
 npm start
 ```
 
@@ -24,7 +27,11 @@ You will see:
 mobi-views running on http://localhost:8799
 ```
 
-Now open **http://localhost:8799** in your browser. That's it.
+Now open **http://localhost:8799** in your browser.
+
+The first time, it asks you to create a login (an ID and a password, at least 8 characters). This can only be done on the computer that runs the app, and only once. After that, anyone who opens the page must sign in with that ID and password. The login is stored as a hash on your computer and in your MongoDB, so a new computer with the same license knows it too. You can change the password later in **Settings > App login**.
+
+Then add your license key in **Settings > License**. Until a valid key is there, only Settings opens.
 
 Want to open it on your phone? Put the phone on the same Wi-Fi, find your computer's IP address, and open `http://YOUR-PC-IP:8799` on the phone.
 
@@ -49,7 +56,7 @@ One catch: browsers only allow installing on `localhost` or an `https` address. 
 
 ## How to use it
 
-1. **Sign in.** Use your Mobi email and password. There are two other ways too: **Register** makes a new account with an email code, and **Token** lets you paste an `access_token` you already have.
+1. **Sign in.** Open the **Accounts** tab. Add Mobi accounts as `email:password` lines, or press **Create account** to make a new one (see below). Every account that logs in becomes a worker.
 2. **Search a book.** Type a title and tap the one you want. If you already know the episode id, tap "Use episode ID" and type it instead.
 3. **Pick a speed.** Light, Standard, Fast or Turbo. Or type your own numbers for *Views* and *Concurrency*. Concurrency means how many requests run at the same time.
 4. **Press Start.** It starts right away. The ring shows progress, and you can see how many views were delivered, how many failed, and the speed per second. Press **Stop** any time.
@@ -58,8 +65,26 @@ The tabs at the top (or the bottom bar on a phone):
 
 - **Dashboard**: the page above.
 - **History**: every run you did, with the result and how long it took.
-- **Settings**: light or dark theme, how many times to retry a failed view, your default numbers, and a notification when a run ends.
+- **Accounts**: your workers, plus the Create account card. Press **Edit** on a worker to change its name and picture on Mobi.
+- **Settings**: theme, retries, default numbers, proxies, your license, the rules for new accounts, the kuku mailbox account, and your app login.
 - **Profile**: your name, email, user ID, and a hidden version of your token. You can sign out here.
+
+## Create accounts by itself
+
+The Create account card makes one new Mobi account in about 15 to 30 seconds. It needs [instaddr](https://github.com/pyhart/instaddr) running and logged in.
+
+1. It makes a throwaway mailbox (`name@domain`).
+2. Mobi emails a code to it. The app reads the code from that mailbox.
+3. It registers the account and saves it as a worker.
+4. It gives the account a random name, and a picture if you put images in the `avatars` folder.
+
+Leave the name empty and it uses your prefix plus the next number (`cindrella0291`, `cindrella0292`, and so on). A name that is taken is skipped. The prefix and the next number are in **Settings > New accounts**. Domains can be switched on or off there too, and the last domain you used is picked for you.
+
+Every new account looks like a different phone: its own device ID, model, Android version, screen, memory, language, timezone and network type. If you have proxies, each signup also goes through a random proxy, so the accounts do not share your IP. The same password is used for every new account. It is saved as you type, with an eye button to show it.
+
+All mailboxes live in one kuku account. You log in to it once in **Settings > Mailbox account (kuku)**, and you can switch to another saved account with one tap.
+
+Your accounts, mailboxes and settings are also saved to MongoDB under your license, so a new computer gets them back.
 
 ## Why do fewer views fail now?
 
@@ -90,7 +115,13 @@ node cli.js --episode 884700 --views 100 --processes 20
 | File | What it does |
 | --- | --- |
 | `server.js` | The web server and the `/api/...` routes |
-| `mt.js` | Talks to Mobi: signing, login, search, read |
+| `mt.js` | Talks to Mobi: signing, login, search, read, register, profile and avatar upload |
+| `auth.js` | The app login: ID and password, signed session cookie |
+| `license.js` | Checks your license key against MongoDB |
+| `license-admin.js` | Makes, lists, resets and turns off license keys |
+| `cloud.js` | Saves accounts, mailboxes and settings to MongoDB |
+| `accounts.js` | Your Mobi accounts: logins, creating, editing a profile |
+| `mailbox.js` | Talks to instaddr: mailboxes and codes |
 | `runner.js` | Splits a run across your CPU cores |
 | `worker.js` | Does the actual requests: retries and auto speed |
 | `cli.js` | The terminal version |
@@ -99,7 +130,8 @@ node cli.js --episode 884700 --views 100 --processes 20
 
 ## Good to know
 
-- Your login is saved in `.session.json` and your runs in `.history.json`. Both stay on your computer and are in `.gitignore`, so they never get uploaded.
+- Your runs are saved in `.history.json`, your accounts in `.accounts.json`, your app login in `.auth.json`, and your license in `.license.json`. They stay on your computer and are in `.gitignore`, so they never get uploaded.
+- Every `/api/...` call needs the signed-in cookie, and calls coming from another website are refused. The full list of routes is in [API.md](API.md).
 - It talks to `api.itoon.org` by default, because the older server was returning errors. To use another host, set `MT_HOST` before `npm start`.
 - It needs Node 18+. That's the only requirement.
 

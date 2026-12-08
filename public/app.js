@@ -18,9 +18,14 @@ function safeParse(s) { try { return JSON.parse(s) || {}; } catch { return {}; }
 function saveSettings() { localStorage.setItem('mv.settings', JSON.stringify(settings)); }
 const fmt = (n) => Number(n || 0).toLocaleString();
 
+let licenseBounce = false;
 async function api(url, opts) {
   const res = await fetch(url, opts);
   const data = await res.json().catch(() => ({}));
+  // The license was turned off or expired while the app was open: go back to the license screen.
+  if ((res.status === 402 && data.license) || (res.status === 401 && data.auth)) {
+    if (!licenseBounce) { licenseBounce = true; setTimeout(() => { licenseBounce = false; init(); }, 0); }
+  }
   if (!res.ok) throw new Error(data.error || data.message || `HTTP ${res.status}`);
   return data;
 }
@@ -180,8 +185,10 @@ $('dockBtn').onclick = () => (($('dock').dataset.for === 'likes') ? $('likeStart
 setInterval(updateDock, 600);
 
 /* ---------------- tabs ---------------- */
+let licLocked = false;
 function showTab(name) {
   if (!['dashboard', 'likes', 'accounts', 'history', 'settings', 'profile'].includes(name)) name = 'dashboard';
+  if (licLocked && name !== 'settings') { toast('Add a valid license in Settings first.'); name = 'settings'; }
   currentTab = name;
   $$('.pane').forEach((p) => p.classList.toggle('hidden', p.id !== `tab-${name}`));
   $$('.side-item, .bar-item').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
@@ -190,11 +197,11 @@ function showTab(name) {
   updateDock();
   if (location.hash !== `#${name}`) history.replaceState(null, '', `#${name}`);
   window.scrollTo({ top: 0 });
-  if (name === 'accounts') { loadAccounts(); requestAnimationFrame(refreshThumbs); }
+  if (name === 'accounts') { loadAccounts(); loadCreateInfo(); requestAnimationFrame(refreshThumbs); }
   if (name === 'likes') { loadAccounts(); pollLikes(); requestAnimationFrame(refreshThumbs); }
   if (name === 'history') loadHistory();
   if (name === 'profile') { loadProfile(); loadHistory(); }
-  if (name === 'settings') { loadProxy(); requestAnimationFrame(refreshThumbs); }
+  if (name === 'settings') { loadProxy(); loadSettingsExtra(); requestAnimationFrame(refreshThumbs); }
 }
 $$('[data-tab]').forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
 $$('[data-go]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); showTab(b.dataset.go); }));
@@ -219,12 +226,18 @@ $('modeCreds').onclick = () => setAuthMode('creds');
 $('modeRegister').onclick = () => setAuthMode('register');
 $('modeToken').onclick = () => setAuthMode('token');
 
+// Every eye button: show or hide the value in its input. Text buttons ("Show") and icon buttons both work.
+function setEye(b, show) {
+  if (b.classList.contains('eye-ic')) b.firstElementChild.firstElementChild.setAttribute('href', `/assets/icons.svg#i-eye${show ? '-off' : ''}`);
+  else b.textContent = show ? 'Hide' : 'Show';
+  b.setAttribute('aria-label', show ? 'Hide' : 'Show');
+}
 $$('[data-eye]').forEach((b) => {
   b.onclick = () => {
     const inp = $(b.dataset.eye);
     const show = inp.type === 'password';
     inp.type = show ? 'text' : 'password';
-    b.textContent = show ? 'Hide' : 'Show';
+    setEye(b, show);
   };
 });
 
@@ -328,6 +341,13 @@ async function loadProfile() {
   setSideUser(name, profile.email, profile.avatar);
   $('greeting').textContent = `Hi ${profile.nickname || 'there'} - pick a book, choose a speed, send views.`;
 }
+let tokenShown = false;
+$('profTokenEye').onclick = async () => {
+  tokenShown = !tokenShown;
+  setEye($('profTokenEye'), tokenShown);
+  if (!tokenShown) { loadProfile(); return; }
+  try { $('profToken').textContent = (await api('/api/session/token')).token || '-'; } catch (e) { toast(e.message); }
+};
 $('refreshProfile').onclick = async () => { await loadProfile(); toast('Profile refreshed'); };
 
 let historyItems = [];
@@ -690,25 +710,187 @@ function connectEvents() {
 }
 
 /* ---------------- init ---------------- */
+function renderLicense(l) {
+  $('licStatus').textContent = l.valid ? (l.offline ? 'Valid (offline)' : 'Valid') : 'Not active';
+  $('licStatus').className = l.valid ? 'ok-text' : 'danger-text';
+  $('licOwner').textContent = l.owner || '-';
+  $('licPlan').textContent = l.valid ? (l.type === 'timer' ? 'Timed' : 'Standard') : '-';
+  $('licExp').textContent = l.valid ? (l.expiresAt ? new Date(l.expiresAt).toLocaleDateString() : 'Lifetime') : '-';
+  $('licDev').textContent = l.device || '-';
+}
+
+function showLogin(state) {
+  $('appView').classList.add('hidden');
+  $('authView').classList.add('hidden');
+  $('loginView').classList.remove('hidden');
+  const setup = state.setup;
+  $('lgTitle').textContent = setup ? 'Create your login' : 'Sign in';
+  $('lgSub').textContent = setup
+    ? (state.canSetup ? 'First time here. Choose an ID and a password for this app.' : 'The first login must be created on the computer that runs the app.')
+    : 'Use your Mobi Views ID and password.';
+  $('lgGo').textContent = setup ? 'Create login' : 'Sign in';
+  $('lgGo').disabled = setup && !state.canSetup;
+  $('lgPw').autocomplete = setup ? 'new-password' : 'current-password';
+  loginSetup = setup;
+  setTimeout(() => $('lgId').focus(), 50);
+}
+let loginSetup = false;
+
+$('loginAppForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const m = $('lgMsg'); showMsg(m, '');
+  const id = $('lgId').value.trim(), password = $('lgPw').value;
+  if (!id || !password) return showMsg(m, 'Type your ID and password.');
+  $('lgGo').disabled = true;
+  try {
+    const res = await fetch(loginSetup ? '/api/auth/setup' : '/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, password }) });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(d.error || 'Could not sign in.');
+    $('lgPw').value = '';
+    $('loginView').classList.add('hidden');
+    await init();
+  } catch (err) { showMsg(m, err.message); }
+  finally { $('lgGo').disabled = false; }
+};
+
 async function init() {
+  // 1. Who are you? The app login (ID + password) comes first.
+  const st = await fetch('/api/auth/state').then((r) => r.json()).catch(() => null);
+  if (!st) { showLogin({ setup: false }); showMsg($('lgMsg'), 'Cannot reach the app. Is it running?'); return; }
+  if (st.setup || !st.loggedIn) { showLogin(st); return; }
+  $('loginView').classList.add('hidden');
+
+  // 2. The license lives in Settings. Without a valid one only Settings opens.
+  const lic = await api('/api/license').catch(() => ({ valid: false }));
+  renderLicense(lic);
+  licLocked = !lic.valid;
+  $('appView').classList.remove('hidden');
+  $('authView').classList.add('hidden');
+  if (licLocked) {
+    setAvatar($('navAvatar'), '', 'Locked');
+    setSideUser('License needed', 'Add it in Settings', '');
+    showTab('settings');
+    if (lic.message && lic.hasKey) showMsg($('licMsg'), lic.message);
+    return;
+  }
+
   const session = await api('/api/session').catch(() => ({ loggedIn: false }));
-  if (session.loggedIn) {
-    $('authView').classList.add('hidden');
-    $('appView').classList.remove('hidden');
+  connectEvents();
+  loadHistory();
+  if (!session.loggedIn) {
+    // Signed in and licensed, but no Mobi account yet: open Accounts so one can be added or created.
+    setAvatar($('navAvatar'), '', 'No account');
+    setSideUser('No account yet', 'Add one in Accounts', '');
+    showTab('accounts');
+  } else {
     const name = session.nickname || session.email || '';
     setAvatar($('navAvatar'), '', name);
     setSideUser(name, session.email, '');
-    connectEvents();
     loadProfile();
-    loadHistory();
     showTab((location.hash || '#dashboard').slice(1));
-    requestAnimationFrame(refreshThumbs);
-  } else {
-    $('appView').classList.add('hidden');
-    $('authView').classList.remove('hidden');
-    requestAnimationFrame(() => moveThumb($('modeCreds').parentElement));
   }
+  requestAnimationFrame(refreshThumbs);
 }
+
+/* ---- Settings: license, new-account rules, kuku account, app login ---- */
+let setInfo = null;
+async function loadSettingsExtra() {
+  const [lic, key, st] = await Promise.all([
+    api('/api/license').catch(() => ({})),
+    api('/api/license/key').catch(() => ({ key: '' })),
+    fetch('/api/auth/state').then((r) => r.json()).catch(() => ({}))
+  ]);
+  renderLicense(lic);
+  if (!$('licKey').dataset.dirty) $('licKey').value = key.key || '';
+  $('appUser').textContent = st.user || '-';
+  if (licLocked) return;
+  try { setInfo = await api('/api/accounts/create/info'); } catch { return; }
+  renderNewAcctSettings();
+}
+function nextNamePreview() {
+  if (!setInfo) return;
+  $('setNextName').textContent = `${setInfo.prefix}${setInfo.next}`;
+}
+function renderNewAcctSettings() {
+  const i = setInfo;
+  if (document.activeElement !== $('setPrefix')) $('setPrefix').value = i.prefix;
+  if (document.activeElement !== $('setNext')) $('setNext').value = i.next;
+  nextNamePreview();
+  $('setProxy').checked = i.proxy !== false;
+  $('setProfile').checked = i.randomProfile !== false;
+  $('mbNow').textContent = i.box || 'Not logged in';
+  if (!$('mbId').value) $('mbId').value = i.box || '';
+  renderSaved(i.saved);
+  const t = $('domToggles');
+  if (!i.domains.length) { t.innerHTML = `<small>${i.problem || 'No domains yet.'}</small>`; return; }
+  t.innerHTML = '';
+  i.domains.forEach((d) => {
+    const l = document.createElement('label');
+    l.className = 'dom-toggle';
+    l.innerHTML = `<span></span><input class="switch" type="checkbox">`;
+    l.firstChild.textContent = d;
+    const c = l.querySelector('input');
+    c.checked = !(i.off || []).includes(d);
+    c.onchange = () => saveDomains();
+    c.dataset.d = d;
+    t.appendChild(l);
+  });
+}
+async function saveDomains(all) {
+  const boxes = $$('#domToggles input');
+  if (all !== undefined) boxes.forEach((c) => (c.checked = all));
+  const off = boxes.filter((c) => !c.checked).map((c) => c.dataset.d);
+  try { const r = await post('/api/accounts/create/settings', { off }); setInfo.off = r.off; } catch (e) { toast(e.message); }
+}
+$('setProxy').onchange = () => post('/api/accounts/create/settings', { proxy: $('setProxy').checked }).catch((e) => toast(e.message));
+$('setProfile').onchange = () => post('/api/accounts/create/settings', { randomProfile: $('setProfile').checked }).catch((e) => toast(e.message));
+$('domAll').onclick = () => saveDomains(true);
+$('domNone').onclick = () => saveDomains(false);
+let setTimer = null;
+function saveNewAcct() {
+  clearTimeout(setTimer);
+  setTimer = setTimeout(async () => {
+    try {
+      const r = await post('/api/accounts/create/settings', { prefix: $('setPrefix').value, next: $('setNext').value });
+      setInfo.prefix = r.prefix; setInfo.next = r.next; nextNamePreview();
+    } catch (e) { toast(e.message); }
+  }, 500);
+}
+$('setPrefix').oninput = $('setNext').oninput = () => {
+  if (setInfo) { setInfo.prefix = $('setPrefix').value.trim().toLowerCase(); setInfo.next = $('setNext').value; nextNamePreview(); }
+  saveNewAcct();
+};
+
+$('licKey').oninput = () => { $('licKey').dataset.dirty = '1'; };
+$('licGo').onclick = async () => {
+  const key = $('licKey').value.trim();
+  if (!key) return showMsg($('licMsg'), 'Paste a license key first.');
+  $('licGo').disabled = true;
+  try {
+    await post('/api/license/activate', { key });
+    showMsg($('licMsg'), '');
+    delete $('licKey').dataset.dirty;
+    toast('License saved');
+    await init();
+  } catch (e) { $('licMsg').className = 'note err'; showMsg($('licMsg'), e.message); }
+  finally { $('licGo').disabled = false; }
+};
+$('licOff').onclick = async () => {
+  if (!confirm('Remove the license from this computer? You will need to enter the key again. Your accounts stay safe in the cloud.')) return;
+  await post('/api/license/deactivate');
+  $('licKey').value = ''; delete $('licKey').dataset.dirty;
+  await init();
+};
+
+$('pwGo').onclick = async () => {
+  const m = $('pwMsg');
+  try {
+    await post('/api/auth/password', { current: $('pwCur').value, next: $('pwNew').value });
+    $('pwCur').value = ''; $('pwNew').value = '';
+    m.className = 'note ok'; showMsg(m, 'Password changed.');
+  } catch (e) { m.className = 'note err'; showMsg(m, e.message); }
+};
+$('appOut').onclick = async () => { await post('/api/auth/logout').catch(() => {}); location.reload(); };
 
 applyTheme();
 bindSettings();
@@ -790,6 +972,12 @@ function renderAccounts() {
     const info = document.createElement('span'); info.className = 'info'; info.textContent = acctInfo(a);
     if (a.detail && a.status === 'failed') info.title = a.detail;
     row.append(dot, name, info);
+    if (a.status === 'ok') {
+      const ed = document.createElement('button');
+      ed.type = 'button'; ed.className = 'linkbtn'; ed.textContent = 'Edit';
+      ed.onclick = () => openProfileEditor(a);
+      row.appendChild(ed);
+    }
     list.appendChild(row);
   }
   updateLikeHint();
@@ -833,6 +1021,128 @@ $('acctFile').onchange = async (e) => {
   $('acctText').value = text;
   importAccounts(text);
 };
+/* ---- create one account with a throwaway mailbox (instaddr) ---- */
+let mkReady = false;
+function mkPreview() {
+  const typed = $('mkName').value.trim().toLowerCase();
+  const n = typed || (setInfo ? `${setInfo.prefix}${setInfo.next}` : 'next name');
+  $('mkPreview').textContent = `${n}@${$('mkDomain').value || 'domain'}`;
+}
+function mkSetDomain(d) {
+  $('mkDomain').value = d;
+  $('mkDomainPick').textContent = d ? `· ${d}` : '';
+  $$('#mkDomains button').forEach((b) => b.classList.toggle('on', b.dataset.d === d));
+  mkPreview();
+}
+function mkRenderDomains(list, last) {
+  const cur = $('mkDomain').value;
+  const box = $('mkDomains');
+  box.innerHTML = '';
+  if (!list.length) { box.innerHTML = '<small class="foot left">Every domain is switched off. Turn some on in Settings.</small>'; mkSetDomain(''); return; }
+  list.forEach((d) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.dataset.d = d; b.textContent = d;
+    b.onclick = () => mkSetDomain(d);
+    box.appendChild(b);
+  });
+  mkSetDomain(list.includes(cur) ? cur : (list.includes(last) ? last : list[0]));
+}
+async function loadCreateInfo() {
+  const badge = $('mkBadge');
+  try {
+    const i = await api('/api/accounts/create/info');
+    setInfo = i;
+    mkReady = i.ready;
+    $('mkBox').textContent = i.box || 'not set';
+    $('mkPassList').innerHTML = (i.history || []).map((p) => `<option value="${p.replace(/"/g, '&quot;')}">`).join('');
+    badge.textContent = i.ready ? 'Ready' : 'Not ready';
+    badge.classList.toggle('live', i.ready);
+    if (i.ready) {
+      mkRenderDomains(i.domains.filter((d) => !(i.off || []).includes(d)), i.last);
+      if (!$('mkPass').value) $('mkPass').value = i.password;
+      if (!$('mkMsg').classList.contains('ok')) showMsg($('mkMsg'), '');
+    } else {
+      const el = $('mkMsg'); el.className = 'note err'; el.textContent = i.problem || 'instaddr is not ready.';
+      if (!$('mkPass').value) $('mkPass').value = i.password || '';
+    }
+    if (currentTab === 'settings') renderNewAcctSettings();
+  } catch (e) {
+    badge.textContent = 'Not ready'; mkReady = false;
+    const el = $('mkMsg'); el.className = 'note err'; el.textContent = e.message;
+  }
+  mkPreview();
+}
+/* ---- mailbox (kuku) account login ---- */
+function renderSaved(list) {
+  const box = $('mbSaved'); box.innerHTML = '';
+  if (!list || !list.length) return;
+  list.forEach((s) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'saved-chip'; b.textContent = s.id; b.title = 'Log in with this account';
+    b.onclick = () => { $('mbId').value = s.id; mbLogin(s.id, ''); };
+    box.appendChild(b);
+  });
+}
+async function mbLogin(id, password) {
+  const el = $('mbMsg'); el.className = 'note'; showMsg(el, 'Logging in…');
+  $('mbGo').disabled = true;
+  try {
+    const r = await post('/api/accounts/create/mailbox-login', { id, password, remember: $('mbRem').checked, confirmcode: $('mbCode').value.trim() });
+    if (r.need === '2fa') { $('mbCodeRow').classList.remove('hidden'); showMsg(el, r.message || 'Enter the verification code.'); return; }
+    if (!r.ok) { el.className = 'note err'; showMsg(el, 'kuku needs a choice we did not expect: ' + r.need); return; }
+    $('mbCodeRow').classList.add('hidden'); $('mbCode').value = ''; $('mbPw').value = '';
+    el.className = 'note ok'; showMsg(el, `Logged in as ${id}. New mailboxes will be created in this account.`);
+    loadCreateInfo();
+  } catch (e) { el.className = 'note err'; showMsg(el, e.message); } finally { $('mbGo').disabled = false; }
+}
+$('mbGo').onclick = () => {
+  const id = $('mbId').value.trim(), pw = $('mbPw').value;
+  if (!id) { const el = $('mbMsg'); el.className = 'note err'; showMsg(el, 'Type the ID.'); return; }
+  mbLogin(id, pw);   // empty password = the saved one
+};
+$('mbOut').onclick = async () => {
+  const el = $('mbMsg');
+  try { await post('/api/accounts/create/mailbox-login', { logout: true }); el.className = 'note ok'; showMsg(el, 'Logged out. Log in with another account.'); loadCreateInfo(); }
+  catch (e) { el.className = 'note err'; showMsg(el, e.message); }
+};
+
+// The password is saved as you type, so it is still there after a refresh.
+let mkPassTimer = null;
+function mkSavePass() {
+  const pw = $('mkPass').value.trim();
+  const note = $('mkPassNote');
+  if (pw.length < 6) { note.textContent = 'At least 6 characters. Not saved yet.'; return; }
+  post('/api/accounts/create/password', { password: pw })
+    .then((r) => { note.textContent = 'Saved. It stays after a refresh.'; $('mkPassList').innerHTML = (r.history || []).map((p) => `<option value="${p.replace(/"/g, '&quot;')}">`).join(''); })
+    .catch((e) => { note.textContent = e.message; });
+}
+$('mkPass').oninput = () => { clearTimeout(mkPassTimer); mkPassTimer = setTimeout(mkSavePass, 500); };
+$('mkPass').onchange = mkSavePass;
+
+$('mkName').oninput = mkPreview;
+$('mkGo').onclick = async () => {
+  const el = $('mkMsg');
+  if (!mkReady) { await loadCreateInfo(); if (!mkReady) return; }
+  const name = $('mkName').value.trim();
+  if (!$('mkDomain').value) { el.className = 'note err'; showMsg(el, 'Pick a domain (or switch one on in Settings).'); return; }
+  const btn = $('mkGo');
+  btn.disabled = true; btn.textContent = 'Creating… please wait';
+  el.className = 'note'; showMsg(el, `Creating ${$('mkPreview').textContent} and waiting for Mobi's code…`);
+  try {
+    const r = await post('/api/accounts/create', { name, domain: $('mkDomain').value, password: $('mkPass').value.trim() });
+    el.className = 'note ok';
+    showMsg(el, `Created ${r.email}${r.uid ? ` (user ${r.uid})` : ''}. Saved as a worker.`);
+    $('mkName').value = '';
+    acctData = r.accounts ? r : acctData;
+    renderAccounts();
+    toast('Account created');
+    loadAccounts();
+  } catch (err) {
+    el.className = 'note err';
+    showMsg(el, err.message);
+  } finally { btn.disabled = false; btn.textContent = 'Create account'; loadCreateInfo(); }
+};
+
 $('acctRetry').onclick = async () => { await post('/api/accounts/login', { scope: 'failed' }); loadAccounts(); };
 $('acctRecheck').onclick = async () => { await post('/api/accounts/login', { scope: 'all' }); loadAccounts(); };
 $('acctStop').onclick = async () => { await post('/api/accounts/stop'); setTimeout(loadAccounts, 400); };
@@ -1020,4 +1330,39 @@ $('installBtn').onclick = async () => {
     ? 'Installing needs a secure (https) address. On localhost it works; over plain http on your Wi-Fi the browser hides the install option.'
     : ios ? 'On iPhone: tap Share, then "Add to Home Screen".'
     : 'Open your browser menu and choose "Install app" or "Add to Home screen".';
+};
+
+
+/* ---- edit one account's name and picture on Mobi ---- */
+let pfEmail = '';
+function openProfileEditor(a) {
+  pfEmail = a.email;
+  $('pfEmail').textContent = a.email;
+  $('pfName').value = a.nickname || '';
+  $('pfFile').value = '';
+  $('pfPreview').hidden = true;
+  showMsg($('pfMsg'), '');
+  $('pfBox').classList.remove('hidden');
+  $('pfBox').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+$('pfClose').onclick = () => $('pfBox').classList.add('hidden');
+$('pfFile').onchange = () => {
+  const f = $('pfFile').files[0];
+  if (!f) { $('pfPreview').hidden = true; return; }
+  $('pfPreview').src = URL.createObjectURL(f); $('pfPreview').hidden = false;
+};
+$('pfSave').onclick = async () => {
+  const m = $('pfMsg'); const f = $('pfFile').files[0];
+  $('pfSave').disabled = true; m.className = 'note'; showMsg(m, 'Saving…');
+  try {
+    let image = '';
+    if (f) {
+      if (f.size > 5e6) throw new Error('Picture is too big (max 5 MB).');
+      image = await new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = bad; r.readAsDataURL(f); });
+    }
+    await post('/api/accounts/profile', { email: pfEmail, nickname: $('pfName').value.trim(), image, imageName: f ? f.name : '' });
+    m.className = 'note ok'; showMsg(m, 'Saved on Mobi.');
+    loadAccounts();
+  } catch (e) { m.className = 'note err'; showMsg(m, e.message); }
+  finally { $('pfSave').disabled = false; }
 };

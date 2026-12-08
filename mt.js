@@ -63,9 +63,26 @@ const DEVICE_PROFILES = [
   { _brand: 'motorola', _model: 'moto g84 5G', _ov: '13', _resolution: '1080x2400', _ram: '12000000' }
 ];
 
+// Places a phone could plausibly be: [locale, language, timezone offset in hours]
+const REGIONS = [
+  ['en_US', 'en', '-5'], ['en_US', 'en', '-8'], ['en_US', 'en', '-6'], ['en_GB', 'en', '0'], ['en_CA', 'en', '-5'],
+  ['en_AU', 'en', '10'], ['en_IN', 'en', '5.5'], ['en_PH', 'en', '8'], ['en_SG', 'en', '8'], ['en_ZA', 'en', '2'],
+  ['id_ID', 'id', '7'], ['es_MX', 'es', '-6'], ['pt_BR', 'pt', '-3'], ['es_ES', 'es', '1'], ['fr_FR', 'fr', '1'], ['de_DE', 'de', '1']
+];
+const NETWORKS = ['WIFI', 'WIFI', 'WIFI', '4G', '5G'];
+const RAMS = ['6000000', '8000000', '8000000', '12000000'];
+
+// A whole new phone: its own id, model, screen, memory, region and connection type.
 function randomDevice() {
   const base = DEVICE_PROFILES[crypto.randomInt(DEVICE_PROFILES.length)];
-  return { ...base, _udid: randomUdid() };
+  const [loc, lang, tz] = REGIONS[crypto.randomInt(REGIONS.length)];
+  return {
+    ...base,
+    _ram: crypto.randomInt(4) === 0 ? RAMS[crypto.randomInt(RAMS.length)] : base._ram,
+    _locale: loc, _language: lang, _tz: tz,
+    _network: NETWORKS[crypto.randomInt(NETWORKS.length)],
+    _udid: randomUdid()
+  };
 }
 
 const DEFAULT_DEVICE = randomDevice();
@@ -78,16 +95,16 @@ function commonParams(ts, device = DEFAULT_DEVICE) {
     _ov: device._ov,
     _brand: device._brand,
     _model: device._model,
-    _locale: 'en_US',
-    _language: 'en',
+    _locale: device._locale || 'en_US',
+    _language: device._language || 'en',
     _cpu: 'aarch64',
     _lat: '0',
     _udid: device._udid,
     _resolution: device._resolution,
     _ram: device._ram,
     _: String(ts),
-    _tz: '0',
-    _network: 'WIFI',
+    _tz: device._tz || '0',
+    _network: device._network || 'WIFI',
     _it: String(ts - 100)
   };
 }
@@ -107,7 +124,7 @@ function signedPath(pathName, extra, ts, device = DEFAULT_DEVICE) {
   return `${pathName}?toon_data=${encodeURIComponent(td)}&toon_s=${ts}`;
 }
 
-function requestRaw(method, pathAndQuery, body = null, agent = defaultAgent, device = DEFAULT_DEVICE) {
+function requestRaw(method, pathAndQuery, body = null, agent = defaultAgent, device = DEFAULT_DEVICE, contentType = 'application/x-www-form-urlencoded') {
   return new Promise((resolve, reject) => {
     const headers = {
       'user-agent': `Dalvik/2.1.0 (Linux; U; Android ${device._ov}; ${device._model})`,
@@ -116,8 +133,8 @@ function requestRaw(method, pathAndQuery, body = null, agent = defaultAgent, dev
     };
     let payload = null;
     if (body !== null) {
-      payload = Buffer.from(body, 'utf8');
-      headers['content-type'] = 'application/x-www-form-urlencoded';
+      payload = Buffer.isBuffer(body) ? body : Buffer.from(body, 'utf8');
+      headers['content-type'] = contentType;
       headers['content-length'] = payload.length;
     }
     const req = https.request(
@@ -157,10 +174,10 @@ function parseJson(text) {
   }
 }
 
-async function call(pathName, extra = {}, body = null, agent = defaultAgent, device = DEFAULT_DEVICE) {
+async function call(pathName, extra = {}, body = null, agent = defaultAgent, device = DEFAULT_DEVICE, contentType) {
   const ts = Math.floor(Date.now() / 1000);
   const pq = signedPath(pathName, extra, ts, device);
-  const res = await requestRaw(body !== null ? 'POST' : 'GET', pq, body, agent, device);
+  const res = await requestRaw(body !== null ? 'POST' : 'GET', pq, body, agent, device, contentType);
   return { status: res.status, data: parseJson(res.body) };
 }
 
@@ -185,10 +202,10 @@ function normalizeDevice(device) {
   return device || randomDevice();
 }
 
-async function sendCode(email, device = randomDevice()) {
+async function sendCode(email, device = randomDevice(), agent = defaultAgent) {
   const dev = normalizeDevice(device);
   const body = `type=2&email=${encodeURIComponent(email)}`;
-  const { data } = await call('/api/v2/passport/verify/sendVerifyCode', {}, body, defaultAgent, dev);
+  const { data } = await call('/api/v2/passport/verify/sendVerifyCode', {}, body, agent, dev);
   return {
     ok: data.status === 'success',
     device: dev,
@@ -197,12 +214,12 @@ async function sendCode(email, device = randomDevice()) {
   };
 }
 
-async function register(mail, password, code, device = randomDevice()) {
+async function register(mail, password, code, device = randomDevice(), agent = defaultAgent) {
   const dev = normalizeDevice(device);
   const body =
     `password=${encodeURIComponent(password)}&code=${encodeURIComponent(code)}` +
     `&mail=${encodeURIComponent(mail)}&type=1`;
-  const { data } = await call('/api/v2/passport/users/registerWithEmail', {}, body, defaultAgent, dev);
+  const { data } = await call('/api/v2/passport/users/registerWithEmail', {}, body, agent, dev);
   const token = data.access_token || data.data?.access_token || '';
   const uid = String(data.user_id || data.data?.user_id || data.data?.id || '');
   return {
@@ -213,6 +230,75 @@ async function register(mail, password, code, device = randomDevice()) {
     udid: dev._udid,
     message: data.message || ''
   };
+}
+
+// Change name / picture / gender / bio. `fields` is any of nickname, gender, image_url, biography.
+async function updateProfile(token, fields, agent = defaultAgent, device = DEFAULT_DEVICE) {
+  const body = Object.entries(fields).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+  const { data } = await call('/api/users/update', { _token: token }, body, agent, device);
+  return { ok: data.status === 'success' || data.status === undefined && !data.error_code, message: data.message || '', data };
+}
+
+// Upload a profile picture the way the real app does it (confirmed by capturing the app):
+//   1. GET common/tencentCredentials -> short-lived keys for Tencent COS (bucket client-1252907045, ap-singapore)
+//   2. PUT the file to COS at userheader/<userId>/<timestamp>.jpeg, signed with those keys (COS v5 signature)
+//   3. POST users/update with image_url = that key (done by updateProfile)
+function sniffImage(b) {
+  if (b[0] === 0xff && b[1] === 0xd8) return { type: 'image/jpeg', ext: 'jpeg' };
+  if (b[0] === 0x89 && b[1] === 0x50) return { type: 'image/png', ext: 'png' };
+  if (b.slice(0, 4).toString() === 'RIFF' && b.slice(8, 12).toString() === 'WEBP') return { type: 'image/webp', ext: 'webp' };
+  return null;
+}
+
+function cosPut({ host, key, bytes, type, creds, agent }) {
+  const sha1 = (x) => crypto.createHash('sha1').update(x).digest('hex');
+  const hmac = (k, x) => crypto.createHmac('sha1', k).update(x).digest('hex');
+  const now = Math.floor(Date.now() / 1000);
+  const keyTime = `${now - 1};${now + 3600}`;
+  const md5 = crypto.createHash('md5').update(bytes).digest('base64');
+  const hdr = { 'content-length': String(bytes.length), 'content-md5': md5, 'content-type': type, host };
+  const names = Object.keys(hdr).sort();
+  const headerStr = names.map((n) => `${n}=${encodeURIComponent(hdr[n])}`).join('&');
+  const httpString = `put
+/${key}
+
+${headerStr}
+`;
+  const signKey = hmac(creds.tmp_secret_key, keyTime);
+  const signature = hmac(signKey, `sha1
+${keyTime}
+${sha1(httpString)}
+`);
+  const auth = `q-sign-algorithm=sha1&q-ak=${creds.tmp_secret_id}&q-sign-time=${keyTime}&q-key-time=${keyTime}` +
+    `&q-header-list=${names.join(';')}&q-url-param-list=&q-signature=${signature}`;
+  return new Promise((resolve, reject) => {
+    const req = https.request({
+      hostname: host, port: 443, path: `/${key}`, method: 'PUT', agent, timeout: 30000,
+      headers: { Authorization: auth, 'x-cos-security-token': creds.token, 'Content-Type': type, 'Content-MD5': md5, 'Content-Length': bytes.length, 'User-Agent': 'cos-android-sdk-5.9.44', Connection: 'Keep-Alive' }
+    }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode || 0, body: Buffer.concat(chunks).toString('utf8') }));
+    });
+    req.on('timeout', () => req.destroy(new Error('ETIMEDOUT')));
+    req.on('error', reject);
+    req.end(bytes);
+  });
+}
+
+// Returns { ok, key, message }. `key` is what users/update wants as image_url.
+async function uploadImage(token, bytes, { uid, agent = defaultAgent, device = DEFAULT_DEVICE } = {}) {
+  const kind = sniffImage(bytes);
+  if (!kind) return { ok: false, key: '', message: 'Use a JPEG, PNG or WebP picture.' };
+  if (!uid) return { ok: false, key: '', message: 'This account has no user id yet.' };
+  const { data } = await call('/api/v2/mangatoon-api/common/tencentCredentials', { _token: token }, null, agent, device);
+  const c = data.data;
+  if (data.status !== 'success' || !c || !c.credentials) return { ok: false, key: '', message: data.message || 'Could not get upload permission.' };
+  const key = `userheader/${uid}/${Date.now()}${crypto.randomInt(100, 999)}.${kind.ext}`;
+  const host = `${c.bucket}.cos.${c.region}.myqcloud.com`;
+  const r = await cosPut({ host, key, bytes, type: kind.type, creds: c.credentials, agent });
+  if (r.status !== 200) return { ok: false, key: '', message: `Picture server said ${r.status}: ${r.body.replace(/<[^>]+>/g, ' ').trim().slice(0, 120)}` };
+  return { ok: true, key, message: '' };
 }
 
 async function profile(token, agent = defaultAgent, device = DEFAULT_DEVICE) {
@@ -330,6 +416,8 @@ module.exports = {
   episodeChain,
   randomUdid,
   randomDevice,
+  updateProfile,
+  uploadImage,
   login,
   sendCode,
   register,

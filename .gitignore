@@ -13,3 +13,12 @@ node_modules/
 
 # accounts list (passwords + tokens)
 .accounts.json
+
+# shared password for created accounts
+.create.json
+
+# license + database connection (secrets)
+.license.json
+.mailboxes.json
+node_modules/
+.auth.json
