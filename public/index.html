@@ -73,18 +73,37 @@
 
   <!-- ========== APP ========== -->
   <div id="appView" class="app hidden">
+    <aside class="side" id="side">
+      <a class="side-brand" href="#dashboard" data-go="dashboard">
+        <span class="logo"><img src="/assets/logo.png" alt=""></span>
+        <span class="side-label">Mobi <b>Views</b></span>
+      </a>
+      <button id="sideSearch" class="side-search" type="button">
+        <i class="ic-slot" data-ic="search"></i>
+        <span class="side-label">Search</span>
+        <kbd class="side-label">Ctrl K</kbd>
+      </button>
+      <nav class="side-nav" id="sideNav">
+        <span class="side-thumb" id="sideThumb"></span>
+        <button class="side-item active" data-tab="dashboard" type="button"><i class="ic-slot" data-ic="dashboard"></i><span class="side-label">Dashboard</span></button>
+        <button class="side-item" data-tab="likes" type="button"><i class="ic-slot" data-ic="likes"></i><span class="side-label">Likes</span></button>
+        <button class="side-item" data-tab="accounts" type="button"><i class="ic-slot" data-ic="accounts"></i><span class="side-label">Accounts</span><em id="sideAcctCount" class="side-count side-label hidden">0</em></button>
+        <button class="side-item" data-tab="history" type="button"><i class="ic-slot" data-ic="history"></i><span class="side-label">History</span></button>
+        <button class="side-item" data-tab="settings" type="button"><i class="ic-slot" data-ic="settings"></i><span class="side-label">Settings</span></button>
+      </nav>
+      <button class="side-user" data-tab="profile" type="button">
+        <span id="sideAvatar" class="avatar sm"></span>
+        <span class="side-label side-who"><b id="sideName">-</b><small id="sideMail"></small></span>
+      </button>
+    </aside>
+    <div class="app-main">
     <header class="nav">
       <div class="nav-inner">
         <a class="brand" href="#dashboard" data-go="dashboard">
           <span class="logo"><img src="/assets/logo.png" alt=""></span>
           <span class="brand-name">Mobi <b>Views</b></span>
         </a>
-        <nav class="tabs" id="tabs">
-          <button class="tab active" data-tab="dashboard" type="button">Dashboard</button>
-          <button class="tab" data-tab="history" type="button">History</button>
-          <button class="tab" data-tab="settings" type="button">Settings</button>
-          <button class="tab" data-tab="profile" type="button">Profile</button>
-        </nav>
+        <h2 id="barTitle" class="bar-title">Dashboard</h2>
         <button id="avatarBtn" class="avatar-btn" type="button" data-go="profile" aria-label="Profile">
           <span id="navAvatar" class="avatar sm"></span>
         </button>
@@ -178,6 +197,132 @@
             </article>
           </div>
         </div>
+      </section>
+
+      <!-- LIKES -->
+      <section id="tab-likes" class="pane hidden">
+        <div class="hero">
+          <h1>Likes</h1>
+          <p class="sub">Search a book, then like it from all your logged-in accounts in one click.</p>
+        </div>
+        <div class="cols">
+          <div class="stack-lg">
+            <article class="card">
+              <div class="card-head"><h2>1 · Book</h2></div>
+              <form id="likeSearchForm" class="search">
+                <svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M11 4a7 7 0 105.2 11.7l3.6 3.6 1.4-1.4-3.6-3.6A7 7 0 0011 4zm0 2a5 5 0 110 10 5 5 0 010-10z"/></svg>
+                <input id="likeSearchInput" type="search" enterkeyhint="search" placeholder="Search a title" autocomplete="off">
+                <button class="btn primary sm" type="submit">Search</button>
+              </form>
+              <div id="likeSelected" class="selected hidden"></div>
+              <div id="likeResultsEmpty" class="empty">Search for a book to like.</div>
+              <div id="likeResults" class="results"></div>
+            </article>
+
+            <article class="card">
+              <div class="card-head">
+                <h2>2 · Like</h2>
+                <span id="likeWorkers" class="chip">0 workers</span>
+              </div>
+              <div class="segmented" id="likeModeSeg">
+                <button class="seg active" data-lmode="all" type="button">All pages</button>
+                <button class="seg" data-lmode="first" type="button">First page only</button>
+                <span class="seg-thumb"></span>
+              </div>
+              <p id="likeHint" class="foot"></p>
+              <p id="likeError" class="note err hidden"></p>
+              <div class="actions">
+                <button id="likeStart" class="btn primary block" type="button">Like with all accounts</button>
+                <button id="likeStop" class="btn danger block hidden" type="button">Stop</button>
+              </div>
+            </article>
+          </div>
+
+          <div class="stack-lg">
+            <article class="card live">
+              <div class="card-head">
+                <h2>Live</h2>
+                <span id="likeBadge" class="status">Idle</span>
+              </div>
+              <div class="track"><div id="likeBar" class="fill"></div></div>
+              <p id="likeProgressText" class="foot">Nothing running.</p>
+              <div class="stats">
+                <div class="stat"><span>Liked</span><strong id="lkOk">0</strong></div>
+                <div class="stat"><span>Already</span><strong id="lkAlready">0</strong></div>
+                <div class="stat"><span>Failed</span><strong id="lkFail">0</strong></div>
+                <div class="stat"><span>Workers busy</span><strong id="lkBusy">0</strong></div>
+              </div>
+              <div id="likeReasons" class="reasons"></div>
+              <div id="likeAccounts" class="acct-list slim"></div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ACCOUNTS -->
+      <section id="tab-accounts" class="pane hidden">
+        <div class="hero">
+          <h1>Accounts</h1>
+          <p class="sub">Every account that logs in becomes a worker you can like with.</p>
+        </div>
+        <div class="cols">
+          <div class="stack-lg">
+            <article class="card">
+              <div class="card-head"><h2>Add accounts</h2></div>
+              <textarea id="acctText" class="proxy-area tall" spellcheck="false" placeholder="One per line:&#10;name@example.com:password&#10;other@example.com:password"></textarea>
+              <small class="foot">Paste them, or load a .txt file. They log in right away. Saved only on this computer.</small>
+              <p id="acctMsg" class="note hidden"></p>
+              <div class="actions">
+                <label class="btn ghost sm file-btn">Load .txt<input id="acctFile" type="file" accept=".txt,text/plain" hidden></label>
+                <button id="acctImport" class="btn primary sm" type="button">Add and log in</button>
+              </div>
+            </article>
+          </div>
+
+          <div class="stack-lg">
+            <article class="card live">
+              <div class="card-head">
+                <h2>Workers</h2>
+                <span id="acctBadge" class="status">Idle</span>
+              </div>
+              <div class="stats">
+                <div class="stat"><span>Active workers</span><strong id="acActive">0</strong></div>
+                <div class="stat"><span>Couldn't log in</span><strong id="acFailed">0</strong></div>
+                <div class="stat"><span>Waiting</span><strong id="acPending">0</strong></div>
+                <div class="stat"><span>Total</span><strong id="acTotal">0</strong></div>
+              </div>
+              <div id="acctProgressWrap" class="hidden" style="margin-top:14px">
+                <div class="track"><div id="acctBar" class="fill"></div></div>
+                <p id="acctProgressText" class="foot"></p>
+              </div>
+              <div class="group-title inl-title">Why they couldn't log in</div>
+              <div id="acctReasons" class="reasons"></div>
+              <div class="actions wrap">
+                <button id="acctRetry" class="btn ghost sm" type="button">Retry failed</button>
+                <button id="acctRecheck" class="btn ghost sm" type="button">Log in all again</button>
+                <button id="acctStop" class="btn danger sm hidden" type="button">Stop</button>
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <article class="card" style="margin-top:20px">
+          <div class="card-head">
+            <h2>All accounts</h2>
+            <div class="head-actions">
+              <button id="acctRemoveFailed" class="link" type="button">Remove failed</button>
+              <button id="acctRemoveAll" class="link danger-text" type="button">Remove all</button>
+            </div>
+          </div>
+          <div class="segmented mini" id="acctFilter" style="margin-bottom:12px;min-width:0">
+            <button class="seg active" data-af="all" type="button">All</button>
+            <button class="seg" data-af="ok" type="button">Active</button>
+            <button class="seg" data-af="failed" type="button">Failed</button>
+            <span class="seg-thumb"></span>
+          </div>
+          <div id="acctList" class="acct-list"></div>
+          <div id="acctEmpty" class="empty">No accounts yet. Add some above.</div>
+        </article>
       </section>
 
       <!-- HISTORY -->
@@ -285,12 +430,20 @@
       </section>
     </main>
 
+    </div>
+
+    <div id="dock" class="dock" aria-live="polite">
+      <div class="dock-info"><b id="dockTitle">-</b><small id="dockSub"></small></div>
+      <button id="dockBtn" class="btn primary sm" type="button">Start</button>
+    </div>
+
     <!-- bottom bar (mobile) -->
     <nav class="bar" id="bar">
-      <button class="bar-item active" data-tab="dashboard" type="button"><svg viewBox="0 0 24 24"><path d="M4 13h6V4H4v9zm0 7h6v-5H4v5zm10 0h6v-9h-6v9zm0-16v5h6V4h-6z"/></svg><span>Dashboard</span></button>
-      <button class="bar-item" data-tab="history" type="button"><svg viewBox="0 0 24 24"><path d="M13 3a9 9 0 00-9 9H1l4 4 4-4H6a7 7 0 117 7 7 7 0 01-4.9-2l-1.4 1.4A9 9 0 1013 3zm-1 5v5l4 2 .8-1.3-3.3-1.7V8H12z"/></svg><span>History</span></button>
-      <button class="bar-item" data-tab="settings" type="button"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.6 7.6 0 000-2l2.1-1.6-2-3.4-2.5 1a7.4 7.4 0 00-1.7-1L15 3h-4l-.4 3a7.4 7.4 0 00-1.7 1l-2.5-1-2 3.4L6.6 11a7.6 7.6 0 000 2l-2.1 1.6 2 3.4 2.5-1c.5.4 1.1.7 1.7 1l.4 3h4l.4-3c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.4L19.4 13zM13 15.5a3.5 3.5 0 110-7 3.5 3.5 0 010 7z"/></svg><span>Settings</span></button>
-      <button class="bar-item" data-tab="profile" type="button"><svg viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 100-9 4.5 4.5 0 000 9zm0 2c-3.6 0-8 1.8-8 5v2h16v-2c0-3.2-4.4-5-8-5z"/></svg><span>Profile</span></button>
+      <button class="bar-item active" data-tab="dashboard" type="button"><span class="bar-pill"><i class="ic-slot" data-ic="dashboard"></i></span><span>Dashboard</span></button>
+      <button class="bar-item" data-tab="likes" type="button"><span class="bar-pill"><i class="ic-slot" data-ic="likes"></i></span><span>Likes</span></button>
+      <button class="bar-item" data-tab="accounts" type="button"><span class="bar-pill"><i class="ic-slot" data-ic="accounts"></i></span><span>Accounts</span></button>
+      <button class="bar-item" data-tab="history" type="button"><span class="bar-pill"><i class="ic-slot" data-ic="history"></i></span><span>History</span></button>
+      <button class="bar-item" data-tab="settings" type="button"><span class="bar-pill"><i class="ic-slot" data-ic="settings"></i></span><span>Settings</span></button>
     </nav>
   </div>
 

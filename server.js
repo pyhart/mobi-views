@@ -5,6 +5,8 @@ const http = require('http');
 const mt = require('./mt');
 const { ViewRunner } = require('./runner');
 const proxyLib = require('./proxy');
+const accountsLib = require('./accounts');
+const likesLib = require('./likes');
 
 const PORT = Number(process.env.PORT || 8799);
 const SESSION_FILE = path.join(__dirname, '.session.json');
@@ -442,6 +444,73 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, {
         results: list.map((p, i) => ({ proxy: proxyLabel(p), ...results[i] }))
       });
+    }
+
+    /* ---------------- accounts + likes ---------------- */
+    if (req.method === 'GET' && url.pathname === '/api/accounts') {
+      return json(res, 200, { ...accountsLib.summary(), accounts: accountsLib.view() });
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/accounts/import') {
+      const body = await readBody(req);
+      const { list, invalid } = accountsLib.parseText(body.text);
+      if (!list.length) {
+        return json(res, 400, { error: invalid.length ? 'No valid lines. Use one email:password per line.' : 'Nothing to import' });
+      }
+      const { added, updated } = accountsLib.addMany(list);
+      if (body.login !== false) accountsLib.startLogin('pending');
+      return json(res, 200, { ok: true, added, updated, invalid, ...accountsLib.summary() });
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/accounts/login') {
+      const body = await readBody(req);
+      const scope = ['all', 'failed', 'pending'].includes(body.scope) ? body.scope : 'pending';
+      const started = accountsLib.startLogin(scope);
+      return json(res, 200, { ok: true, started, ...accountsLib.summary() });
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/accounts/stop') {
+      accountsLib.stopLogin();
+      return json(res, 200, { ok: true });
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/accounts/remove') {
+      const body = await readBody(req);
+      const scope = Array.isArray(body.emails) ? body.emails : body.scope;
+      const removed = accountsLib.remove(scope);
+      return json(res, 200, { ok: true, removed, ...accountsLib.summary() });
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/likes/status') {
+      return json(res, 200, likesLib.getState());
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/likes/start') {
+      const body = await readBody(req);
+      const novel = body.novel || {};
+      const firstEpisodeId = String(novel.firstEpisodeId || body.episodeId || '').trim();
+      if (!firstEpisodeId) return json(res, 400, { error: 'Pick a book first' });
+      if (likesLib.getState().running) return json(res, 409, { error: 'A like run is already active' });
+      const accts = accountsLib.usable(body.emails);
+      if (!accts.length) return json(res, 400, { error: 'No logged-in accounts. Add accounts first.' });
+      const mode = body.mode === 'first' ? 'first' : 'all';
+      likesLib.start({
+        novel: {
+          id: String(novel.id || ''),
+          title: String(novel.title || ''),
+          cover: novel.cover || null,
+          firstEpisodeId
+        },
+        mode,
+        accounts: accts,
+        proxy: activeProxyPayload()
+      });
+      return json(res, 200, likesLib.getState());
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/likes/stop') {
+      likesLib.stop();
+      return json(res, 200, { ok: true });
     }
 
     if (req.method === 'GET' && url.pathname === '/api/status') {

@@ -71,14 +71,128 @@ function applyTheme() {
   requestAnimationFrame(() => moveThumb($('themeSeg')));
 }
 
+/* ---------------- icons ---------------- */
+const ICONS = {
+  dashboard: 'M4 13h6V4H4v9zm0 7h6v-5H4v5zm10 0h6v-9h-6v9zm0-16v5h6V4h-6z',
+  likes: 'M12 21l-1.5-1.3C5.4 15.1 2 12.1 2 8.5 2 5.5 4.4 3 7.5 3c1.7 0 3.4.8 4.5 2.1C13.1 3.8 14.8 3 16.5 3 19.6 3 22 5.5 22 8.5c0 3.6-3.4 6.6-8.5 11.2L12 21z',
+  accounts: 'M9 11a4 4 0 100-8 4 4 0 000 8zm0 2c-3.3 0-7 1.6-7 4v2h14v-2c0-2.4-3.7-4-7-4zm8-2a3 3 0 100-6 3 3 0 000 6zm.5 2c2.6.2 4.5 1.5 4.5 3.5V19h-4v-2c0-1.4-.7-2.8-1.9-3.8.4-.1.9-.2 1.4-.2z',
+  history: 'M13 3a9 9 0 00-9 9H1l4 4 4-4H6a7 7 0 117 7 7 7 0 01-4.9-2l-1.4 1.4A9 9 0 1013 3zm-1 5v5l4 2 .8-1.3-3.3-1.7V8H12z',
+  settings: 'M19.4 13a7.6 7.6 0 000-2l2.1-1.6-2-3.4-2.5 1a7.4 7.4 0 00-1.7-1L15 3h-4l-.4 3a7.4 7.4 0 00-1.7 1l-2.5-1-2 3.4L6.6 11a7.6 7.6 0 000 2l-2.1 1.6 2 3.4 2.5-1c.5.4 1.1.7 1.7 1l.4 3h4l.4-3c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.4L19.4 13zM13 15.5a3.5 3.5 0 110-7 3.5 3.5 0 010 7z',
+  search: 'M11 4a7 7 0 105.2 11.7l3.6 3.6 1.4-1.4-3.6-3.6A7 7 0 0011 4zm0 2a5 5 0 110 10 5 5 0 010-10z'
+};
+$$('.ic-slot').forEach((el) => { el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[el.dataset.ic] || ''}"/></svg>`; });
+const TITLES = { dashboard: 'Dashboard', likes: 'Likes', accounts: 'Accounts', history: 'History', settings: 'Settings', profile: 'Profile' };
+
+function moveSideThumb() {
+  const thumb = $('sideThumb');
+  const active = document.querySelector('#sideNav .side-item.active');
+  if (!thumb) return;
+  if (!active || !active.offsetHeight) { thumb.style.opacity = '0'; return; }
+  thumb.style.height = `${active.offsetHeight}px`;
+  thumb.style.transform = `translateY(${active.offsetTop}px)`;
+  thumb.style.opacity = '1';
+}
+window.addEventListener('resize', moveSideThumb);
+
+/* ---------------- micro-interactions ---------------- */
+// Count numbers up or down instead of snapping.
+const numTween = new WeakMap();
+function setNum(el, value) {
+  const to = Number(value) || 0;
+  const from = Number(el.dataset.n ?? '0') || 0;
+  if (from === to && el.dataset.n !== undefined) return;
+  el.dataset.n = String(to);
+  cancelAnimationFrame(numTween.get(el));
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || Math.abs(to - from) < 2) {
+    el.textContent = fmt(to);
+    return;
+  }
+  const t0 = performance.now();
+  const dur = 420;
+  const step = (now) => {
+    const k = Math.min(1, (now - t0) / dur);
+    const e = 1 - Math.pow(1 - k, 3);
+    el.textContent = fmt(Math.round(from + (to - from) * e));
+    if (k < 1) numTween.set(el, requestAnimationFrame(step));
+  };
+  numTween.set(el, requestAnimationFrame(step));
+}
+
+// Material-style touch ripple on buttons, rows and nav items.
+document.addEventListener('pointerdown', (e) => {
+  const host = e.target.closest('.btn, .bar-pill, .side-item, .link-row, .result-item, .preset, .h-item, .seg');
+  if (!host || host.disabled) return;
+  host.classList.add('rip-host');
+  const r = host.getBoundingClientRect();
+  const size = Math.max(r.width, r.height) * 2;
+  const dot = document.createElement('span');
+  dot.className = 'ripple';
+  dot.style.cssText = `width:${size}px;height:${size}px;left:${e.clientX - r.left - size / 2}px;top:${e.clientY - r.top - size / 2}px`;
+  host.appendChild(dot);
+  setTimeout(() => dot.parentNode && dot.parentNode.removeChild(dot), 650);
+}, { passive: true });
+
+function skeletons(list, n = 4) {
+  list.innerHTML = '';
+  for (let i = 0; i < n; i++) { const d = document.createElement('div'); d.className = 'skel'; list.appendChild(d); }
+}
+
+// Top bar gains a shadow once the page scrolls (phones).
+window.addEventListener('scroll', () => {
+  const nav = document.querySelector('.app-main > .nav');
+  if (nav) nav.classList.toggle('scrolled', window.scrollY > 4);
+}, { passive: true });
+
+// Ctrl/Cmd+K jumps to the search box of the current page.
+function focusSearch() {
+  const tab = currentTab === 'likes' ? 'likes' : 'dashboard';
+  if (currentTab !== tab) showTab(tab);
+  setTimeout(() => $(tab === 'likes' ? 'likeSearchInput' : 'searchInput').focus(), 60);
+}
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !$('appView').classList.contains('hidden')) {
+    e.preventDefault();
+    focusSearch();
+  }
+});
+$('sideSearch').onclick = focusSearch;
+
+// Floating action dock: appears once a book is picked.
+function updateDock() {
+  const dock = $('dock');
+  let show = false;
+  if (currentTab === 'dashboard' && selectedNovel && !$('startBtn').classList.contains('hidden')) {
+    show = true;
+    $('dockTitle').textContent = selectedNovel.title;
+    $('dockSub').textContent = `${fmt(selectedNovel.watch)} views · ${selectedNovel.episodes} eps`;
+    $('dockBtn').textContent = 'Start';
+    dock.dataset.for = 'dashboard';
+  } else if (currentTab === 'likes' && likeNovel && !$('likeStart').classList.contains('hidden')) {
+    const n = acctData ? acctData.active : 0;
+    show = n > 0;
+    $('dockTitle').textContent = likeNovel.title;
+    $('dockSub').textContent = `${fmt(n)} worker${n === 1 ? '' : 's'} · ${likeMode === 'first' ? 'first page' : 'all pages'}`;
+    $('dockBtn').textContent = 'Like now';
+    dock.dataset.for = 'likes';
+  }
+  dock.classList.toggle('show', show);
+}
+$('dockBtn').onclick = () => (($('dock').dataset.for === 'likes') ? $('likeStart') : $('startBtn')).click();
+setInterval(updateDock, 600);
+
 /* ---------------- tabs ---------------- */
 function showTab(name) {
-  if (!['dashboard', 'history', 'settings', 'profile'].includes(name)) name = 'dashboard';
+  if (!['dashboard', 'likes', 'accounts', 'history', 'settings', 'profile'].includes(name)) name = 'dashboard';
   currentTab = name;
   $$('.pane').forEach((p) => p.classList.toggle('hidden', p.id !== `tab-${name}`));
-  $$('.tab, .bar-item').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+  $$('.side-item, .bar-item').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+  $('barTitle').textContent = TITLES[name] || 'Dashboard';
+  moveSideThumb();
+  updateDock();
   if (location.hash !== `#${name}`) history.replaceState(null, '', `#${name}`);
   window.scrollTo({ top: 0 });
+  if (name === 'accounts') { loadAccounts(); requestAnimationFrame(refreshThumbs); }
+  if (name === 'likes') { loadAccounts(); pollLikes(); requestAnimationFrame(refreshThumbs); }
   if (name === 'history') loadHistory();
   if (name === 'profile') { loadProfile(); loadHistory(); }
   if (name === 'settings') { loadProxy(); requestAnimationFrame(refreshThumbs); }
@@ -194,6 +308,12 @@ $('logoutBtn').onclick = async () => {
 };
 
 /* ---------------- profile / history ---------------- */
+function setSideUser(name, mail, avatar) {
+  $('sideName').textContent = name || '-';
+  $('sideMail').textContent = mail || '';
+  setAvatar($('sideAvatar'), avatar, name);
+}
+
 async function loadProfile() {
   try {
     profile = await api('/api/profile');
@@ -206,6 +326,7 @@ async function loadProfile() {
   $('profStatus').textContent = profile.stale ? 'Signed in (offline data)' : 'Signed in';
   setAvatar($('profAvatar'), profile.avatar, name);
   setAvatar($('navAvatar'), profile.avatar, name);
+  setSideUser(name, profile.email, profile.avatar);
   $('greeting').textContent = `Hi ${profile.nickname || 'there'} - pick a book, choose a speed, send views.`;
 }
 $('refreshProfile').onclick = async () => { await loadProfile(); toast('Profile refreshed'); };
@@ -398,9 +519,10 @@ async function refreshNovelDetail(id, manual) {
 }
 
 let lastResults = [];
-function renderResults(items) {
+function renderResults(items, fresh) {
   lastResults = items;
   const list = $('resultsList');
+  list.classList.toggle('fresh', Boolean(fresh));
   const empty = $('resultsEmpty');
   list.innerHTML = '';
   empty.classList.toggle('hidden', items.length > 0);
@@ -408,6 +530,7 @@ function renderResults(items) {
   for (const item of items) {
     const row = document.createElement('div');
     row.className = 'result-item' + (selectedNovel?.id === item.id ? ' active' : '');
+    row.style.setProperty('--i', String(list.children.length));
     const cover = makeCover(item.cover);
     if (cover) row.appendChild(cover);
     const meta = document.createElement('div');
@@ -442,11 +565,10 @@ $('searchForm').onsubmit = async (e) => {
   const q = $('searchInput').value.trim();
   if (!q) return;
   $('searchInput').blur();
-  $('resultsList').innerHTML = '';
-  $('resultsEmpty').textContent = 'Searching…';
-  $('resultsEmpty').classList.remove('hidden');
+  skeletons($('resultsList'));
+  $('resultsEmpty').classList.add('hidden');
   try {
-    renderResults((await api(`/api/search?q=${encodeURIComponent(q)}`)).items);
+    renderResults((await api(`/api/search?q=${encodeURIComponent(q)}`)).items, true);
   } catch (err) {
     $('resultsEmpty').textContent = err.message;
   }
@@ -520,8 +642,8 @@ function renderState(s) {
   $('progressPct').textContent = `${pct}%`;
   $('progressText').textContent = `${fmt(s.done)} / ${fmt(s.total)}`;
   $('ringFill').style.strokeDashoffset = String(CIRC * (1 - pct / 100));
-  $('mOk').textContent = fmt(s.ok);
-  $('mFail').textContent = fmt(s.fail);
+  setNum($('mOk'), s.ok);
+  setNum($('mFail'), s.fail);
   $('mRate').textContent = `${s.rate}/s`;
   $('mTime').textContent = `${(s.elapsedMs / 1000).toFixed(1)}s`;
 
@@ -576,6 +698,7 @@ async function init() {
     $('appView').classList.remove('hidden');
     const name = session.nickname || session.email || '';
     setAvatar($('navAvatar'), '', name);
+    setSideUser(name, session.email, '');
     connectEvents();
     loadProfile();
     loadHistory();
@@ -599,6 +722,279 @@ window.addEventListener('hashchange', () => {
     if (n !== currentTab) showTab(n);
   }
 });
+
+/* ================= accounts (bulk login) ================= */
+let acctData = null;
+let acctFilter = 'all';
+let acctTimer = null;
+
+const REASON_EMPTY = 'No failures.';
+
+function renderReasons(box, reasons) {
+  box.innerHTML = '';
+  for (const r of reasons || []) {
+    const el = document.createElement('span');
+    el.className = 'reason';
+    el.append(document.createTextNode(r.label + ' '));
+    const b = document.createElement('b'); b.textContent = fmt(r.count);
+    el.appendChild(b);
+    box.appendChild(el);
+  }
+}
+
+function acctInfo(a) {
+  if (a.status === 'ok') return a.nickname ? a.nickname : (a.primary ? 'signed in here' : 'active');
+  if (a.status === 'failed') return a.label || 'failed';
+  if (a.status === 'working') return 'logging in…';
+  return 'waiting';
+}
+
+function renderAccounts() {
+  const d = acctData;
+  if (!d) return;
+  setNum($('acActive'), d.active);
+  setNum($('acFailed'), d.failed);
+  setNum($('acPending'), d.pending);
+  setNum($('acTotal'), d.total);
+  const sc = $('sideAcctCount'); sc.textContent = fmt(d.active); sc.classList.toggle('hidden', !d.active);
+  $('likeWorkers').textContent = `${fmt(d.active)} worker${d.active === 1 ? '' : 's'}`;
+  const job = d.job || {};
+  const badge = $('acctBadge');
+  badge.textContent = job.running ? 'Logging in' : d.total ? 'Done' : 'Idle';
+  badge.classList.toggle('live', Boolean(job.running));
+  $('acctProgressWrap').classList.toggle('hidden', !job.running);
+  if (job.running) {
+    const pct = job.total ? Math.round((job.done / job.total) * 100) : 0;
+    $('acctBar').style.width = `${pct}%`;
+    $('acctProgressText').textContent = `${fmt(job.done)} of ${fmt(job.total)} · ${fmt(job.ok)} in · ${fmt(job.fail)} failed · ${fmt(job.inflight)} working now`;
+  }
+  $('acctStop').classList.toggle('hidden', !job.running);
+  $('acctRetry').disabled = Boolean(job.running) || !d.failed;
+  $('acctRecheck').disabled = Boolean(job.running) || !d.total;
+  renderReasons($('acctReasons'), d.reasons);
+  if (!d.reasons.length) $('acctReasons').innerHTML = `<span class="foot" style="margin:0">${REASON_EMPTY}</span>`;
+
+  const rows = (d.accounts || []).filter((a) => {
+    if (acctFilter === 'ok') return a.status === 'ok';
+    if (acctFilter === 'failed') return a.status === 'failed';
+    return true;
+  });
+  const list = $('acctList');
+  list.innerHTML = '';
+  $('acctEmpty').classList.toggle('hidden', rows.length > 0);
+  $('acctEmpty').textContent = d.accounts.length ? 'Nothing in this view.' : 'No accounts yet. Add some above.';
+  for (const a of rows) {
+    const row = document.createElement('div');
+    row.className = `acct-row ${a.status}`;
+    const dot = document.createElement('span'); dot.className = 'dot';
+    const name = document.createElement('span'); name.className = 'name'; name.textContent = a.email + (a.primary ? '  ·  this device' : '');
+    const info = document.createElement('span'); info.className = 'info'; info.textContent = acctInfo(a);
+    if (a.detail && a.status === 'failed') info.title = a.detail;
+    row.append(dot, name, info);
+    list.appendChild(row);
+  }
+  updateLikeHint();
+}
+
+async function loadAccounts() {
+  clearTimeout(acctTimer);
+  try { acctData = await api('/api/accounts'); } catch { return; }
+  renderAccounts();
+  if (acctData.job && acctData.job.running) acctTimer = setTimeout(loadAccounts, 700);
+}
+
+async function importAccounts(text) {
+  showMsg($('acctMsg'), '');
+  const btn = $('acctImport');
+  btn.disabled = true;
+  try {
+    const r = await post('/api/accounts/import', { text });
+    const bits = [`${r.added} added`];
+    if (r.updated) bits.push(`${r.updated} updated`);
+    if (r.invalid && r.invalid.length) bits.push(`${r.invalid.length} bad line${r.invalid.length === 1 ? '' : 's'} skipped (${r.invalid.slice(0, 5).join(', ')}${r.invalid.length > 5 ? '…' : ''})`);
+    const el = $('acctMsg'); el.className = 'note ok'; el.textContent = bits.join(' · ');
+    $('acctText').value = '';
+    acctData = r.accounts ? r : acctData;
+    await loadAccounts();
+  } catch (err) {
+    const el = $('acctMsg'); el.className = 'note err'; el.textContent = err.message;
+  } finally { btn.disabled = false; }
+}
+
+$('acctImport').onclick = () => {
+  const t = $('acctText').value.trim();
+  if (!t) { const el = $('acctMsg'); el.className = 'note err'; el.textContent = 'Paste some email:password lines first.'; return; }
+  importAccounts(t);
+};
+$('acctFile').onchange = async (e) => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  const text = await f.text();
+  e.target.value = '';
+  $('acctText').value = text;
+  importAccounts(text);
+};
+$('acctRetry').onclick = async () => { await post('/api/accounts/login', { scope: 'failed' }); loadAccounts(); };
+$('acctRecheck').onclick = async () => { await post('/api/accounts/login', { scope: 'all' }); loadAccounts(); };
+$('acctStop').onclick = async () => { await post('/api/accounts/stop'); setTimeout(loadAccounts, 400); };
+$('acctRemoveFailed').onclick = async () => {
+  const r = await post('/api/accounts/remove', { scope: 'failed' });
+  toast(`Removed ${r.removed} failed account${r.removed === 1 ? '' : 's'}`);
+  loadAccounts();
+};
+$('acctRemoveAll').onclick = async () => {
+  if (!confirm('Remove every account from this list? (The one you signed in with stays.)')) return;
+  const r = await post('/api/accounts/remove', { scope: 'all' });
+  toast(`Removed ${r.removed}`);
+  loadAccounts();
+};
+$$('#acctFilter .seg').forEach((b) => (b.onclick = () => {
+  acctFilter = b.dataset.af;
+  $$('#acctFilter .seg').forEach((x) => x.classList.toggle('active', x === b));
+  moveThumb($('acctFilter'));
+  renderAccounts();
+}));
+
+/* ================= likes ================= */
+let likeNovel = null;
+let likeMode = 'all';
+let likeResultsCache = [];
+let likeTimer = null;
+
+function updateLikeHint() {
+  const n = acctData ? acctData.active : 0;
+  const pages = likeNovel ? likeNovel.episodes : 0;
+  let t;
+  if (!n) t = 'No logged-in accounts yet. Add some in the Accounts tab.';
+  else if (!likeNovel) t = `${fmt(n)} worker${n === 1 ? '' : 's'} ready. Pick a book.`;
+  else if (likeMode === 'first') t = `${fmt(n)} like${n === 1 ? '' : 's'}: the first page of “${likeNovel.title}” from each account.`;
+  else t = `Up to ${fmt(n * (pages || 1))} likes: ${pages ? fmt(pages) + ' pages' : 'every page'} × ${fmt(n)} account${n === 1 ? '' : 's'}.`;
+  $('likeHint').textContent = t;
+}
+
+function renderLikeSelected() {
+  const box = $('likeSelected');
+  box.innerHTML = '';
+  if (!likeNovel) { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  const cover = makeCover(likeNovel.cover);
+  if (cover) box.appendChild(cover);
+  const meta = document.createElement('div'); meta.className = 'sel-meta';
+  const t = document.createElement('div'); t.className = 'sel-title'; t.textContent = likeNovel.title;
+  const sub = document.createElement('div'); sub.className = 'sel-sub';
+  sub.textContent = `${likeNovel.author || 'Unknown'} · ${likeNovel.episodes} pages`;
+  meta.append(t, sub);
+  box.appendChild(meta);
+}
+
+function renderLikeResults(items, fresh) {
+  likeResultsCache = items;
+  const list = $('likeResults');
+  list.classList.toggle('fresh', Boolean(fresh));
+  const empty = $('likeResultsEmpty');
+  list.innerHTML = '';
+  empty.classList.toggle('hidden', items.length > 0);
+  if (!items.length) { empty.textContent = 'No books found.'; return; }
+  for (const item of items) {
+    const row = document.createElement('div');
+    row.className = 'result-item' + (likeNovel?.id === item.id ? ' active' : '');
+    row.style.setProperty('--i', String(list.children.length));
+    const cover = makeCover(item.cover);
+    if (cover) row.appendChild(cover);
+    const meta = document.createElement('div'); meta.className = 'sel-meta';
+    const t = document.createElement('div'); t.className = 'sel-title'; t.textContent = item.title;
+    const s = document.createElement('div'); s.className = 'sel-sub';
+    s.textContent = `${item.author || 'Unknown'} · ${fmt(item.watch)} views · ${item.episodes} pages`;
+    meta.append(t, s);
+    row.appendChild(meta);
+    row.onclick = () => {
+      likeNovel = item;
+      renderLikeSelected();
+      renderLikeResults(likeResultsCache);
+      updateLikeHint();
+    };
+    list.appendChild(row);
+  }
+}
+
+$('likeSearchForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const q = $('likeSearchInput').value.trim();
+  if (!q) return;
+  $('likeSearchInput').blur();
+  skeletons($('likeResults'));
+  $('likeResultsEmpty').classList.add('hidden');
+  try { renderLikeResults((await api(`/api/search?q=${encodeURIComponent(q)}`)).items, true); }
+  catch (err) { $('likeResultsEmpty').textContent = err.message; }
+};
+
+$$('#likeModeSeg .seg').forEach((b) => (b.onclick = () => {
+  likeMode = b.dataset.lmode;
+  $$('#likeModeSeg .seg').forEach((x) => x.classList.toggle('active', x === b));
+  moveThumb($('likeModeSeg'));
+  updateLikeHint();
+}));
+
+function renderLikes(s) {
+  const badge = $('likeBadge');
+  const label = { idle: 'Idle', collecting: 'Reading pages', liking: 'Liking', done: 'Finished', stopped: 'Stopped', error: 'Error' }[s.phase] || 'Idle';
+  badge.textContent = label;
+  badge.classList.toggle('live', s.running);
+  $('likeStart').classList.toggle('hidden', s.running);
+  $('likeStop').classList.toggle('hidden', !s.running);
+  setNum($('lkOk'), s.liked);
+  setNum($('lkAlready'), s.already);
+  setNum($('lkFail'), s.failed);
+  setNum($('lkBusy'), s.accountsActive);
+  const pct = s.actionsTotal ? Math.min(100, Math.round((s.actionsDone / s.actionsTotal) * 100)) : 0;
+  const bar = $('likeBar');
+  bar.style.width = `${pct}%`;
+  bar.classList.toggle('done', s.phase === 'done');
+  let text = 'Nothing running.';
+  if (s.phase === 'collecting') text = 'Reading the book’s pages…';
+  else if (s.phase === 'error') text = s.error || 'Failed';
+  else if (s.phase !== 'idle') {
+    text = `${s.novel ? s.novel.title + ' · ' : ''}${fmt(s.pages)} page${s.pages === 1 ? '' : 's'} · ${fmt(s.actionsDone)} / ${fmt(s.actionsTotal)} · ${fmt(s.accountsDone)} of ${fmt(s.accountsTotal)} accounts done`;
+  }
+  $('likeProgressText').textContent = text;
+  renderReasons($('likeReasons'), s.reasons);
+  const list = $('likeAccounts');
+  list.innerHTML = '';
+  // Show the accounts that are busy or have a problem first, so they are never buried.
+  const order = { running: 0, failed: 1, done: 2, stopped: 3, queued: 4 };
+  const rows = (s.accounts || []).slice().sort((a, b) => (order[a.state] ?? 9) - (order[b.state] ?? 9)).slice(0, 80);
+  for (const a of rows) {
+    const row = document.createElement('div');
+    row.className = `acct-row ${a.state}`;
+    const dot = document.createElement('span'); dot.className = 'dot';
+    const name = document.createElement('span'); name.className = 'name'; name.textContent = a.email;
+    const info = document.createElement('span'); info.className = 'info';
+    info.textContent = a.state === 'queued' ? 'waiting'
+      : a.failed && !a.liked && !a.already ? (a.reason || 'failed')
+      : `${a.liked} liked${a.already ? ` · ${a.already} already` : ''}${a.failed ? ` · ${a.failed} failed` : ''}`;
+    row.append(dot, name, info);
+    list.appendChild(row);
+  }
+}
+
+async function pollLikes() {
+  clearTimeout(likeTimer);
+  let s;
+  try { s = await api('/api/likes/status'); } catch { return; }
+  renderLikes(s);
+  if (s.running || currentTab === 'likes' && s.phase === 'collecting') likeTimer = setTimeout(pollLikes, 600);
+}
+
+$('likeStart').onclick = async () => {
+  showMsg($('likeError'), '');
+  if (!likeNovel) { showMsg($('likeError'), 'Pick a book first.'); return; }
+  try {
+    const s = await post('/api/likes/start', { novel: likeNovel, mode: likeMode });
+    renderLikes(s);
+    pollLikes();
+  } catch (err) { showMsg($('likeError'), err.message); }
+};
+$('likeStop').onclick = async () => { await post('/api/likes/stop'); setTimeout(pollLikes, 300); };
 
 /* ---------------- PWA ---------------- */
 let installEvent = null;

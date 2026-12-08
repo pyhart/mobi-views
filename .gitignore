@@ -10,3 +10,6 @@ node_modules/
 
 # proxy list (may contain credentials)
 .proxies.json
+
+# accounts list (passwords + tokens)
+.accounts.json

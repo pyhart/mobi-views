@@ -164,16 +164,18 @@ async function call(pathName, extra = {}, body = null, agent = defaultAgent, dev
   return { status: res.status, data: parseJson(res.body) };
 }
 
-async function login(mail, password, agent) {
+async function login(mail, password, agent, device) {
   const body = `mail=${encodeURIComponent(mail)}&password=${encodeURIComponent(password)}&type=2`;
-  const { status, data } = await call('/api/users/loginEmail', {}, body, agent);
+  const { status, data } = await call('/api/users/loginEmail', {}, body, agent, device);
   const token = data.access_token || data.data?.access_token || '';
   const uid = String(data.user_id || data.data?.user_id || data.data?.id || '');
   const ok = data.status === 'success' && Boolean(token);
   return {
     ok,
+    status,
     token,
     uid: uid === 'undefined' ? '' : uid,
+    errorCode: data.error_code || 0,
     message: data.message || (ok ? '' : `Upstream HTTP ${status} (server down or blocked)`)
   };
 }
@@ -278,7 +280,54 @@ async function readPage(token, episodeId, cache, agent) {
   };
 }
 
+// Likes one episode of a book. "Already liked" (error 409) counts as a success so reruns are safe.
+async function like(token, contentId, episodeId, agent, device) {
+  const body = `content_id=${encodeURIComponent(contentId)}&episode_id=${encodeURIComponent(episodeId)}`;
+  const { status, data } = await call('/api/content/like', { _token: token }, body, agent, device);
+  const already = data.error_code === 409;
+  return {
+    ok: data.status === 'success' || already,
+    already,
+    status,
+    errorCode: data.error_code || 0,
+    message: data.message || (status === 200 ? '' : `HTTP ${status}`)
+  };
+}
+
+// Every page of a book is linked to the next one, so walk the chain from the first page.
+async function episodeChain(token, firstEpisodeId, agent, max = 1000) {
+  const ids = [];
+  const seen = new Set();
+  let contentId = '';
+  let id = String(firstEpisodeId || '');
+  let failure = '';
+  while (id && !seen.has(id) && ids.length < max) {
+    seen.add(id);
+    let j = null;
+    for (let attempt = 0; attempt < 3 && !j; attempt++) {
+      try {
+        const ts = Math.floor(Date.now() / 1000);
+        const extra = { id, prefetch: '1' };
+        if (token) extra._token = token;
+        const res = await requestRaw('GET', signedPath('/api/fictions/content', extra, ts), null, agent);
+        const parsed = parseJson(res.body);
+        if (parsed.status === 'success') j = parsed;
+        else failure = parsed.message || `HTTP ${res.status}`;
+      } catch (e) { failure = e.message; }
+      if (!j) await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
+    }
+    if (!j) break;
+    ids.push(id);
+    contentId = String(j.content_id || contentId);
+    id = j.next && j.next.id && String(j.next.id) !== 'null' ? String(j.next.id) : '';
+  }
+  if (!ids.length) throw new Error(failure || 'Could not read the book');
+  return { ids, contentId };
+}
+
 module.exports = {
+  like,
+  episodeChain,
   randomUdid,
   randomDevice,
   login,
@@ -287,5 +336,8 @@ module.exports = {
   profile,
   search,
   detail,
-  readPage
+  readPage,
+  call,
+  signedPath,
+  requestRaw
 };
