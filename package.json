@@ -8,7 +8,8 @@
   "scripts": {
     "start": "node server.js",
     "cli": "node cli.js",
-    "cloud-setup": "node cloud-setup.js"
+    "cloud-setup": "node cloud-setup.js",
+    "cloud-deploy": "node cloud-deploy.js"
   },
   "dependencies": {
     "mongodb": "^6.22.0"

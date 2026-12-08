@@ -57,6 +57,8 @@ async function setDatabase(uri) {
 }
 const hasDatabase = () => Boolean(cfg().mongoUri);
 // Public address of the gateway that hands the database address to a computer that knows your ID and password.
+function relaySettings() { const c = cfg(); return { key: c.relayKey || '', on: c.relay === true || process.env.MOBI_RELAY === '1' }; }
+function saveRelayKey(key) { if (key) writeCfg({ ...readCfg(), relayKey: String(key) }); }
 function bootUrl() { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'defaults.json'), 'utf8')).bootUrl || ''; } catch { return ''; } }
 
 /* ---------------------------------------------------------------- validation */
@@ -155,4 +157,4 @@ function publicState() {
 const current = () => state;
 
 const savedKey = () => String(cfg().key || "");
-module.exports = { bootUrl, setDatabase, hasDatabase, savedKey, isValid, refresh, activate, deactivate, publicState, current, onValid, db, hwid, check, PRODUCT, DB_NAME };
+module.exports = { relaySettings, saveRelayKey, bootUrl, setDatabase, hasDatabase, savedKey, isValid, refresh, activate, deactivate, publicState, current, onValid, db, hwid, check, PRODUCT, DB_NAME };

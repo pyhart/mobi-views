@@ -28,7 +28,7 @@ export async function onRequestPost({ request, env }) {
   const password = String(b.password || '');
   const ok = id === String(env.BOOT_ID).toLowerCase() && same(await derive(password, env.BOOT_SALT), env.BOOT_HASH);
   if (!ok) { await sleep(1500); return reply(401, { error: 'Wrong ID or password.' }); }
-  return reply(200, { mongoUri: env.MONGO_URI });
+  return reply(200, { mongoUri: env.MONGO_URI, relayKey: env.RELAY_KEY || '' });
 }
 
 export const onRequest = () => reply(405, { error: 'POST only.' });

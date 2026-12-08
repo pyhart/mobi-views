@@ -1,0 +1,66 @@
+// Keeps this computer reachable from your website (mobi-suite.pages.dev) with no open port and no tunnel.
+// It connects OUT to your relay and answers the requests it passes on by calling this same app on localhost.
+// Only runs on the computer you chose to keep online: "relay": true in .license.json, or MOBI_RELAY=1.
+const http = require('http');
+const license = require('./license');
+
+const SITE = 'wss://mobi-suite.pages.dev/relay-pc';
+const SKIP = new Set(['connection', 'keep-alive', 'transfer-encoding', 'content-length', 'upgrade', 'host', 'accept-encoding']);
+
+function start({ port }) {
+  const { key, on } = license.relaySettings();
+  if (!on || !key || typeof WebSocket === 'undefined') return;
+  let wait = 2000;
+  let ws = null;
+  const live = new Map(); // request id -> local http request
+
+  function connect() {
+    try { ws = new WebSocket(`${SITE}?k=${encodeURIComponent(key)}`); } catch { return setTimeout(connect, wait); }
+    let ping = null;
+    ws.onopen = () => { wait = 2000; console.log('  relay: online at https://mobi-suite.pages.dev'); ping = setInterval(() => { try { ws.send('p'); } catch {} }, 25000); };
+    ws.onmessage = (e) => handle(String(e.data));
+    const lost = () => {
+      clearInterval(ping);
+      for (const r of live.values()) { try { r.destroy(); } catch {} }
+      live.clear();
+      setTimeout(connect, wait);
+      wait = Math.min(wait * 2, 30000);
+    };
+    ws.onclose = lost;
+    ws.onerror = () => { try { ws.close(); } catch {} };
+  }
+
+  const send = (o) => { try { ws.send(JSON.stringify(o)); } catch {} };
+
+  function handle(text) {
+    if (text === 'q') return;
+    let m; try { m = JSON.parse(text); } catch { return; }
+    if (m.t === 'req') {
+      const headers = {};
+      for (const [k, v] of Object.entries(m.headers || {})) if (!SKIP.has(k.toLowerCase())) headers[k] = v;
+      headers.host = (m.headers && m.headers.host) || `localhost:${port}`;
+      headers['x-mv-relay'] = '1';
+      headers['x-mv-ip'] = (m.headers && m.headers['x-forwarded-for']) || 'web';
+      const req = http.request({ host: '127.0.0.1', port, method: m.method, path: m.path, headers }, (res) => {
+        const hs = [];
+        for (let i = 0; i < res.rawHeaders.length; i += 2) hs.push([res.rawHeaders[i], res.rawHeaders[i + 1]]);
+        send({ t: 'res', id: m.id, status: res.statusCode, headers: hs });
+        res.on('data', (c) => { for (let i = 0; i < c.length; i += 200000) send({ t: 'b', id: m.id, d: c.subarray(i, i + 200000).toString('base64') }); });
+        res.on('end', () => { send({ t: 'e', id: m.id }); live.delete(m.id); });
+        res.on('error', () => { send({ t: 'err', id: m.id, m: 'Read failed' }); live.delete(m.id); });
+      });
+      req.on('error', (e) => { send({ t: 'err', id: m.id, m: e.message }); live.delete(m.id); });
+      live.set(m.id, req);
+    } else if (m.t === 'rb') {
+      const r = live.get(m.id); if (r) r.write(Buffer.from(m.d, 'base64'));
+    } else if (m.t === 're') {
+      const r = live.get(m.id); if (r) r.end();
+    } else if (m.t === 'x') {
+      const r = live.get(m.id); if (r) { r.destroy(); live.delete(m.id); }
+    }
+  }
+
+  connect();
+}
+
+module.exports = { start };

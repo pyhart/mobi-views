@@ -371,6 +371,7 @@ const server = http.createServer(async (req, res) => {
         const d = await r.json().catch(() => ({}));
         if (!r.ok || !d.mongoUri) return json(res, r.status === 401 ? 401 : 400, { error: d.error || 'The gateway refused.' });
         await license.setDatabase(d.mongoUri);
+        license.saveRelayKey(d.relayKey);
         await auth.ensureLoaded();
         return json(res, 200, { ok: true });
       } catch (e) { return json(res, 400, { error: e.message }); }
@@ -968,6 +969,7 @@ function lanAddresses() {
 
 // Listen on 0.0.0.0 so the page is reachable from phones/other devices on the network.
 server.listen(PORT, '0.0.0.0', () => {
+  try { require('./relay').start({ port: PORT }); } catch (e) { console.error('relay:', e.message); }
   mailbox.ensureInstaddr().then((r) => { if (r === 'started') console.log('  instaddr started'); else if (r === 'missing') console.log('  instaddr not found next to this folder: account creation is off (see README)'); });
   const lines = [
     '',

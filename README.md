@@ -64,6 +64,22 @@ Not synced on purpose: your run history, and the theme (each device keeps its ow
 
 A license key works on one computer at a time. To move it, free it with `node license-admin.js reset <key>`. If it expired, paste a new key in **Settings > License**. The new key is saved with your login too.
 
+## Use it from anywhere (mobi-suite.pages.dev)
+
+Your main computer stays online running the app. The website at **https://mobi-suite.pages.dev** is the same app page, and it reaches your main computer through a small relay on your Cloudflare account. Nothing is opened on your router, and no tunnel program is needed. You sign in with your normal ID and password.
+
+**Main computer, start from nothing** (needs `git`, [GitHub CLI](https://cli.github.com) signed in to the account that owns the repo, and Node 18+):
+
+```bash
+gh repo clone pyhart/mobi-views && cd mobi-views && npm install && npm run cloud-setup && npm start
+```
+
+`npm run cloud-setup` asks for your app ID and password once, puts the secrets in your Cloudflare project, deploys the relay and the site, and turns the relay on for this computer. It uses the Cloudflare login that `wrangler` already has (run `npx wrangler login` first if it does not).
+
+**Every day:** keep `npm start` running on the main computer. You will see `relay: online`. If the computer is off, the website says so.
+
+**After you change the app:** `npm run cloud-deploy` puts the new page online. Only one computer should keep the relay on. Other computers just run the app on their own.
+
 ## Install it as an app (PWA)
 
 The page can be installed like a normal app, with its own icon and no browser bar.
@@ -164,6 +180,9 @@ node cli.js --episode 884700 --views 100 --processes 20
 | `runner.js` | Splits a run across your CPU cores |
 | `worker.js` | Does the actual requests: retries and auto speed |
 | `cli.js` | The terminal version |
+| `relay.js` | Keeps this computer reachable from the website (outbound only) |
+| `cloud-setup.js`, `cloud-deploy.js` | One-time setup, and redeploy, of the Cloudflare parts |
+| `cloud/` | The website functions, the relay worker and the gateway |
 | `public/` | The page you see: HTML, CSS, JS and the logo |
 | `public/sw.js` | Makes the page work as an installable app (PWA) |
 

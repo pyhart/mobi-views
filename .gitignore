@@ -22,3 +22,8 @@ node_modules/
 .mailboxes.json
 node_modules/
 .auth.json
+
+# cloud deploy output
+cloud/dist/
+cloud/.wrangler/
+cloud/relay/.wrangler/

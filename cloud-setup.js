@@ -45,9 +45,6 @@ function wrangler(args, input) {
     console.log(r.ok ? 'done' : 'failed');
     if (!r.ok) { console.log(r.out.slice(-400)); process.exit(1); }
   }
-  process.stdout.write('Deploying... ');
-  const d = wrangler(['pages', 'deploy', 'public', '--project-name', PROJECT, '--branch', 'main', '--commit-dirty=true']);
-  console.log(d.ok ? 'done' : 'failed');
-  if (!d.ok) { console.log(d.out.slice(-600)); process.exit(1); }
-  console.log(`\nReady. On any other computer, open the app and sign in with the same ID and password.`);
+  require('./cloud-deploy').deploy();
+  console.log('On any other computer, open the app and sign in with the same ID and password.');
 })();

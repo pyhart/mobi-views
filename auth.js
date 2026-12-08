@@ -34,7 +34,8 @@ async function ensureLoaded() {
   } catch {}
 }
 
-const isLocal = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+const viaRelay = (req) => Boolean(req.headers['x-mv-relay']);
+const isLocal = (req) => !viaRelay(req) && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
 
 async function setup(id, password) {
   id = norm(id);
@@ -55,20 +56,20 @@ function throttled(ip) { const f = fails.get(ip); return f && f.until > Date.now
 function noteFail(ip) { const f = fails.get(ip) || { n: 0, until: 0 }; f.n++; if (f.n >= 6) { f.until = Date.now() + 120000; f.n = 0; } fails.set(ip, f); }
 
 function login(req, id, password) {
-  const ip = req.socket.remoteAddress || '?';
+  const ip = (viaRelay(req) ? 'r:' + (req.headers['x-mv-ip'] || '?') : req.socket.remoteAddress) || '?';
   const wait = throttled(ip);
   if (wait) throw new Error(`Too many tries. Wait ${wait}s.`);
   const u = user();
   const ok = u && norm(id) === u.id && safeEq(hashPw(password, u.salt), u.hash);
   if (!ok) { noteFail(ip); throw new Error('Wrong ID or password.'); }
   fails.delete(ip);
-  return cookieFor(u.id);
+  return cookieFor(u.id, viaRelay(req));
 }
 
 function sign(payload) { return crypto.createHmac('sha256', secret()).update(payload).digest('base64url'); }
-function cookieFor(id) {
+function cookieFor(id, secure) {
   const p = Buffer.from(JSON.stringify({ u: id, e: Date.now() + MAX_AGE * 1000 })).toString('base64url');
-  return `${COOKIE}=${p}.${sign(p)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${MAX_AGE}`;
+  return `${COOKIE}=${p}.${sign(p)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${MAX_AGE}${secure ? '; Secure' : ''}`;
 }
 const clearCookie = () => `${COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`;
 
