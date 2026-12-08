@@ -792,6 +792,7 @@ async function init() {
     setAvatar($('navAvatar'), '', 'Locked');
     setSideUser('License needed', 'Add it in Settings', '');
     showTab('settings');
+    openSettingsPage('license');
     if (lic.message && lic.hasKey) showMsg($('licMsg'), lic.message);
     return;
   }
@@ -999,6 +1000,16 @@ function renderAccounts() {
       ed.type = 'button'; ed.className = 'linkbtn'; ed.textContent = 'Edit';
       ed.onclick = () => openProfileEditor(a);
       row.appendChild(ed);
+    }
+    if (!a.primary) {
+      const rm = document.createElement('button');
+      rm.type = 'button'; rm.className = 'linkbtn danger-text'; rm.textContent = 'Remove';
+      rm.onclick = async () => {
+        const r = await post('/api/accounts/remove', { emails: [a.email] });
+        toast(r.removed ? 'Account removed' : 'Nothing removed');
+        loadAccounts();
+      };
+      row.appendChild(rm);
     }
     list.appendChild(row);
   }
@@ -1388,3 +1399,93 @@ $('pfSave').onclick = async () => {
   } catch (e) { m.className = 'note err'; showMsg(m, e.message); }
   finally { $('pfSave').disabled = false; }
 };
+
+
+/* ---- Settings as a menu of pages (no endless scroll) ---- */
+const SET_PAGES = [
+  { id: 'look', title: 'Appearance and behaviour', sub: 'Theme, notifications', titles: ['Appearance', 'Behaviour'] },
+  { id: 'speed', title: 'Performance', sub: 'Retries, default views and concurrency', titles: ['Performance'] },
+  { id: 'proxies', title: 'Proxies', sub: 'Your list, testing and cleaning', titles: ['Proxies'] },
+  { id: 'license', title: 'License', sub: 'Status, key and this computer', titles: ['License'] },
+  { id: 'newacct', title: 'New accounts', sub: 'Name prefix, domains, proxies, profile', titles: ['New accounts'] },
+  { id: 'kuku', title: 'Mailbox account (kuku)', sub: 'The account that holds your mailboxes', titles: ['Mailbox account (kuku)'] },
+  { id: 'login', title: 'App login', sub: 'Password and sign out', titles: ['App login'] },
+  { id: 'app', title: 'App', sub: 'Install on your device', titles: ['App'] }
+];
+function buildSettingsMenu() {
+  const pane = $('tab-settings');
+  const kids = [...pane.children];
+  kids.forEach((el, i) => {
+    if (!el.classList.contains('group-title')) return;
+    const page = SET_PAGES.find((p) => p.titles.includes(el.textContent.trim()));
+    if (!page) return;
+    el.dataset.sec = page.id; el.classList.add('sec-title');
+    if (kids[i + 1]) kids[i + 1].dataset.sec = page.id;
+  });
+  $('setMenu').innerHTML = '';
+  SET_PAGES.forEach((p) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'set-card'; b.dataset.page = p.id;
+    b.innerHTML = '<span class="sc-text"><b></b><small></small></span><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>';
+    b.querySelector('b').textContent = p.title;
+    b.querySelector('small').textContent = p.sub;
+    b.onclick = () => openSettingsPage(p.id);
+    $('setMenu').appendChild(b);
+  });
+  openSettingsPage('');
+}
+function openSettingsPage(id) {
+  const page = SET_PAGES.find((p) => p.id === id);
+  $('tab-settings').querySelectorAll('[data-sec]').forEach((el) => el.classList.toggle('hidden', el.dataset.sec !== id));
+  $('setMenu').classList.toggle('hidden', Boolean(id));
+  $('setHero').classList.toggle('hidden', Boolean(id));
+  $('setHead').classList.toggle('hidden', !id);
+  if (page) $('setHeadTitle').textContent = page.title;
+  window.scrollTo({ top: 0 });
+}
+$('setBack').onclick = () => openSettingsPage('');
+buildSettingsMenu();
+
+/* ---- Accounts: one page at a time on phones ---- */
+function openAccountsPage(ap) {
+  $('tab-accounts').dataset.ap = ap;
+  $$('#acSwitch .seg').forEach((b) => b.classList.toggle('active', b.dataset.ap === ap));
+  moveThumb($('acSwitch'));
+}
+$$('#acSwitch .seg').forEach((b) => (b.onclick = () => openAccountsPage(b.dataset.ap)));
+$('tab-accounts').dataset.ap = 'create';
+
+/* ---- Cards fold up on phones, so each page stays short ---- */
+function makeAccordion(card, open) {
+  const head = card.querySelector(':scope > .card-head');
+  if (!head || card.classList.contains('acc')) return null;
+  const body = document.createElement('div');
+  body.className = 'card-body';
+  [...card.children].filter((c) => c !== head).forEach((c) => body.appendChild(c));
+  card.appendChild(body);
+  card.classList.add('acc');
+  const chev = document.createElement('span');
+  chev.className = 'acc-chev';
+  chev.innerHTML = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
+  head.appendChild(chev);
+  head.addEventListener('click', (e) => { if (!e.target.closest('button, a, input')) card.classList.toggle('collapsed'); });
+  card.classList.toggle('collapsed', !open);
+  return card;
+}
+function accSet(card, open) { if (card) card.classList.toggle('collapsed', !open); }
+// run `fn` when an element stops being hidden
+function onShown(el, fn) {
+  new MutationObserver(() => { if (!el.classList.contains('hidden')) fn(); }).observe(el, { attributes: true, attributeFilter: ['class'] });
+}
+(function foldCards() {
+  const dash = [...document.querySelectorAll('#tab-dashboard .cols article.card')];
+  const [dTarget, dSend, dLive] = [makeAccordion(dash[0], true), makeAccordion(dash[1], false), makeAccordion(dash[2], false)];
+  onShown($('selectedCard'), () => { accSet(dTarget, false); accSet(dSend, true); });
+  onShown($('stopBtn'), () => { accSet(dSend, false); accSet(dLive, true); });
+  const lk = [...document.querySelectorAll('#tab-likes .cols article.card')];
+  const [lBook, lLike, lLive] = [makeAccordion(lk[0], true), makeAccordion(lk[1], false), makeAccordion(lk[2], false)];
+  onShown($('likeSelected'), () => { accSet(lBook, false); accSet(lLike, true); });
+  onShown($('likeStop'), () => { accSet(lLike, false); accSet(lLive, true); });
+  // a manual episode id skips the search, so open the Send card when one is typed
+  $('manualEpisodeInput').addEventListener('input', () => { if ($('manualEpisodeInput').value.trim()) accSet(dSend, true); });
+})();

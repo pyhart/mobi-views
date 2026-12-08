@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const https = require('https');
+const zlib = require('zlib');
 
 const HOST = process.env.MT_HOST || 'api.itoon.org';
 const SALT = '66c10a61bd916c23f3b33810d3785d17';
@@ -130,7 +131,7 @@ function requestRaw(method, pathAndQuery, body = null, agent = defaultAgent, dev
     const headers = {
       'user-agent': `Dalvik/2.1.0 (Linux; U; Android ${device._ov}; ${device._model})`,
       'toon-network-state': 'true',
-      'accept-encoding': 'identity'
+      'accept-encoding': 'gzip'
     };
     let payload = null;
     if (body !== null) {
@@ -152,10 +153,14 @@ function requestRaw(method, pathAndQuery, body = null, agent = defaultAgent, dev
         const chunks = [];
         res.on('data', (c) => chunks.push(c));
         res.on('end', () => {
+          let raw = Buffer.concat(chunks);
+          if (/gzip/i.test(res.headers['content-encoding'] || '')) {
+            try { raw = zlib.gunzipSync(raw); } catch (e) { /* keep raw */ }
+          }
           resolve({
             status: res.statusCode || 0,
             retryAfter: Number(res.headers['retry-after']) || 0,
-            body: Buffer.concat(chunks).toString('utf8')
+            body: raw.toString('utf8')
           });
         });
       }

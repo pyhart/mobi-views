@@ -280,9 +280,15 @@
           <h1>Accounts</h1>
           <p class="sub">Every account that logs in becomes a worker you can like with.</p>
         </div>
+        <div class="segmented ac-switch" id="acSwitch">
+          <button class="seg active" data-ap="create" type="button">Create</button>
+          <button class="seg" data-ap="add" type="button">Add</button>
+          <button class="seg" data-ap="workers" type="button">Workers</button>
+          <span class="seg-thumb"></span>
+        </div>
         <div class="cols">
           <div class="stack-lg">
-            <article class="card" id="mkCard">
+            <article class="card" id="mkCard" data-ap="create">
               <div class="card-head"><h2>Create account</h2><span id="mkBadge" class="status">Checking</span></div>
               <label class="field"><span>Mail name <em class="opt">optional</em></span>
                 <input id="mkName" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Leave empty for the next number"></label>
@@ -300,7 +306,7 @@
               </div>
             </article>
 
-            <article class="card">
+            <article class="card" data-ap="add">
               <div class="card-head"><h2>Add accounts</h2></div>
               <textarea id="acctText" class="proxy-area tall" spellcheck="false" placeholder="One per line:&#10;name@example.com:password&#10;other@example.com:password"></textarea>
               <small class="foot">Paste them, or load a .txt file. They log in right away. Saved only on this computer.</small>
@@ -313,7 +319,7 @@
           </div>
 
           <div class="stack-lg">
-            <article class="card live">
+            <article class="card live" data-ap="workers">
               <div class="card-head">
                 <h2>Workers</h2>
                 <span id="acctBadge" class="status">Idle</span>
@@ -339,7 +345,7 @@
           </div>
         </div>
 
-        <article class="card" style="margin-top:20px">
+        <article class="card" style="margin-top:20px" data-ap="workers">
           <div class="card-head">
             <h2>All accounts</h2>
             <div class="head-actions">
@@ -382,7 +388,9 @@
 
       <!-- SETTINGS -->
       <section id="tab-settings" class="pane hidden">
-        <div class="hero"><h1>Settings</h1><p class="sub">Saved on this device.</p></div>
+        <div class="hero" id="setHero"><h1>Settings</h1><p class="sub">Saved on this device.</p></div>
+        <div id="setMenu" class="set-menu"></div>
+        <div id="setHead" class="set-head hidden"><button id="setBack" class="set-back" type="button" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="setHeadTitle">Settings</h2></div>
         <div class="group-title">Appearance</div>
         <div class="group">
           <div class="row-item">

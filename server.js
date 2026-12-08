@@ -1,4 +1,5 @@
 const fs = require('fs');
+const zlib = require('zlib');
 const os = require('os');
 const path = require('path');
 const http = require('http');
@@ -246,16 +247,27 @@ function readBody(req) {
   });
 }
 
-function json(res, status, data) {
-  const body = JSON.stringify(data);
-  res.writeHead(status, {
-    'content-type': 'application/json; charset=utf-8',
-    'content-length': Buffer.byteLength(body)
-  });
+function wantsGzip(req) {
+  return /gzip/.test(String((req && req.headers && req.headers['accept-encoding']) || ''));
+}
+
+function json(res, status, data, req) {
+  const body = Buffer.from(JSON.stringify(data));
+  const headers = { 'content-type': 'application/json; charset=utf-8' };
+  if (req && body.length > 800 && wantsGzip(req)) {
+    const z = zlib.gzipSync(body);
+    headers['content-encoding'] = 'gzip';
+    headers['content-length'] = z.length;
+    res.writeHead(status, headers);
+    return res.end(z);
+  }
+  headers['content-length'] = body.length;
+  res.writeHead(status, headers);
   res.end(body);
 }
 
-function serveStatic(res, urlPath) {
+const STATIC_GZ = new Map();
+function serveStatic(res, urlPath, req) {
   const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
   const full = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!full.startsWith(PUBLIC_DIR) || !fs.existsSync(full)) {
@@ -264,10 +276,23 @@ function serveStatic(res, urlPath) {
     return;
   }
   const ext = path.extname(full);
-  res.writeHead(200, {
+  const headers = {
     'content-type': MIME[ext] || 'application/octet-stream',
     'cache-control': ext === '.png' ? 'public, max-age=86400' : 'no-cache'
-  });
+  };
+  if (['.html', '.js', '.css', '.svg', '.json'].includes(ext) && wantsGzip(req)) {
+    const mtime = fs.statSync(full).mtimeMs;
+    let hit = STATIC_GZ.get(full);
+    if (!hit || hit.mtime !== mtime) {
+      hit = { mtime, data: zlib.gzipSync(fs.readFileSync(full)) };
+      STATIC_GZ.set(full, hit);
+    }
+    headers['content-encoding'] = 'gzip';
+    headers['content-length'] = hit.data.length;
+    res.writeHead(200, headers);
+    return res.end(hit.data);
+  }
+  res.writeHead(200, headers);
   fs.createReadStream(full).pipe(res);
 }
 
@@ -558,7 +583,7 @@ const server = http.createServer(async (req, res) => {
 
     /* ---------------- accounts + likes ---------------- */
     if (req.method === 'GET' && url.pathname === '/api/accounts') {
-      return json(res, 200, { ...accountsLib.summary(), accounts: accountsLib.view() });
+      return json(res, 200, { ...accountsLib.summary(), accounts: accountsLib.view() }, req);
     }
 
     // Create ONE new account: throwaway address (instaddr) -> Mobi emails the OTP -> we read it -> register -> save.
@@ -798,7 +823,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'GET') {
-      serveStatic(res, url.pathname);
+      serveStatic(res, url.pathname, req);
       return;
     }
 

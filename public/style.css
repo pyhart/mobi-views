@@ -539,3 +539,42 @@ input[type="text"], input[type="email"], input[type="password"], input[type="num
 .pf-pic { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 1px var(--line); flex: none; }
 .pf-box .note { margin: 0; }
 .acct-row .linkbtn { margin-left: auto; flex: none; }
+
+/* ---- settings menu and sub-pages ---- */
+.sec-title { display: none !important; }
+.set-menu { display: flex; flex-direction: column; gap: 10px; }
+.set-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 16px 18px; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); transition: background .15s, transform .15s; }
+.set-card:hover { background: var(--fill); }
+.set-card:active { transform: scale(.99); }
+.sc-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.sc-text b { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+.sc-text small { font-size: 13px; color: var(--ink-2); }
+.set-card .ic { width: 18px; height: 18px; color: var(--ink-3); flex: none; }
+.set-head { display: flex; align-items: center; gap: 8px; margin: 2px 0 16px; }
+.set-head h2 { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+.set-back { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--fill); color: var(--ink); }
+.set-back:hover { background: var(--fill-2); }
+.set-back .ic { width: 20px; height: 20px; }
+@media (min-width: 900px) { .set-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---- accounts: pages on phones ---- */
+.ac-switch { display: none; margin-bottom: 14px; }
+@media (max-width: 720px) {
+  .ac-switch { display: flex; }
+  #tab-accounts[data-ap="create"] [data-ap]:not([data-ap="create"]):not(.seg),
+  #tab-accounts[data-ap="add"] [data-ap]:not([data-ap="add"]):not(.seg),
+  #tab-accounts[data-ap="workers"] [data-ap]:not([data-ap="workers"]):not(.seg) { display: none !important; }
+  #tab-accounts .cols { display: block; }
+  #tab-accounts .cols > .stack-lg { position: static; }
+}
+
+/* ---- folding cards (phones only; wide screens keep everything open) ---- */
+.acc-chev { display: none; }
+@media (max-width: 720px) {
+  .acc > .card-head { cursor: pointer; margin-bottom: 0; }
+  .acc:not(.collapsed) > .card-head { margin-bottom: 14px; }
+  .acc-chev { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-left: 8px; border-radius: 8px; color: var(--ink-3); transition: transform .2s var(--ease); }
+  .acc-chev .ic { width: 18px; height: 18px; }
+  .acc.collapsed .acc-chev { transform: rotate(-90deg); }
+  .acc.collapsed > .card-body { display: none; }
+}
