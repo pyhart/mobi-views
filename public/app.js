@@ -1133,19 +1133,19 @@ async function loadCreateInfo() {
     mkReady = i.ready;
     $('mkBox').textContent = i.box || 'not set';
     $('mkPassList').innerHTML = (i.history || []).map((p) => `<option value="${p.replace(/"/g, '&quot;')}">`).join('');
-    badge.textContent = i.ready ? 'Ready' : 'Not ready';
-    badge.classList.toggle('live', i.ready);
+    badge.textContent = i.ready ? '' : 'Not connected';
+    badge.classList.toggle('bad', !i.ready);
     if (i.ready) {
       mkRenderDomains(i.domains.filter((d) => !(i.off || []).includes(d)), i.last);
       if (!$('mkPass').value) $('mkPass').value = i.password;
       if (!$('mkMsg').classList.contains('ok')) showMsg($('mkMsg'), '');
     } else {
-      const el = $('mkMsg'); el.className = 'note err'; el.textContent = i.problem || 'instaddr is not ready.';
+      const el = $('mkMsg'); el.className = 'note err'; el.textContent = i.problem || 'The server has not connected.';
       if (!$('mkPass').value) $('mkPass').value = i.password || '';
     }
     if (currentTab === 'settings') renderNewAcctSettings();
   } catch (e) {
-    badge.textContent = 'Not ready'; mkReady = false;
+    badge.textContent = 'Not connected'; badge.classList.add('bad'); mkReady = false;
     const el = $('mkMsg'); el.className = 'note err'; el.textContent = e.message;
   }
   mkPreview();

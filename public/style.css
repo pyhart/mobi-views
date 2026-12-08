@@ -591,3 +591,10 @@ input[type="text"], input[type="email"], input[type="password"], input[type="num
 .h-book { width: 100%; text-align: left; cursor: pointer; }
 .h-tag { flex: none; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--fill); color: var(--ink-2); }
 .h-tag.like { color: var(--ink); background: var(--fill-2); }
+
+/* status is plain text: no pill, no color, no dot */
+.status, .status.live { background: none; color: var(--ink-2); padding: 0; border-radius: 0; font-size: 13px; font-weight: 500; }
+.status.live { color: var(--ink); }
+.status.live::before { content: none; }
+.status.bad { color: var(--err); }
+.status:empty { display: none; }
