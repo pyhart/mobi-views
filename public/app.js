@@ -73,6 +73,8 @@ function applyTheme() {
   if (settings.theme === 'auto') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = settings.theme;
   $$('#themeSeg .seg').forEach((b) => b.classList.toggle('active', b.dataset.theme === settings.theme));
+  const dark = settings.theme === 'dark' || (settings.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  $('themeColor').content = dark ? '#0a0c0f' : '#f5f6f8';
   requestAnimationFrame(() => moveThumb($('themeSeg')));
 }
 
@@ -1489,3 +1491,5 @@ function onShown(el, fn) {
   // a manual episode id skips the search, so open the Send card when one is typed
   $('manualEpisodeInput').addEventListener('input', () => { if ($('manualEpisodeInput').value.trim()) accSet(dSend, true); });
 })();
+
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (settings.theme === 'auto') applyTheme(); });

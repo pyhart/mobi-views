@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" id="themeColor" content="#f5f6f8">
+  <script>try{var s=JSON.parse(localStorage.getItem('mv.settings')||'{}').theme||'auto',d=s==='dark'||(s==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);document.getElementById('themeColor').content=d?'#0a0c0f':'#f5f6f8'}catch(e){}</script>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Mobi Views</title>
   <link rel="icon" type="image/png" href="/assets/favicon.png">
