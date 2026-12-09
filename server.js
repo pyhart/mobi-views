@@ -380,18 +380,19 @@ async function createOne(body) {
     // Sign up from a proxy too, so accounts do not all share your IP. Same proxy for the code and the signup.
     // A dead proxy must not stop the signup: try a few, then go direct if "fallback to direct" is on.
     const pc = loadProxyConfig();
-    const all = (mailbox.config().proxy !== false && pc.proxies.length) ? [...pc.proxies].sort(() => Math.random() - 0.5).slice(0, 8) : [];
+    const all = (mailbox.config().proxy !== false && pc.proxies.length) ? pc.proxies.filter((p) => !coolingDown(proxyLib.keyOf(p))).sort(() => Math.random() - 0.5).slice(0, 8) : [];
     const waiting = mailbox.waitOtp(email);                           // 2. start listening first
     waiting.catch(() => {});
     // First the proxy that worked last time (no testing). Only if that fails, test a few and pick one that reaches Mobi.
     let sent = null, lastErr = null;
+    if (!all.length && mailbox.config().proxy !== false && pc.proxies.length && pc.fallbackDirect === false) throw new Error('Every proxy is cooling down after Mobi rate-limited it (about 15 minutes). Wait a bit and try again.');
     if (all.length) {
       const mem = lastGoodProxy();
-      const mine = mem && pc.proxies.find((p) => proxyLib.keyOf(p) === mem);
+      const mine = mem && !coolingDown(mem) && pc.proxies.find((p) => proxyLib.keyOf(p) === mem);
       const limited = (r) => r && !r.ok && /try again|later|too many|frequent/i.test(r.message || '');
       if (mine) {
         const a = new proxyLib.ProxyAgent({ ...mine });
-        try { const r = await mt.sendCode(email, device, a); if (limited(r)) { lastErr = new Error('Mobi rate-limited this proxy'); setLastGoodProxy(''); } else { sent = r; agent = a; } } catch (e) { lastErr = e; }
+        try { const r = await mt.sendCode(email, device, a); if (limited(r)) { lastErr = new Error('Mobi rate-limited this proxy'); coolDown(mem); } else { sent = r; agent = a; } } catch (e) { lastErr = e; }
       }
       if (!sent) {
         const tested = await Promise.all(all.filter((p) => !mine || proxyLib.keyOf(p) !== mem).map(async (p) => { const r = await proxyLib.testProxy({ ...p }, 4000).catch(() => ({ ok: false })); return { p, ok: r.ok, ms: r.ms || 99999 }; }));
@@ -400,7 +401,7 @@ async function createOne(body) {
           const a = new proxyLib.ProxyAgent({ ...g.p });
           try {
             const r = await mt.sendCode(email, device, a);
-            if (limited(r)) { lastErr = new Error('Mobi rate-limited this proxy'); continue; }   // this IP is cooling down: next proxy
+            if (limited(r)) { lastErr = new Error('Mobi rate-limited this proxy'); coolDown(proxyLib.keyOf(g.p)); continue; }   // this IP is cooling down: next proxy
             sent = r; agent = a; setLastGoodProxy(proxyLib.keyOf(g.p)); break;
           } catch (e) { lastErr = e; }
         }
@@ -478,6 +479,10 @@ async function runBulk(count, base) {
 
 // The proxy that last got a signup through, remembered so it is used first next time (no testing).
 const LAST_PROXY_FILE = path.join(__dirname, '.lastproxy.json');
+// Proxies Mobi rate-limited for signups: skipped for signups only until the time passes. They stay in the list and keep working for views and likes.
+const signupCooldown = new Map();
+const coolingDown = (k) => (signupCooldown.get(k) || 0) > Date.now();
+const coolDown = (k) => signupCooldown.set(k, Date.now() + 15 * 60 * 1000);
 const lastGoodProxy = () => { try { return JSON.parse(fs.readFileSync(LAST_PROXY_FILE, 'utf8')).key || ''; } catch { return ''; } };
 const setLastGoodProxy = (key) => { try { fs.writeFileSync(LAST_PROXY_FILE, JSON.stringify({ key })); } catch {} };
 let proxyJob = { running: false, done: 0, total: 0, startedAt: 0, endedAt: 0, result: null, error: '' };
