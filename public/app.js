@@ -589,11 +589,13 @@ function finishClean(r) {
     toast(`Kept ${r.kept}, removed ${r.removed}`);
   }
 }
+let cleaning = false;
 $('proxyClean').onclick = async () => {
   const btn = $('proxyClean');
+  if (cleaning) { btn.disabled = true; btn.textContent = 'Stopping…'; await post('/api/proxy/clean/stop').catch(() => {}); return; }
   const label = btn.textContent;
-  btn.disabled = true;
-  btn.textContent = 'Testing 3 times…';
+  cleaning = true;
+  btn.textContent = 'Stop';
   $('proxyResults').classList.add('hidden');
   try {
     const st = await post('/api/proxy/clean', { text: $('proxyList').value });
@@ -605,8 +607,10 @@ $('proxyClean').onclick = async () => {
       showCleanBar(j);
     } while (j.running);
     if (j.error) throw new Error(j.error);
-    finishClean(j.result || {});
+    if (j.result && j.result.stopped) toast('Stopped. Your list was not changed.');
+    else finishClean(j.result || {});
   } catch (err) { toast(err.message); } finally {
+    cleaning = false;
     $('proxyProg').classList.add('hidden');
     btn.disabled = false;
     btn.textContent = label;

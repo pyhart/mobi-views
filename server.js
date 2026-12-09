@@ -659,15 +659,17 @@ const server = http.createServer(async (req, res) => {
       const eta = j.running && j.done > 0 ? Math.round(((elapsed / j.done) * (j.total - j.done)) / 1000) : 0;
       return json(res, 200, { running: j.running, done: j.done, total: j.total, elapsedSec: Math.round(elapsed / 1000), etaSec: eta, result: j.running ? null : j.result, error: j.error });
     }
+    if (req.method === 'POST' && url.pathname === '/api/proxy/clean/stop') { if (proxyJob.running) proxyJob.stop = true; return json(res, 200, { ok: true }); }
     if (req.method === 'POST' && url.pathname === '/api/proxy/clean') {
       const body = await readBody(req);
       const c = loadProxyConfig();
       const list = typeof body.text === 'string' && body.text.trim() ? parseProxyText(body.text).list : c.proxies;
       if (!list.length) return json(res, 200, { started: false, result: { results: [], kept: 0, removed: 0 } });
       if (proxyJob.running) return json(res, 409, { error: 'A proxy test is already running.' });
-      proxyJob = { running: true, done: 0, total: list.length, startedAt: Date.now(), endedAt: 0, result: null, error: '' };
+      proxyJob = { running: true, stop: false, done: 0, total: list.length, startedAt: Date.now(), endedAt: 0, result: null, error: '' };
       const job = proxyJob;
-      proxyLib.cleanAll(list.map((p) => ({ ...p })), { onProgress: (d) => { job.done = d; } }).then((out) => {
+      proxyLib.cleanAll(list.map((p) => ({ ...p })), { onProgress: (d) => { job.done = d; }, stopped: () => job.stop }).then((out) => {
+        if (job.stop) { job.result = { stopped: true, results: [], kept: 0, removed: 0 }; return; }
         const results = list.map((p, i) => ({ proxy: proxyLabel(p), ok: out[i].ok, passed: out[i].passed, ms: out[i].ms, proto: out[i].proto, error: out[i].error }));
         // Fastest first, so the best proxies are used first and sit at the top of the list.
         const ranked = list.map((p, i) => ({ p, r: results[i] })).filter((x) => x.r.ok).sort((x, y) => x.r.ms - y.r.ms);
