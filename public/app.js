@@ -944,6 +944,7 @@ async function loadSettingsExtra() {
   $('appUser').textContent = st.user || '-';
   isAdmin = Boolean(st.admin);
   const uc = document.querySelector('.set-card[data-page="users"]'); if (uc) uc.classList.toggle('hidden', !isAdmin);
+  const wc = document.querySelector('.set-card[data-page="workers"]'); if (wc) wc.classList.toggle('hidden', !isAdmin);
   if (isAdmin) loadUsers();
   if (licLocked) return;
   try { setInfo = await api('/api/accounts/create/info'); } catch { return; }
@@ -1064,6 +1065,29 @@ async function loadUsers() {
     r.append(nm, act); box.appendChild(r);
   });
 }
+$('wkExport').onclick = async () => {
+  const m = $('wkMsg');
+  try {
+    const r = await fetch('/api/accounts/export');
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Could not export.');
+    const text = await r.text();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+    a.download = 'workers.txt'; document.body.appendChild(a); a.click(); a.remove();
+    m.className = 'note ok'; const n = text.split(String.fromCharCode(10)).filter(Boolean).length; showMsg(m, `Exported ${n} workers. The file holds passwords, keep it safe.`);
+  } catch (e) { m.className = 'note err'; showMsg(m, e.message); }
+};
+$('wkImport').onclick = () => $('wkFile').click();
+$('wkFile').onchange = async () => {
+  const m = $('wkMsg'), f = $('wkFile').files[0];
+  if (!f) return;
+  try {
+    const r = await post('/api/accounts/import', { text: await f.text() });
+    m.className = 'note ok'; showMsg(m, `Added ${r.added}, updated ${r.updated}` + (r.invalid && r.invalid.length ? `, ${r.invalid.length} lines skipped` : '') + '. Logging them in now.');
+    loadAccounts();
+  } catch (e) { m.className = 'note err'; showMsg(m, e.message); }
+  $('wkFile').value = '';
+};
 $('nuGo').onclick = async () => {
   const m = $('nuMsg');
   try { await post('/api/users/create', { id: $('nuId').value, password: $('nuPw').value }); $('nuId').value = ''; $('nuPw').value = ''; m.className = 'note ok'; showMsg(m, 'Added.'); loadUsers(); }
@@ -1247,6 +1271,7 @@ async function loadCreateInfo() {
     badge.textContent = i.ready ? '' : 'Not connected';
     badge.classList.toggle('bad', !i.ready);
     $('mkStart').classList.toggle('hidden', i.ready);
+    resumeBulk();
     $('mkGo').disabled = !i.ready;
     $('mkGo').title = i.ready ? '' : 'The mail service is not running. Press Start, or pick mail.tm in Settings.';
     if (i.ready) {
@@ -1356,12 +1381,49 @@ $('mkPass').oninput = () => { clearTimeout(mkPassTimer); mkPassTimer = setTimeou
 $('mkPass').onchange = mkSavePass;
 
 $('mkName').oninput = mkPreview;
+let bulkRunning = false;
+function showBulk(j) {
+  const box = $('mkProg'); box.classList.remove('hidden');
+  const pct = j.total ? Math.round((j.ok / j.total) * 100) : 0;
+  box.querySelector('.pp-fill').style.width = pct + '%';
+  const t = (s) => (s >= 60 ? Math.floor(s / 60) + 'm ' + (s % 60) + 's' : s + 's');
+  box.querySelector('.pp-text').textContent = `${j.ok} of ${j.total} created` + (j.fail ? ` · ${j.fail} failed` : '') + ` · ${t(j.elapsedSec || 0)}` + (j.running && j.etaSec ? ` · about ${t(j.etaSec)} left` : '') + (j.last ? ` · last: ${j.last}` : '');
+}
+async function watchBulk() {
+  const btn = $('mkGo'), el = $('mkMsg');
+  bulkRunning = true; btn.disabled = false; btn.textContent = 'Stop';
+  let j, seen = -1;
+  try {
+    do {
+      await new Promise((ok) => setTimeout(ok, 1500));
+      j = await api('/api/accounts/create/bulk/status');
+      showBulk(j);
+      if (j.ok !== seen) { seen = j.ok; loadAccounts(); }
+    } while (j.running);
+    el.className = j.error ? 'note err' : 'note ok';
+    showMsg(el, `Created ${j.ok} of ${j.total}.` + (j.error ? ' ' + j.error : ''));
+    toast(`Created ${j.ok} account${j.ok === 1 ? '' : 's'}`);
+  } catch (e) { el.className = 'note err'; showMsg(el, e.message); }
+  bulkRunning = false; btn.disabled = false; btn.textContent = 'Create account';
+  $('mkProg').classList.add('hidden');
+  loadAccounts(); loadCreateInfo();
+}
 $('mkGo').onclick = async () => {
   const el = $('mkMsg');
+  if (bulkRunning) { $('mkGo').disabled = true; $('mkGo').textContent = 'Stopping…'; await post('/api/accounts/create/bulk/stop').catch(() => {}); return; }
   if (!mkReady) { await loadCreateInfo(); if (!mkReady) return; }
   const name = $('mkName').value.trim();
   if (!$('mkDomain').value) { el.className = 'note err'; showMsg(el, 'Pick a domain (or switch one on in Settings).'); return; }
+  const count = Math.max(1, Math.min(200, Math.floor(Number($('mkCount').value) || 1)));
   const btn = $('mkGo');
+  if (count > 1) {
+    try {
+      await post('/api/accounts/create/bulk', { count, domain: $('mkDomain').value, password: $('mkPass').value.trim() });
+      el.className = 'note'; showMsg(el, `Creating ${count} accounts, one after another…`);
+      watchBulk();
+    } catch (err) { el.className = 'note err'; showMsg(el, err.message); }
+    return;
+  }
   btn.disabled = true; btn.textContent = 'Creating… please wait';
   el.className = 'note'; showMsg(el, `Creating ${$('mkPreview').textContent} and waiting for Mobi's code…`);
   try {
@@ -1378,6 +1440,8 @@ $('mkGo').onclick = async () => {
     showMsg(el, err.message);
   } finally { btn.disabled = false; btn.textContent = 'Create account'; loadCreateInfo(); }
 };
+// If a batch was already running when the page opened (or was refreshed), pick it back up.
+function resumeBulk() { if (bulkRunning) return; api('/api/accounts/create/bulk/status').then((j) => { if (j.running && !bulkRunning) watchBulk(); }).catch(() => {}); }
 
 $('acctRetry').onclick = async () => { await post('/api/accounts/login', { scope: 'failed' }); loadAccounts(); };
 $('acctRecheck').onclick = async () => { await post('/api/accounts/login', { scope: 'all' }); loadAccounts(); };
@@ -1613,6 +1677,7 @@ const SET_PAGES = [
   { id: 'newacct', title: 'New accounts', sub: 'Name prefix, domains, proxies, profile', titles: ['New accounts'] },
   { id: 'kuku', title: 'Mailbox account (kuku)', sub: 'The account that holds your mailboxes', titles: ['Mailbox account (kuku)'] },
   { id: 'login', title: 'App login', sub: 'Password and sign out', titles: ['App login'] },
+  { id: 'workers', title: 'Export and import', sub: 'Workers as email:password', titles: ['Workers'] },
   { id: 'users', title: 'Users', sub: 'Add people, change IDs (admin only)', titles: ['Users'] },
   { id: 'app', title: 'App', sub: 'Install on your device', titles: ['App'] }
 ];

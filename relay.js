@@ -20,7 +20,7 @@ async function keyFromDb(key) {
 }
 async function start({ port }) {
   const s = license.relaySettings();
-  if (started || !s.on || typeof WebSocket === 'undefined') return;
+  if (started || !s.on || process.env.MOBI_NO_RELAY === '1' || typeof WebSocket === 'undefined') return;
   const key = await keyFromDb(s.key);
   if (!key) { console.log('  relay: no relay key yet. Connect this computer with your ID and password, or run cloud-setup once on the first computer.'); return; }
   if (started) return;

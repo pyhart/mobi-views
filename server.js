@@ -336,6 +336,141 @@ function serveStatic(res, urlPath, req) {
   fs.createReadStream(full).pipe(res);
 }
 
+// One signup: mailbox -> Mobi code -> register -> save. Used by the single button and by the bulk run.
+async function createOne(body) {
+  const res = null;
+  const json = (_r, status, data) => ({ status, body: data });
+  let name = String(body.name || '').trim().toLowerCase();
+  const cfgNow = mailbox.config();
+  const domain = String(body.domain || cfgNow.last || '').trim().toLowerCase();
+  if (name && !/^[a-z0-9][a-z0-9._-]{2,30}$/.test(name)) {
+    return json(res, 400, { ok: false, step: 'input', message: 'Name: 3 to 31 letters, numbers, dot, dash or underscore.' });
+  }
+  if (!domain) return json(res, 400, { ok: false, step: 'input', message: 'Pick a domain.' });
+  if ((cfgNow.off || []).includes(domain)) return json(res, 400, { ok: false, step: 'input', message: `${domain} is switched off in Settings.` });
+  if (body.password) {
+    const pw = String(body.password);
+    if (pw.length < 6) return json(res, 400, { ok: false, step: 'input', message: 'Password must be at least 6 characters.' });
+    mailbox.setPassword(pw);
+  }
+  const password = mailbox.config().password;
+  if (creatingAccount) return json(res, 409, { ok: false, step: 'busy', message: 'One account is already being created. Wait for it to finish.' });
+  creatingAccount = true;
+  let step = 'mailbox';
+  let agent;
+  try {
+    let email;
+    if (name) {
+      email = await mailbox.createAddress(name, domain);              // 1. make the address the user typed
+    } else {
+      // No name typed: prefix + next number, skipping any that are already taken.
+      const c = mailbox.config();
+      let n = c.next;
+      for (let tries = 0; tries < 40 && !email; tries++, n++) {
+        try { email = await mailbox.createAddress(`${c.prefix}${n}`, domain); }
+        catch (e) { if (!e.taken) throw e; }
+      }
+      if (!email) throw new Error('Could not find a free name after 40 tries. Change the prefix in Settings.');
+      mailbox.saveSettings({ next: n });                              // n was incremented once more by the loop
+      name = `${c.prefix}${n - 1}`;
+    }
+    mailbox.saveSettings({ last: domain });
+    step = 'otp';
+    const device = mt.randomDevice();                                 // always a brand-new phone (id, model, region, network)
+    // Sign up from a proxy too, so accounts do not all share your IP. Same proxy for the code and the signup.
+    // A dead proxy must not stop the signup: try a few, then go direct if "fallback to direct" is on.
+    const pc = loadProxyConfig();
+    const all = (mailbox.config().proxy !== false && pc.proxies.length) ? [...pc.proxies].sort(() => Math.random() - 0.5).slice(0, 8) : [];
+    const waiting = mailbox.waitOtp(email);                           // 2. start listening first
+    waiting.catch(() => {});
+    // First the proxy that worked last time (no testing). Only if that fails, test a few and pick one that reaches Mobi.
+    let sent = null, lastErr = null;
+    if (all.length) {
+      const mem = lastGoodProxy();
+      const mine = mem && pc.proxies.find((p) => proxyLib.keyOf(p) === mem);
+      if (mine) {
+        const a = new proxyLib.ProxyAgent({ ...mine });
+        try { sent = await mt.sendCode(email, device, a); agent = a; } catch (e) { lastErr = e; }
+      }
+      if (!sent) {
+        const tested = await Promise.all(all.filter((p) => !mine || proxyLib.keyOf(p) !== mem).map(async (p) => { const r = await proxyLib.testProxy({ ...p }, 4000).catch(() => ({ ok: false })); return { p, ok: r.ok, ms: r.ms || 99999 }; }));
+        const good = tested.filter((x) => x.ok).sort((x, y) => x.ms - y.ms).slice(0, 4);
+        for (const g of good) {
+          const a = new proxyLib.ProxyAgent({ ...g.p });
+          try { sent = await mt.sendCode(email, device, a); agent = a; setLastGoodProxy(proxyLib.keyOf(g.p)); break; } catch (e) { lastErr = e; }
+        }
+      }
+      if (!sent && pc.fallbackDirect === false) throw new Error(`None of the proxies could reach Mobi${lastErr ? ' (' + lastErr.message + ')' : ''}. Test and clean your proxies in Settings.`);
+    }
+    await new Promise((r) => setTimeout(r, sent ? 0 : 1500));
+    if (!sent) { agent = undefined; sent = await mt.sendCode(email, device); }   // 3. Mobi sends the code
+    if (!sent.ok) {
+      // Mobi answers in the language of the fake phone, so ask once more with an English one to be sure.
+      const dom = email.split('@')[1];
+      let refused = /not supported/i.test(sent.message || '');
+      if (!refused && !/try again|later/i.test(sent.message || '')) {
+        const probe = await mt.sendCode(`probe${Date.now().toString(36)}@${dom}`, mt.englishDevice()).catch(() => null);
+        refused = Boolean(probe && !probe.ok && /not supported/i.test(probe.message || ''));
+      }
+      if (refused) mailbox.markBlocked(dom);
+      return json(res, 400, { ok: false, step, email, blocked: refused ? (domain || email.split('@')[1]) : '', message: refused ? `Mobi does not accept ${email.split('@')[1]}. It is now greyed out in Settings. Pick another domain.` : `Mobi would not send the code: ${sent.message || 'unknown reason'}` });
+    }
+    const code = await waiting;                                       // 4. read the code from the mailbox
+    step = 'register';
+    const reg = await mt.register(email, password, code, sent.device || device, agent); // 5. create the account
+    if (!reg.ok) return json(res, 400, { ok: false, step, email, message: `Mobi rejected the signup: ${reg.message || 'unknown reason'}` });
+    const acct = await accountsLib.addCreated({ email, password, token: reg.token, uid: reg.uid, device: reg.device || sent.device || device });
+    // Give it a name and a picture so it does not stay "Anonymous" (best effort: never fails the signup).
+    let profileNote = '';
+    if (mailbox.config().randomProfile !== false) {
+      try {
+        const dir = path.join(__dirname, 'avatars');
+        const pics = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /\.(jpe?g|png|webp)$/i.test(f)) : [];
+        const pic = pics.length ? pics[Math.floor(Math.random() * pics.length)] : '';
+        const r = await accountsLib.editProfile(email, { nickname: accountsLib.randomName(), image: pic ? fs.readFileSync(path.join(dir, pic)) : null, imageName: pic, agent });
+        acct.nickname = r.nickname;
+      } catch (e) { profileNote = ` (name/picture not set: ${e.message})`; }
+    }
+    return json(res, 200, { ok: true, email, note: profileNote, uid: acct.uid, nickname: acct.nickname, ...accountsLib.summary(), accounts: accountsLib.view() });
+  } catch (e) {
+    return json(res, 400, { ok: false, step, message: e.message });
+  } finally {
+    if (agent) agent.destroy();
+    creatingAccount = false;
+  }
+}
+
+// Make many accounts one after another with a short pause between, until the wanted number is reached.
+let bulk = { running: false, stop: false, total: 0, ok: 0, fail: 0, attempts: 0, last: '', error: '', startedAt: 0, endedAt: 0 };
+async function runBulk(count, base) {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let domain = base.domain, streak = 0;
+  while (bulk.ok < count && bulk.attempts < count * 3 && !bulk.stop) {
+    bulk.attempts++;
+    const out = await createOne({ domain, password: base.password });
+    if (out.body.ok) { bulk.ok++; streak = 0; bulk.last = out.body.email; bulk.error = ''; }
+    else {
+      bulk.fail++; streak++; bulk.error = out.body.message || 'It failed.';
+      if (out.body.blocked) {                         // Mobi refused this domain: move to another one
+        const info = await mailbox.info().catch(() => null);
+        const c = mailbox.config();
+        const next = info && (info.domains || []).find((d) => d !== domain && !(c.off || []).includes(d) && !(c.blocked || []).includes(d));
+        if (!next) { bulk.error = 'No domain is left that Mobi accepts.'; break; }
+        domain = next; streak = 0; continue;
+      }
+      if (out.body.step === 'busy') { await sleep(5000); continue; }
+      if (streak >= 2 && streak < 3) {                 // two failures in a row on one domain: try another one
+        const info = await mailbox.info().catch(() => null);
+        const c = mailbox.config();
+        const next = info && (info.domains || []).find((d) => d !== domain && !(c.off || []).includes(d) && !(c.blocked || []).includes(d));
+        if (next) { domain = next; continue; }
+      }
+      if (streak >= 4) { bulk.error = `Stopped after 4 failures in a row. ${bulk.error}`; break; }
+    }
+    if (bulk.ok < count && !bulk.stop) await sleep(4000 + Math.random() * 4000);   // slow and steady
+  }
+}
+
 // The proxy that last got a signup through, remembered so it is used first next time (no testing).
 const LAST_PROXY_FILE = path.join(__dirname, '.lastproxy.json');
 const lastGoodProxy = () => { try { return JSON.parse(fs.readFileSync(LAST_PROXY_FILE, 'utf8')).key || ''; } catch { return ''; } };
@@ -779,108 +914,37 @@ const server = http.createServer(async (req, res) => {
       } catch (e) { return json(res, 400, { ok: false, message: e.message }); }
     }
 
-    if (req.method === 'POST' && url.pathname === '/api/accounts/create') {
+    if (url.pathname === '/api/accounts/create/bulk/status' && req.method === 'GET') {
+      const b = bulk;
+      const el = b.startedAt ? ((b.running ? Date.now() : b.endedAt) - b.startedAt) : 0;
+      const eta = b.running && b.ok > 0 ? Math.round(((el / b.ok) * (b.total - b.ok)) / 1000) : 0;
+      return json(res, 200, { running: b.running, total: b.total, ok: b.ok, fail: b.fail, last: b.last, error: b.error, stopping: b.stop && b.running, elapsedSec: Math.round(el / 1000), etaSec: eta });
+    }
+    if (url.pathname === '/api/accounts/create/bulk/stop' && req.method === 'POST') { if (bulk.running) bulk.stop = true; return json(res, 200, { ok: true }); }
+    if (url.pathname === '/api/accounts/create/bulk' && req.method === 'POST') {
       const body = await readBody(req);
-      let name = String(body.name || '').trim().toLowerCase();
-      const cfgNow = mailbox.config();
-      const domain = String(body.domain || cfgNow.last || '').trim().toLowerCase();
-      if (name && !/^[a-z0-9][a-z0-9._-]{2,30}$/.test(name)) {
-        return json(res, 400, { ok: false, step: 'input', message: 'Name: 3 to 31 letters, numbers, dot, dash or underscore.' });
-      }
-      if (!domain) return json(res, 400, { ok: false, step: 'input', message: 'Pick a domain.' });
-      if ((cfgNow.off || []).includes(domain)) return json(res, 400, { ok: false, step: 'input', message: `${domain} is switched off in Settings.` });
-      if (body.password) {
-        const pw = String(body.password);
-        if (pw.length < 6) return json(res, 400, { ok: false, step: 'input', message: 'Password must be at least 6 characters.' });
-        mailbox.setPassword(pw);
-      }
-      const password = mailbox.config().password;
-      if (creatingAccount) return json(res, 409, { ok: false, step: 'busy', message: 'One account is already being created. Wait for it to finish.' });
-      creatingAccount = true;
-      let step = 'mailbox';
-      let agent;
-      try {
-        let email;
-        if (name) {
-          email = await mailbox.createAddress(name, domain);              // 1. make the address the user typed
-        } else {
-          // No name typed: prefix + next number, skipping any that are already taken.
-          const c = mailbox.config();
-          let n = c.next;
-          for (let tries = 0; tries < 40 && !email; tries++, n++) {
-            try { email = await mailbox.createAddress(`${c.prefix}${n}`, domain); }
-            catch (e) { if (!e.taken) throw e; }
-          }
-          if (!email) throw new Error('Could not find a free name after 40 tries. Change the prefix in Settings.');
-          mailbox.saveSettings({ next: n });                              // n was incremented once more by the loop
-          name = `${c.prefix}${n - 1}`;
-        }
-        mailbox.saveSettings({ last: domain });
-        step = 'otp';
-        const device = mt.randomDevice();                                 // always a brand-new phone (id, model, region, network)
-        // Sign up from a proxy too, so accounts do not all share your IP. Same proxy for the code and the signup.
-        // A dead proxy must not stop the signup: try a few, then go direct if "fallback to direct" is on.
-        const pc = loadProxyConfig();
-        const all = (mailbox.config().proxy !== false && pc.proxies.length) ? [...pc.proxies].sort(() => Math.random() - 0.5).slice(0, 8) : [];
-        const waiting = mailbox.waitOtp(email);                           // 2. start listening first
-        waiting.catch(() => {});
-        // First the proxy that worked last time (no testing). Only if that fails, test a few and pick one that reaches Mobi.
-        let sent = null, lastErr = null;
-        if (all.length) {
-          const mem = lastGoodProxy();
-          const mine = mem && pc.proxies.find((p) => proxyLib.keyOf(p) === mem);
-          if (mine) {
-            const a = new proxyLib.ProxyAgent({ ...mine });
-            try { sent = await mt.sendCode(email, device, a); agent = a; } catch (e) { lastErr = e; }
-          }
-          if (!sent) {
-            const tested = await Promise.all(all.filter((p) => !mine || proxyLib.keyOf(p) !== mem).map(async (p) => { const r = await proxyLib.testProxy({ ...p }, 4000).catch(() => ({ ok: false })); return { p, ok: r.ok, ms: r.ms || 99999 }; }));
-            const good = tested.filter((x) => x.ok).sort((x, y) => x.ms - y.ms).slice(0, 4);
-            for (const g of good) {
-              const a = new proxyLib.ProxyAgent({ ...g.p });
-              try { sent = await mt.sendCode(email, device, a); agent = a; setLastGoodProxy(proxyLib.keyOf(g.p)); break; } catch (e) { lastErr = e; }
-            }
-          }
-          if (!sent && pc.fallbackDirect === false) throw new Error(`None of the proxies could reach Mobi${lastErr ? ' (' + lastErr.message + ')' : ''}. Test and clean your proxies in Settings.`);
-        }
-        await new Promise((r) => setTimeout(r, sent ? 0 : 1500));
-        if (!sent) { agent = undefined; sent = await mt.sendCode(email, device); }   // 3. Mobi sends the code
-        if (!sent.ok) {
-          // Mobi answers in the language of the fake phone, so ask once more with an English one to be sure.
-          const dom = email.split('@')[1];
-          let refused = /not supported/i.test(sent.message || '');
-          if (!refused && !/try again|later/i.test(sent.message || '')) {
-            const probe = await mt.sendCode(`probe${Date.now().toString(36)}@${dom}`, mt.englishDevice()).catch(() => null);
-            refused = Boolean(probe && !probe.ok && /not supported/i.test(probe.message || ''));
-          }
-          if (refused) mailbox.markBlocked(dom);
-          return json(res, 400, { ok: false, step, email, blocked: refused ? (domain || email.split('@')[1]) : '', message: refused ? `Mobi does not accept ${email.split('@')[1]}. It is now greyed out in Settings. Pick another domain.` : `Mobi would not send the code: ${sent.message || 'unknown reason'}` });
-        }
-        const code = await waiting;                                       // 4. read the code from the mailbox
-        step = 'register';
-        const reg = await mt.register(email, password, code, sent.device || device, agent); // 5. create the account
-        if (!reg.ok) return json(res, 400, { ok: false, step, email, message: `Mobi rejected the signup: ${reg.message || 'unknown reason'}` });
-        const acct = await accountsLib.addCreated({ email, password, token: reg.token, uid: reg.uid, device: reg.device || sent.device || device });
-        // Give it a name and a picture so it does not stay "Anonymous" (best effort: never fails the signup).
-        let profileNote = '';
-        if (mailbox.config().randomProfile !== false) {
-          try {
-            const dir = path.join(__dirname, 'avatars');
-            const pics = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /\.(jpe?g|png|webp)$/i.test(f)) : [];
-            const pic = pics.length ? pics[Math.floor(Math.random() * pics.length)] : '';
-            const r = await accountsLib.editProfile(email, { nickname: accountsLib.randomName(), image: pic ? fs.readFileSync(path.join(dir, pic)) : null, imageName: pic, agent });
-            acct.nickname = r.nickname;
-          } catch (e) { profileNote = ` (name/picture not set: ${e.message})`; }
-        }
-        return json(res, 200, { ok: true, email, note: profileNote, uid: acct.uid, nickname: acct.nickname, ...accountsLib.summary(), accounts: accountsLib.view() });
-      } catch (e) {
-        return json(res, 400, { ok: false, step, message: e.message });
-      } finally {
-        if (agent) agent.destroy();
-        creatingAccount = false;
-      }
+      const count = Math.max(1, Math.min(200, Math.floor(Number(body.count) || 0)));
+      if (bulk.running) return json(res, 409, { error: 'A batch is already running.' });
+      if (!count) return json(res, 400, { error: 'Type how many accounts to create.' });
+      const domain = String(body.domain || mailbox.config().last || '').trim().toLowerCase();
+      if (!domain) return json(res, 400, { error: 'Pick a domain.' });
+      if (body.password) { const pw = String(body.password); if (pw.length < 6) return json(res, 400, { error: 'Password must be at least 6 characters.' }); mailbox.setPassword(pw); }
+      bulk = { running: true, stop: false, total: count, ok: 0, fail: 0, attempts: 0, last: '', error: '', startedAt: Date.now(), endedAt: 0 };
+      runBulk(count, { domain, password: mailbox.config().password }).catch((e) => { bulk.error = e.message; }).finally(() => { bulk.running = false; bulk.endedAt = Date.now(); });
+      return json(res, 200, { started: true, total: count });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/accounts/create') {
+      const out = await createOne(await readBody(req));
+      return json(res, out.status, out.body);
     }
 
+    // Export the workers as email:password lines (admin only), to keep or to import on another computer.
+    if (req.method === 'GET' && url.pathname === '/api/accounts/export') {
+      if (!auth.isAdmin(auth.who(req))) return json(res, 403, { error: 'Only the admin can export.' });
+      const text = accountsLib.exportText();
+      res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'content-disposition': 'attachment; filename="workers.txt"', 'cache-control': 'no-store' });
+      return res.end(text);
+    }
     if (req.method === 'POST' && url.pathname === '/api/accounts/import') {
       const body = await readBody(req);
       const { list, invalid } = accountsLib.parseText(body.text);

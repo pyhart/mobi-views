@@ -314,6 +314,9 @@
                 <div class="input-wrap"><input id="mkPass" type="password" autocomplete="off" spellcheck="false" list="mkPassList"><button class="eye eye-ic" type="button" data-eye="mkPass" aria-label="Show"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-eye"/></svg></button></div>
                 <datalist id="mkPassList"></datalist></label>
               <small id="mkPassNote" class="foot left"></small>
+              <label class="field"><span>How many <em class="opt">one after another, slowly</em></span>
+                <input id="mkCount" type="number" min="1" max="200" value="1" inputmode="numeric"></label>
+              <div id="mkProg" class="proxy-prog hidden"><div class="pp-track"><div class="pp-fill"></div></div><small class="pp-text"></small></div>
               <span id="mkPreview" hidden></span><span id="mkBox" hidden></span>
               <p id="mkMsg" class="note hidden"></p>
               <div class="actions">
@@ -541,6 +544,14 @@
             <button id="pwGo" class="btn primary sm" type="button">Change password</button>
             <button id="appOut" class="btn ghost sm danger-text" type="button">Sign out</button>
           </div>
+        </div>
+
+        <div class="group-title">Workers</div>
+        <div class="group">
+          <button id="wkExport" class="row-item link-row" type="button"><span>Export workers</span><small>Email and password, one per line</small></button>
+          <button id="wkImport" class="row-item link-row" type="button"><span>Import workers</span><small>Pick a .txt file with email:password lines</small></button>
+          <input id="wkFile" type="file" accept=".txt,.csv,text/plain" class="hidden">
+          <div class="row-item col"><p id="wkMsg" class="note hidden"></p></div>
         </div>
 
         <div class="group-title">Users</div>

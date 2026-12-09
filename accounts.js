@@ -288,6 +288,12 @@ function remove(scope) {
   return before - accounts.length;
 }
 
+// email:password, one per line, for the accounts that have a password.
+function exportText() {
+  syncPrimary();
+  return accounts.filter((a) => a.email && a.password && !a.primary).map((a) => `${a.email}:${a.password}`).join(String.fromCharCode(10)) + String.fromCharCode(10);
+}
+
 function summary() {
   syncPrimary();
   const reasons = {};
@@ -329,4 +335,4 @@ function usable(emails) {
 
 syncPrimary();
 
-module.exports = { editProfile, randomName, syncFromCloud, parseText, addMany, addCreated, remove, startLogin, stopLogin, summary, view, usable, classify };
+module.exports = { exportText, editProfile, randomName, syncFromCloud, parseText, addMany, addCreated, remove, startLogin, stopLogin, summary, view, usable, classify };
