@@ -453,9 +453,9 @@ let bulk = { running: false, stop: false, total: 0, ok: 0, fail: 0, attempts: 0,
 async function runBulk(count, base) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let domain = base.domain, streak = 0;
-  while (bulk.ok < count && bulk.attempts < count * 3 && !bulk.stop) {
+  while (bulk.ok < count && bulk.attempts < (base.name ? 1 : count * 3) && !bulk.stop) {
     bulk.attempts++;
-    const cur = createOne({ domain, password: base.password }, bulk.ctl).catch((e) => ({ body: { ok: false, message: e.message } }));
+    const cur = createOne({ name: base.name, domain, password: base.password }, bulk.ctl).catch((e) => ({ body: { ok: false, message: e.message } }));
     const out = await Promise.race([cur, bulk.ctl.wake.then(() => ({ body: { ok: false, message: 'Stopped.' } }))]);   // Stop ends the batch at once, even mid-signup
     if (bulk.stop) break;
     if (out.body.ok) { bulk.ok++; streak = 0; bulk.last = out.body.email; bulk.error = ''; }
@@ -944,7 +944,7 @@ const server = http.createServer(async (req, res) => {
       if (body.password) { const pw = String(body.password); if (pw.length < 6) return json(res, 400, { error: 'Password must be at least 6 characters.' }); mailbox.setPassword(pw); }
       const ctl = { stopped: false }; ctl.wake = new Promise((r) => { ctl.fire = r; });
       bulk = { ctl, running: true, stop: false, total: count, ok: 0, fail: 0, attempts: 0, last: '', error: '', startedAt: Date.now(), endedAt: 0 };
-      runBulk(count, { domain, password: mailbox.config().password }).catch((e) => { bulk.error = e.message; }).finally(() => { bulk.running = false; bulk.endedAt = Date.now(); });
+      runBulk(count, { name: count === 1 ? String(body.name || '').trim().toLowerCase() : '', domain, password: mailbox.config().password }).catch((e) => { bulk.error = e.message; }).finally(() => { bulk.running = false; bulk.endedAt = Date.now(); });
       return json(res, 200, { started: true, total: count });
     }
     if (req.method === 'POST' && url.pathname === '/api/accounts/create') {

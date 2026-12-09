@@ -1401,7 +1401,7 @@ async function watchBulk() {
       if (j.ok !== seen) { seen = j.ok; loadAccounts(); }
     } while (j.running);
     el.className = j.error ? 'note err' : 'note ok';
-    showMsg(el, `Created ${j.ok} of ${j.total}.` + (j.error ? ' ' + j.error : ''));
+    showMsg(el, j.total === 1 && j.ok ? `Created ${j.last}. Saved as a worker.` : `Created ${j.ok} of ${j.total}.` + (j.error ? ' ' + j.error : ''));
     toast(`Created ${j.ok} account${j.ok === 1 ? '' : 's'}`);
   } catch (e) { el.className = 'note err'; showMsg(el, e.message); }
   bulkRunning = false; btn.disabled = false; btn.textContent = 'Create account';
@@ -1416,31 +1416,16 @@ $('mkGo').onclick = async () => {
   if (!$('mkDomain').value) { el.className = 'note err'; showMsg(el, 'Pick a domain (or switch one on in Settings).'); return; }
   const count = Math.max(1, Math.min(200, Math.floor(Number($('mkCount').value) || 1)));
   const btn = $('mkGo');
-  if (count > 1) {
-    try {
-      await post('/api/accounts/create/bulk', { count, domain: $('mkDomain').value, password: $('mkPass').value.trim() });
-      el.className = 'note'; showMsg(el, `Creating ${count} accounts, one after another…`);
-      watchBulk();
-    } catch (err) { el.className = 'note err'; showMsg(el, err.message); }
-    return;
-  }
-  btn.disabled = true; btn.textContent = 'Creating… please wait';
-  el.className = 'note'; showMsg(el, `Creating ${$('mkPreview').textContent} and waiting for Mobi's code…`);
+  // Every signup (one or many) runs as a batch on the computer, so any device on the same account sees the same progress and can press Stop.
   try {
-    const r = await post('/api/accounts/create', { name, domain: $('mkDomain').value, password: $('mkPass').value.trim() });
-    el.className = 'note ok';
-    showMsg(el, `Created ${r.email}${r.uid ? ` (user ${r.uid})` : ''}. Saved as a worker.`);
+    await post('/api/accounts/create/bulk', { count, name: count === 1 ? name : '', domain: $('mkDomain').value, password: $('mkPass').value.trim() });
+    el.className = 'note'; showMsg(el, count === 1 ? `Creating ${$('mkPreview').textContent} and waiting for Mobi's code…` : `Creating ${count} accounts, one after another…`);
     $('mkName').value = '';
-    acctData = r.accounts ? r : acctData;
-    renderAccounts();
-    toast('Account created');
-    loadAccounts();
-  } catch (err) {
-    el.className = 'note err';
-    showMsg(el, err.message);
-  } finally { btn.disabled = false; btn.textContent = 'Create account'; loadCreateInfo(); }
+    watchBulk();
+  } catch (err) { el.className = 'note err'; showMsg(el, err.message); }
 };
 // If a batch was already running when the page opened (or was refreshed), pick it back up.
+setInterval(() => { if (!document.hidden) resumeBulk(); }, 4000);   // another device started or is running a batch: join it
 function resumeBulk() { if (bulkRunning) return; api('/api/accounts/create/bulk/status').then((j) => { if (j.running && !bulkRunning) watchBulk(); }).catch(() => {}); }
 
 $('acctRetry').onclick = async () => { await post('/api/accounts/login', { scope: 'failed' }); loadAccounts(); };
