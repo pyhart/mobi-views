@@ -473,7 +473,6 @@ async function runBulk(count, base) {
       }
       if (streak >= 4) { bulk.error = `Stopped after 4 failures in a row. ${bulk.error}`; break; }
     }
-    if (bulk.ok < count && !bulk.stop) await sleep(4000 + Math.random() * 4000);   // slow and steady
   }
 }
 
