@@ -170,4 +170,7 @@ async function changePassword(id, current, next) {
   try { await (await col()).updateOne({ id }, { $set: { ...h, updatedAt: new Date() } }, { upsert: true }); } catch {}
 }
 
-module.exports = { saveLicenseKey, restoreLicense, hasUser, ensureLoaded, setup, login, who, clearCookie, changePassword, isLocal, isAdmin, list, createUser, renameUser, setUserPassword, removeUser, cookieFor, sync };
+// True when this ID and password match a user.
+function check(id, password) { const u = users()[norm(id)]; return Boolean(u && safeEq(hashPw(String(password), u.salt), u.hash)); }
+
+module.exports = { check, saveLicenseKey, restoreLicense, hasUser, ensureLoaded, setup, login, who, clearCookie, changePassword, isLocal, isAdmin, list, createUser, renameUser, setUserPassword, removeUser, cookieFor, sync };

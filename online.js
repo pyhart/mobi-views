@@ -1,9 +1,15 @@
-// npm run online  ->  starts the app on this computer, keeps it reachable from https://mobi-suite.pages.dev,
-// and opens the page. The first time on a new computer, type your app ID and password once.
+// npm run online  ->  starts the app on this computer and keeps it reachable from https://mobi-suite.pages.dev.
+// No browser window is opened (add --open if you want one). If this computer is not connected to your database yet, it asks for your ID and password right here.
 process.env.MOBI_RELAY = '1';
 const { spawn } = require('child_process');
 const port = process.env.PORT || 8799;
-require('./server');
+const open = process.argv.includes('--open');
+(async () => {
+  try { await require('./connect').connect(); } catch (e) { console.log(e.message); }
+  require('./server');
+  if (open) openPage();
+})();
+function openPage() {
 setTimeout(() => {
   const url = `http://localhost:${port}`;
   try {
@@ -12,3 +18,4 @@ setTimeout(() => {
     else spawn('xdg-open', [url], { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
   } catch {}
 }, 1500);
+}

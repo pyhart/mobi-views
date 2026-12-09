@@ -78,7 +78,7 @@ Your main computer stays online running the app. The website at **https://mobi-s
 gh repo clone pyhart/mobi-views && cd mobi-views && npm install && npm run online
 ```
 
-It opens the page. Type your app ID and password once. That is all: the database address and the relay key come to this computer by themselves.
+It asks for your app ID and password right in the terminal, once. That is all: the database address, the relay key and your license come to this computer by themselves. No browser window is opened. If you want the page to open, run `npm run online -- --open`. To connect without starting the app, run `npm run connect`.
 
 **Next time, on that computer:**
 
@@ -86,7 +86,7 @@ It opens the page. Type your app ID and password once. That is all: the database
 npm run online
 ```
 
-It starts the app, opens the page, and keeps it reachable from the website. You will see `relay: online`. If the computer is off, the website says so. Only one computer should run `online` at a time. Use plain `npm start` when you only want the app on that computer.
+It starts the app and keeps it reachable from the website. You will see `relay: online`. If the computer is off, the website says so. Only one computer should run `online` at a time. Use plain `npm start` when you only want the app on that computer.
 
 **One time only, on a computer that already has the app working** (the very first one): run `npm run cloud-setup`. It asks for your app ID and password, puts the database address in your own Cloudflare project as a secret, and deploys the relay and the website. It uses the Cloudflare login that `wrangler` already has (run `npx wrangler login` first if it does not). After this, no computer is special.
 
@@ -126,7 +126,7 @@ On that PC (needs [Node.js](https://nodejs.org) 18+, `git` and the [GitHub CLI](
 gh repo clone pyhart/mobi-views && cd mobi-views && npm install && npm run online
 ```
 
-Type your app ID and password once. After that, any phone or computer can open **https://mobi-suite.pages.dev**, sign in, and use it.
+Type your app ID and password in the terminal when it asks, once. After that, any phone or computer can open **https://mobi-suite.pages.dev**, sign in, and use it. Nothing needs a browser on that PC.
 
 Next time, only this is needed:
 
