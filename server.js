@@ -388,16 +388,21 @@ async function createOne(body) {
     if (all.length) {
       const mem = lastGoodProxy();
       const mine = mem && pc.proxies.find((p) => proxyLib.keyOf(p) === mem);
+      const limited = (r) => r && !r.ok && /try again|later|too many|frequent/i.test(r.message || '');
       if (mine) {
         const a = new proxyLib.ProxyAgent({ ...mine });
-        try { sent = await mt.sendCode(email, device, a); agent = a; } catch (e) { lastErr = e; }
+        try { const r = await mt.sendCode(email, device, a); if (limited(r)) { lastErr = new Error('Mobi rate-limited this proxy'); setLastGoodProxy(''); } else { sent = r; agent = a; } } catch (e) { lastErr = e; }
       }
       if (!sent) {
         const tested = await Promise.all(all.filter((p) => !mine || proxyLib.keyOf(p) !== mem).map(async (p) => { const r = await proxyLib.testProxy({ ...p }, 4000).catch(() => ({ ok: false })); return { p, ok: r.ok, ms: r.ms || 99999 }; }));
-        const good = tested.filter((x) => x.ok).sort((x, y) => x.ms - y.ms).slice(0, 4);
+        const good = tested.filter((x) => x.ok).sort((x, y) => x.ms - y.ms).slice(0, 5);
         for (const g of good) {
           const a = new proxyLib.ProxyAgent({ ...g.p });
-          try { sent = await mt.sendCode(email, device, a); agent = a; setLastGoodProxy(proxyLib.keyOf(g.p)); break; } catch (e) { lastErr = e; }
+          try {
+            const r = await mt.sendCode(email, device, a);
+            if (limited(r)) { lastErr = new Error('Mobi rate-limited this proxy'); continue; }   // this IP is cooling down: next proxy
+            sent = r; agent = a; setLastGoodProxy(proxyLib.keyOf(g.p)); break;
+          } catch (e) { lastErr = e; }
         }
       }
       if (!sent && pc.fallbackDirect === false) throw new Error(`None of the proxies could reach Mobi${lastErr ? ' (' + lastErr.message + ')' : ''}. Test and clean your proxies in Settings.`);
