@@ -12,8 +12,14 @@ const CHROME_PATHS = [
   process.env.CHROME_PATH,
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
-  '/usr/bin/google-chrome',
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable',
+  '/usr/bin/chromium', '/usr/bin/chromium-browser', '/snap/bin/chromium',
+  '/usr/bin/microsoft-edge', '/usr/bin/brave-browser',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/Applications/Chromium.app/Contents/MacOS/Chromium',
+  '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'
 ].filter(Boolean);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -30,7 +36,7 @@ async function chromeUp() {
 async function launch() {
   if (await chromeUp()) return;
   const exe = CHROME_PATHS.find((p) => fs.existsSync(p));
-  if (!exe) throw new Error('Chrome not found. Set CHROME_PATH to chrome.exe');
+  if (!exe) throw new Error('No Chrome, Chromium or Edge found here. Log in to kuku once on a computer that has one (it is saved and shared through your database), or set CHROME_PATH.');
   const child = spawn(exe, [
     `--remote-debugging-port=${PORT}`,
     `--user-data-dir=${PROFILE}`,

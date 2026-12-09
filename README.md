@@ -10,7 +10,7 @@ Mobi signs every API call, so you can't just point `curl` at their server. The s
 
 - [Node.js](https://nodejs.org) 18 or newer.
 - A license key. It is checked against MongoDB. The app connects to it for you (see *Use it on another computer*), or reads `MONGO_URI`. Keys are made with `node license-admin.js create "Your name"`.
-- Nothing else. The [instaddr](https://github.com/pyhart/instaddr) helper (it makes the throwaway kuku mailboxes) is inside this project in the `instaddr` folder, and `npm start` starts it too. It also lives in its own repo so other projects can use it. You also need Google Chrome installed if you use kuku.
+- Nothing else. The [instaddr](https://github.com/pyhart/instaddr) helper (it makes the throwaway kuku mailboxes) is inside this project in the `instaddr` folder, and `npm start` starts it too. It also lives in its own repo so other projects can use it. Kuku needs Chrome, Chromium or Edge only for the first login. After that no browser is needed.
 
 ## Run it
 
