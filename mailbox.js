@@ -1,4 +1,4 @@
-// Talks to the local instaddr app (../instaddr) to get a throwaway address and read its OTP.
+// Talks to the local instaddr app (the instaddr folder in this project) to get a throwaway address and read its OTP.
 // Start it separately (npm start in the instaddr folder) and log in once in the Chrome window it opens.
 const fs = require('fs');
 const path = require('path');
@@ -9,15 +9,16 @@ const KEY = process.env.INSTADDR_KEY || '';
 const CFG = path.join(__dirname, '.create.json'); // holds the shared password; git-ignored
 
 
-// npm start brings instaddr up too, if it sits next to this folder (or INSTADDR_DIR points to it)
+// npm start brings instaddr up too. It lives in the instaddr folder inside this project
 // and is not running yet. It keeps running on its own, so Chrome and the kuku login stay put.
 async function ensureInstaddr() {
   if (useMailtm()) return 'not-needed';
   if (!/^https?:\/\/(127\.0\.0\.1|localhost)/.test(BASE)) return 'remote';
   try { const r = await fetch(BASE + '/api/status', { signal: AbortSignal.timeout(2000) }); if (r.status) return 'running'; } catch {}
-  const dir = process.env.INSTADDR_DIR || path.join(__dirname, '..', 'instaddr');
+  // the copy inside this project first, then one next to it, or wherever INSTADDR_DIR points
+  const dir = [process.env.INSTADDR_DIR, path.join(__dirname, 'instaddr'), path.join(__dirname, '..', 'instaddr')].find((d) => d && fs.existsSync(path.join(d, 'server.js')));
+  if (!dir) return 'missing';
   const entry = path.join(dir, 'server.js');
-  if (!fs.existsSync(entry)) return 'missing';
   try {
     const child = require('child_process').spawn(process.execPath, [entry], { cwd: dir, detached: true, stdio: 'ignore', windowsHide: true });
     child.unref();

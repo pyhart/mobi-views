@@ -10,7 +10,7 @@ Mobi signs every API call, so you can't just point `curl` at their server. The s
 
 - [Node.js](https://nodejs.org) 18 or newer.
 - A license key. It is checked against MongoDB. The app connects to it for you (see *Use it on another computer*), or reads `MONGO_URI`. Keys are made with `node license-admin.js create "Your name"`.
-- Optional: the [instaddr](https://github.com/pyhart/instaddr) helper, only if you want the app to create new Mobi accounts for you.
+- Nothing else. The [instaddr](https://github.com/pyhart/instaddr) helper (it makes the throwaway kuku mailboxes) is inside this project in the `instaddr` folder, and `npm start` starts it too. It also lives in its own repo so other projects can use it. You also need Google Chrome installed if you use kuku.
 
 ## Run it
 
@@ -109,7 +109,7 @@ Other ways to run it:
 ```bash
 npm run remove -- --dry    # only shows what it would delete
 npm run remove -- --yes    # does not ask
-npm run remove -- --all    # also deletes the instaddr folder next to this one, with its Chrome profile
+npm run remove -- --all    # also deletes an old separate instaddr folder next to this one
 ```
 
 It checks that the folder is really `mobi-views` before it deletes anything, and it refuses to touch a drive root or your home folder.
@@ -179,7 +179,7 @@ The tabs at the top (or the bottom bar on a phone):
 
 The Create account card makes one new Mobi account. You pick the mail service in **Settings > New accounts > Mail service**:
 
-- **kuku** needs [instaddr](https://github.com/pyhart/instaddr) logged in (it drives a real Chrome window). It takes about 15 to 30 seconds.
+- **kuku** needs the bundled instaddr logged in (it drives a real Chrome window, and `npm start` already started it). It takes about 15 to 30 seconds.
 - **mail.tm** needs nothing else. It is plain HTTP, so it also works in a terminal on a phone. The code arrives in about 5 seconds. It has fewer domains, so names can run out faster.
 
 1. It makes a throwaway mailbox (`name@domain`).
@@ -252,6 +252,7 @@ node cli.js --episode 884700 --views 100 --processes 20
 | `cloud.js` | Saves accounts, mailboxes and settings to MongoDB |
 | `accounts.js` | Your Mobi accounts: logins, creating, editing a profile |
 | `mailbox.js` | Talks to instaddr: mailboxes and codes |
+| `instaddr/` | The kuku mail helper, started by `npm start`. Also its own repo: pyhart/instaddr |
 | `runner.js` | Splits a run across your CPU cores |
 | `worker.js` | Does the actual requests: retries and auto speed |
 | `cli.js` | The terminal version |

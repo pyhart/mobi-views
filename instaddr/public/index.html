@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>instaddr</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--ink:#0e1116;--mute:#667085;--line:#e4e7ec;--fill:rgba(0,0,0,.05);--accent:#0e1116;--accent-ink:#fff;--ok:#12b76a;--err:#f04438;--r:16px}
+@media(prefers-color-scheme:dark){:root{--bg:#0a0c0f;--card:#12151a;--ink:#f2f4f7;--mute:#98a2b3;--line:#232830;--fill:rgba(255,255,255,.07);--accent:#f2f4f7;--accent-ink:#0e1116}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:84px;overflow-x:hidden}
+.wrap{max-width:860px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:0}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:99px;background:var(--fill);font-size:13px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--err)}.dot.ok{background:var(--ok)}
+.card{background:var(--card);border-radius:var(--r);padding:16px;margin-bottom:14px;border:1px solid var(--line)}
+.card h2{font-size:15px;margin:0 0 12px}
+button,.btn{font:inherit;border:0;border-radius:12px;padding:10px 14px;background:var(--accent);color:var(--accent-ink);cursor:pointer}
+button.ghost{background:var(--fill);color:var(--ink)}
+button.sm{padding:6px 10px;font-size:13px}
+button:disabled{opacity:.5}
+input,select{font:inherit;color:var(--ink);background:var(--fill);border:1px solid transparent;border-radius:12px;padding:10px 12px;min-width:0}
+input:focus,select:focus{outline:2px solid var(--accent)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>input,.row>select{flex:1 1 120px}
+.item{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.item:first-child{border-top:0}
+.item .main{flex:1;min-width:0}
+.addr{font-weight:600;overflow-wrap:anywhere}
+.sub{color:var(--mute);font-size:13px;overflow-wrap:anywhere}
+.new{background:var(--ok);color:#fff;border-radius:99px;font-size:11px;padding:2px 7px;margin-left:6px}
+.code{display:inline-block;background:var(--fill);border-radius:8px;padding:2px 8px;font-family:ui-monospace,Consolas,monospace;margin:2px 4px 2px 0;cursor:pointer}
+pre{background:var(--fill);border-radius:12px;padding:12px;overflow:auto;font-size:12.5px;max-width:100%}
+.body{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px;font-size:14px}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center;gap:6px;padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
+nav button{background:none;color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;padding:6px 18px}
+nav button.on{color:var(--ink)}
+.ic{width:24px;height:24px}
+.empty{color:var(--mute);text-align:center;padding:22px 0}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;background:var(--accent);color:var(--accent-ink);padding:10px 16px;border-radius:12px;max-width:90vw;display:none}
+.hide{display:none}
+</style>
+</head>
+<body>
+<svg style="display:none"><use href="icons.svg#i-dashboard-line"/></svg>
+<div class="wrap">
+  <div class="top">
+    <h1>instaddr</h1>
+    <div class="row" style="flex-wrap:nowrap">
+      <span class="pill"><span class="dot" id="dot"></span><span id="stat">checking…</span></span>
+      <button class="ghost sm" id="openChrome">Open Chrome</button>
+    </div>
+  </div>
+
+  <div id="v-inbox">
+    <div class="card">
+      <div class="row">
+        <select id="fAddr"><option value="">All addresses</option></select>
+        <button class="ghost" id="refresh">Refresh</button>
+      </div>
+      <div class="sub" style="margin-top:8px">Updates every 5 seconds. Mail older than 30 days is removed by InstAddr.</div>
+    </div>
+    <div class="card" id="mails"><div class="empty">Loading…</div></div>
+  </div>
+
+  <div id="v-addr" class="hide">
+    <div class="card">
+      <h2>Mailbox account</h2>
+      <div class="sub" style="margin-bottom:10px">Log in with your InstAddr ID and password so every address lives in one account. Mailboxes you already had are moved into it.</div>
+      <div class="row">
+        <input id="lId" placeholder="ID" autocapitalize="off" autocomplete="off">
+        <input id="lPw" type="password" placeholder="Password" autocomplete="off">
+      </div>
+      <div class="row hide" id="l2faRow" style="margin-top:8px"><input id="l2fa" placeholder="Verification code" inputmode="numeric"></div>
+      <div class="row" style="margin-top:10px">
+        <label class="sub"><input type="checkbox" id="lRem" style="min-width:0"> Remember on this PC</label>
+        <span style="flex:1"></span>
+        <button class="ghost" id="lOut">Log out</button>
+        <button id="lGo">Log in</button>
+      </div>
+      <div id="saved" style="margin-top:8px"></div>
+    </div>
+    <div class="card">
+      <h2>Create addresses</h2>
+      <div class="row">
+        <select id="cMode">
+          <option value="auto">Auto (random)</option>
+          <option value="onetime">Auto, with expiry</option>
+          <option value="manual">Pick a name</option>
+        </select>
+        <input id="cCount" type="number" min="1" max="20" value="1" title="How many" style="max-width:90px">
+      </div>
+      <div class="row hide" id="manualRow" style="margin-top:8px">
+        <input id="cUser" placeholder="name before @" autocapitalize="off">
+        <select id="cDomain"></select>
+      </div>
+      <div style="margin-top:12px"><button id="create">Create</button></div>
+    </div>
+    <div class="card"><h2>Your addresses</h2><div id="addrs"><div class="empty">Loading…</div></div></div>
+  </div>
+
+  <div id="v-api" class="hide">
+    <div class="card">
+      <h2>API keys</h2>
+      <div class="sub" style="margin-bottom:10px">With no keys the API is open on this PC only. Once you make a key, other programs must send it.</div>
+      <div class="row"><input id="kName" placeholder="Key name, e.g. my-script"><button id="mkKey">Create key</button></div>
+      <pre id="newKey" class="hide"></pre>
+      <div id="keys" style="margin-top:8px"></div>
+    </div>
+    <div class="card">
+      <h2>Use it</h2>
+      <pre id="curl"></pre>
+    </div>
+  </div>
+</div>
+
+<nav>
+  <button data-v="inbox" class="on"><svg class="ic"><use href="icons.svg#i-dashboard-line"/></svg>Inbox</button>
+  <button data-v="addr"><svg class="ic"><use href="icons.svg#i-users-line"/></svg>Addresses</button>
+  <button data-v="api"><svg class="ic"><use href="icons.svg#i-settings-line"/></svg>API</button>
+</nav>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let view = 'inbox', mails = [], open = {}, loggedIn = false;
+
+function toast(t) { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 3200); }
+async function api(path, opt = {}) {
+  const r = await fetch('/api' + path, { ...opt, headers: { 'content-type': 'application/json' }, body: opt.body ? JSON.stringify(opt.body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok && !j.created) throw new Error(j.error || (j.errors && j.errors[0]) || 'Request failed');
+  return j;
+}
+const copy = (t) => navigator.clipboard.writeText(t).then(() => toast('Copied ' + t));
+
+document.querySelectorAll('nav button').forEach((b) => b.onclick = () => {
+  view = b.dataset.v;
+  document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('on', x === b));
+  ['inbox', 'addr', 'api'].forEach((v) => $('#v-' + v).classList.toggle('hide', v !== view));
+  load();
+});
+
+async function status() {
+  try {
+    const s = await api('/status');
+    loggedIn = s.loggedIn;
+    $('#dot').className = 'dot' + (s.loggedIn ? ' ok' : '');
+    $('#stat').textContent = s.loggedIn ? 'Logged in' : s.chrome ? 'Log in in the Chrome window' : 'Chrome not open';
+  } catch (e) { $('#stat').textContent = e.message; }
+}
+$('#openChrome').onclick = async () => { try { await api('/open', { method: 'POST' }); toast('Chrome window opened'); } catch (e) { toast(e.message); } };
+
+async function loadAddrs() {
+  if (!loggedIn) { $('#addrs').innerHTML = '<div class="empty">Log in first, in the Chrome window.</div>'; return; }
+  const { addresses } = await api('/addresses');
+  const cur = $('#fAddr').value;
+  $('#fAddr').innerHTML = '<option value="">All addresses</option>' + addresses.map((a) => `<option ${a.address === cur ? 'selected' : ''}>${esc(a.address)}</option>`).join('');
+  $('#addrs').innerHTML = addresses.length ? addresses.map((a) => `
+    <div class="item"><div class="main"><div class="addr">${esc(a.address)}</div></div>
+    <button class="ghost sm" data-copy="${esc(a.address)}">Copy</button>
+    <button class="ghost sm" data-inbox="${esc(a.address)}">Inbox</button>
+    <button class="ghost sm" data-del="${a.id}">Delete</button></div>`).join('') : '<div class="empty">No addresses yet.</div>';
+}
+$('#addrs').onclick = async (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.copy) copy(b.dataset.copy);
+  if (b.dataset.inbox) { $('#fAddr').value = b.dataset.inbox; document.querySelector('[data-v=inbox]').click(); }
+  if (b.dataset.del && confirm('Delete this address and its mail?')) { await api('/addresses', { method: 'DELETE', body: { ids: [b.dataset.del] } }); loadAddrs(); }
+};
+$('#cMode').onchange = () => $('#manualRow').classList.toggle('hide', $('#cMode').value !== 'manual');
+$('#create').onclick = async () => {
+  const b = $('#create'); b.disabled = true;
+  try {
+    const r = await api('/addresses', { method: 'POST', body: { mode: $('#cMode').value, count: $('#cCount').value, user: $('#cUser').value, domain: $('#cDomain').value } });
+    toast(`Created ${r.created.length}` + (r.errors.length ? `, ${r.errors.length} failed: ${r.errors[0]}` : ''));
+  } catch (e) { toast(e.message); }
+  b.disabled = false; loadAddrs();
+};
+
+async function loadSaved() {
+  const { saved } = await api('/saved');
+  $('#saved').innerHTML = saved.length ? '<div class="sub" style="margin-bottom:4px">Saved accounts</div>' + saved.map((s) => `<div class="item"><div class="main"><div class="addr">${esc(s.id)}</div></div><button class="ghost sm" data-sw="${esc(s.id)}">Switch</button><button class="ghost sm" data-rm="${esc(s.id)}">Forget</button></div>`).join('') : '';
+}
+async function doLogin(id, pw) {
+  const b = $('#lGo'); b.disabled = true;
+  try {
+    const r = await api('/login', { method: 'POST', body: { id, password: pw, remember: $('#lRem').checked, confirmcode: $('#l2fa').value } });
+    if (r.need === '2fa') { $('#l2faRow').classList.remove('hide'); toast(r.message || 'Enter the verification code'); return; }
+    if (!r.ok) { toast('Login needs a choice: ' + r.need); return; }
+    $('#l2faRow').classList.add('hide'); $('#l2fa').value = ''; $('#lPw').value = '';
+    toast('Logged in as ' + id);
+    loadSaved(); await load();
+  } catch (e) { toast(e.message); } finally { b.disabled = false; }
+}
+$('#lGo').onclick = () => doLogin($('#lId').value.trim(), $('#lPw').value);
+$('#lPw').onkeydown = (e) => { if (e.key === 'Enter') $('#lGo').click(); };
+$('#lOut').onclick = async () => { try { await api('/logout', { method: 'POST' }); toast('Logged out'); await load(); } catch (e) { toast(e.message); } };
+$('#saved').onclick = async (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.sw) { $('#lId').value = b.dataset.sw; doLogin(b.dataset.sw, ''); }
+  if (b.dataset.rm) { await api('/saved/' + encodeURIComponent(b.dataset.rm), { method: 'DELETE' }); loadSaved(); }
+};
+
+async function loadMails() {
+  if (!loggedIn) { $('#mails').innerHTML = '<div class="empty">Log in first, in the Chrome window.</div>'; return; }
+  const a = $('#fAddr').value;
+  const r = await api('/mails?address=' + encodeURIComponent(a));
+  mails = r.mails;
+  $('#mails').innerHTML = mails.length ? mails.map((m) => `
+    <div class="item" style="align-items:flex-start"><div class="main">
+      <div class="addr">${esc(m.subject || '(no subject)')}${m.isNew ? '<span class="new">new</span>' : ''}</div>
+      <div class="sub">${esc(m.from)} → ${esc(m.to)} ${esc(m.received)}</div>
+      <div id="m_${m.id}">${open[m.id] || ''}</div></div>
+      <button class="ghost sm" data-read="${m.id}">${open[m.id] ? 'Hide' : 'Open'}</button></div>`).join('') : '<div class="empty">No mail yet. Send something to one of your addresses.</div>';
+}
+$('#mails').onclick = async (e) => {
+  const b = e.target.closest('button'); const c = e.target.closest('.code');
+  if (c) return copy(c.textContent);
+  if (!b || !b.dataset.read) return;
+  const id = b.dataset.read, m = mails.find((x) => x.id === id);
+  if (open[id]) { delete open[id]; return loadMails(); }
+  const r = await api(`/mails/${id}?key=${encodeURIComponent(m.key)}`);
+  open[id] = (r.codes.length ? '<div>' + r.codes.map((x) => `<span class="code">${esc(x)}</span>`).join('') + '</div>' : '') +
+    `<div class="body">${esc(r.text)}</div>` +
+    (r.links.length ? '<div class="sub">' + r.links.slice(0, 5).map((l) => `<a href="${esc(l)}" target="_blank" rel="noopener">${esc(l.slice(0, 60))}</a>`).join('<br>') + '</div>' : '');
+  loadMails();
+};
+$('#fAddr').onchange = loadMails; $('#refresh').onclick = loadMails;
+
+async function loadKeys() {
+  const { keys } = await api('/keys');
+  $('#keys').innerHTML = keys.length ? keys.map((k) => `<div class="item"><div class="main"><div class="addr">${esc(k.name)}</div><div class="sub">${esc(k.preview)} · ${k.lastUsed ? 'used ' + new Date(k.lastUsed).toLocaleString() : 'never used'}</div></div><button class="ghost sm" data-rm="${k.id}">Revoke</button></div>`).join('') : '<div class="sub">No keys yet.</div>';
+  const base = location.origin;
+  $('#curl').textContent = `# list your addresses\ncurl ${base}/api/addresses -H "Authorization: Bearer YOUR_KEY"\n\n# create one\ncurl -X POST ${base}/api/addresses -H "Authorization: Bearer YOUR_KEY" -H "content-type: application/json" -d '{"mode":"auto","count":1}'\n\n# wait for the next mail to an address (up to 60s)\ncurl "${base}/api/wait?address=name@domain&timeout=60" -H "Authorization: Bearer YOUR_KEY"`;
+}
+$('#mkKey').onclick = async () => {
+  const r = await api('/keys', { method: 'POST', body: { name: $('#kName').value || 'key' } });
+  const p = $('#newKey'); p.classList.remove('hide'); p.textContent = r.key + '\n(copy it now, it is not shown again)'; $('#kName').value = ''; loadKeys();
+};
+$('#keys').onclick = async (e) => { const b = e.target.closest('button'); if (b && b.dataset.rm) { await api('/keys/' + b.dataset.rm, { method: 'DELETE' }); loadKeys(); } };
+
+async function load() {
+  await status();
+  try {
+    if (view === 'inbox') { await loadAddrs(); await loadMails(); }
+    if (view === 'addr') {
+      loadSaved();
+      if (!$('#cDomain').options.length && loggedIn) { const { domains } = await api('/domains'); $('#cDomain').innerHTML = domains.map((d) => `<option>${esc(d)}</option>`).join(''); }
+      await loadAddrs();
+    }
+    if (view === 'api') await loadKeys();
+  } catch (e) { toast(e.message); }
+}
+load();
+setInterval(() => { if (view === 'inbox' && !document.hidden) { status().then(loadMails).catch(() => {}); } }, 5000);
+</script>
+</body>
+</html>

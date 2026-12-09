@@ -2,7 +2,7 @@
 // (your local accounts, proxies, login, history, license file, node_modules). Your database is not touched.
 //   npm run remove              asks first
 //   npm run remove -- --yes     does not ask
-//   npm run remove -- --all     also removes the instaddr folder next to this one, with its Chrome profile
+//   npm run remove -- --all     also removes an old separate instaddr folder next to this one (the bundled one is always removed)
 //   npm run remove -- --dry     only shows what it would remove
 const fs = require('fs');
 const path = require('path');

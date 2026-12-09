@@ -1,0 +1,4 @@
+.chrome-profile/
+.data.json
+node_modules/
+.test-account.json

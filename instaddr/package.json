@@ -1,0 +1,12 @@
+{
+  "name": "instaddr",
+  "version": "1.0.0",
+  "description": "A small web app and local API for InstAddr (kuku.lu) throwaway mail, driven by a real Chrome window.",
+  "type": "commonjs",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node server.js",
+    "open": "node browser.js"
+  },
+  "license": "MIT"
+}
