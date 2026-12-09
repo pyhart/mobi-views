@@ -336,6 +336,10 @@ function serveStatic(res, urlPath, req) {
   fs.createReadStream(full).pipe(res);
 }
 
+// The proxy that last got a signup through, remembered so it is used first next time (no testing).
+const LAST_PROXY_FILE = path.join(__dirname, '.lastproxy.json');
+const lastGoodProxy = () => { try { return JSON.parse(fs.readFileSync(LAST_PROXY_FILE, 'utf8')).key || ''; } catch { return ''; } };
+const setLastGoodProxy = (key) => { try { fs.writeFileSync(LAST_PROXY_FILE, JSON.stringify({ key })); } catch {} };
 let proxyJob = { running: false, done: 0, total: 0, startedAt: 0, endedAt: 0, result: null, error: '' };
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
@@ -820,14 +824,22 @@ const server = http.createServer(async (req, res) => {
         const all = (mailbox.config().proxy !== false && pc.proxies.length) ? [...pc.proxies].sort(() => Math.random() - 0.5).slice(0, 8) : [];
         const waiting = mailbox.waitOtp(email);                           // 2. start listening first
         waiting.catch(() => {});
-        // Check a few proxies at once, then try the ones that answered (fastest first) until Mobi accepts a request through one.
+        // First the proxy that worked last time (no testing). Only if that fails, test a few and pick one that reaches Mobi.
         let sent = null, lastErr = null;
         if (all.length) {
-          const tested = await Promise.all(all.map(async (p) => { const r = await proxyLib.testProxy({ ...p }, 4000).catch(() => ({ ok: false })); return { p, ok: r.ok, ms: r.ms || 99999 }; }));
-          const good = tested.filter((x) => x.ok).sort((x, y) => x.ms - y.ms).slice(0, 4);
-          for (const g of good) {
-            const a = new proxyLib.ProxyAgent({ ...g.p });
-            try { sent = await mt.sendCode(email, device, a); agent = a; break; } catch (e) { lastErr = e; }
+          const mem = lastGoodProxy();
+          const mine = mem && pc.proxies.find((p) => proxyLib.keyOf(p) === mem);
+          if (mine) {
+            const a = new proxyLib.ProxyAgent({ ...mine });
+            try { sent = await mt.sendCode(email, device, a); agent = a; } catch (e) { lastErr = e; }
+          }
+          if (!sent) {
+            const tested = await Promise.all(all.filter((p) => !mine || proxyLib.keyOf(p) !== mem).map(async (p) => { const r = await proxyLib.testProxy({ ...p }, 4000).catch(() => ({ ok: false })); return { p, ok: r.ok, ms: r.ms || 99999 }; }));
+            const good = tested.filter((x) => x.ok).sort((x, y) => x.ms - y.ms).slice(0, 4);
+            for (const g of good) {
+              const a = new proxyLib.ProxyAgent({ ...g.p });
+              try { sent = await mt.sendCode(email, device, a); agent = a; setLastGoodProxy(proxyLib.keyOf(g.p)); break; } catch (e) { lastErr = e; }
+            }
           }
           if (!sent && pc.fallbackDirect === false) throw new Error(`None of the proxies could reach Mobi${lastErr ? ' (' + lastErr.message + ')' : ''}. Test and clean your proxies in Settings.`);
         }
