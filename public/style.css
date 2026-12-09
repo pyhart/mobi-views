@@ -63,7 +63,7 @@ b, strong { font-weight: 600; }
 :root[data-theme="dark"] .logo { background: none; border-radius: 0; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .logo { background: none; border-radius: 0; } }
 .logo canvas.ryan { width: 100%; height: 100%; display: block; will-change: transform; }
-.logo-xl { height: 150px; margin: 0 auto 14px; }
+.logo-xl { height: 200px; margin: 0 auto 14px; }
 .avatar { display: inline-grid; place-items: center; border-radius: 50%; overflow: hidden; background: linear-gradient(135deg, #c9c9ce, #8e8e93); color: #fff; font-weight: 600; flex: none; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
 .avatar.sm { width: 32px; height: 32px; font-size: 14px; }
@@ -384,14 +384,14 @@ input[type="text"], input[type="email"], input[type="password"], input[type="num
 
 /* ---- desktop + tablet: sidebar ---- */
 @media (min-width: 721px) {
-  :root { --side-w: 84px; }
+  :root { --side-w: 108px; }
   .app { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); }
   .app:not(.hidden) { display: grid; }
   .app-main > .nav, .bar { display: none; }
   .side { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 0; height: 100dvh; padding: 14px 12px; background: var(--side); color: var(--side-ink); overflow: hidden; align-items: stretch; }
   .dock { display: flex; }
   .side-brand { display: flex; align-items: center; gap: 10px; padding: 4px 4px; color: #fff; text-decoration: none; font-size: 16px; letter-spacing: -0.02em; white-space: nowrap; }
-  .side-brand .logo { height: 50px; background: none; border-radius: 0; }
+  .side-brand .logo { height: 70px; background: none; border-radius: 0; }
   .side-brand b { font-weight: 700; }
   .side-search { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 10px; border-radius: 10px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); color: var(--side-dim); font-size: 13px; transition: background .2s, color .2s; }
   .side-search:hover { background: rgba(255,255,255,.09); color: var(--side-ink); }
@@ -428,7 +428,8 @@ input[type="text"], input[type="email"], input[type="password"], input[type="num
 }
 @media (min-width: 1024px) {
   :root { --side-w: 240px; }
-  .side-brand .logo { height: 58px; }
+  .side-brand .logo { height: 92px; }
+  .side-brand { font-size: 26px; gap: 14px; }
   .page { padding: 32px 36px 96px; }
 }
 
@@ -437,10 +438,11 @@ input[type="text"], input[type="email"], input[type="password"], input[type="num
   body { font-size: 15px; }
   .nav { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; border-bottom: 0; transition: box-shadow .25s, background .25s; }
   .nav.scrolled { background: var(--card); box-shadow: 0 1px 0 var(--line), 0 8px 20px rgba(16, 24, 40, .06); }
-  .nav-inner { height: 64px; padding: 0 14px 0 12px; gap: 10px; }
+  .nav-inner { height: 80px; padding: 0 14px 0 8px; gap: 8px; }
   .app-main > .nav .brand { display: flex; }
   .app-main > .nav .brand-name { display: none; }
-  .nav .logo { height: 52px; }
+  .nav .logo { height: 68px; }
+  .bar-title { font-size: 24px !important; }
   .bar-title { display: block; font-size: 21px; font-weight: 600; letter-spacing: -0.02em; margin: 0; flex: 1; }
   .avatar-btn { display: block; }
   .avatar.sm { width: 36px; height: 36px; }

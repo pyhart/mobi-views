@@ -3,7 +3,7 @@
    it blinks now and then, and when nobody is moving it glances around by itself. */
 (function () {
   const BASE = '/assets/ryan/';
-  const W = 680, H = 580, SCALE = 0.5;
+  const W = 680, H = 580;
   const EYES = [
     { img: 'eyeL', x: 204, y: 273, w: 78, h: 47, mx: 9, my: 6 },
     { img: 'eyeR', x: 383, y: 286, w: 80, h: 39, mx: 14, my: 9 }
@@ -14,25 +14,48 @@
     const i = new Image(); i.onload = () => ok(); i.onerror = () => ok(); i.src = BASE + n + '.png'; imgs[n] = i;
   })));
 
+  // Thin lines vanish when a big picture is shrunk in one step, so keep half-size copies (a mip chain) and draw from the closest one.
+  const mips = {};
+  function buildMips() {
+    for (const n of ['base', 'eyeL', 'eyeR']) {
+      const chain = [imgs[n]];
+      for (let i = 1; i < 4; i++) {
+        const p = chain[i - 1], c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(p.width / 2)); c.height = Math.max(1, Math.round(p.height / 2));
+        const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(p, 0, 0, c.width, c.height);
+        chain.push(c);
+      }
+      mips[n] = chain;
+    }
+  }
+  const pick = (n, k) => mips[n][Math.max(0, Math.min(3, Math.floor(Math.log2(1 / k))))];
+  const dpr = () => Math.min(3, window.devicePixelRatio || 1);
+
   const logos = [];
   let mouse = null, lastMove = 0, raf = 0;
 
   function make(host) {
     const c = document.createElement('canvas');
-    c.width = W * SCALE; c.height = H * SCALE; c.className = 'ryan'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Ryan Jr');
+    c.width = W / 2; c.height = H / 2; c.className = 'ryan'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Ryan Jr');
     host.textContent = ''; host.appendChild(c);
     const L = { c, ctx: c.getContext('2d'), gx: 0, gy: 0, tx: 0, ty: 0, hx: 0, hy: 0, blink: 0, blinkAt: 0, nextBlink: performance.now() + 1500 + Math.random() * 2500, nextLook: 0, look: null };
     logos.push(L); draw(L); return L;
   }
 
+  function fit(L) {                                       // canvas pixels = the size it is shown at, so nothing is resampled again
+    const w = Math.round(L.c.clientWidth * dpr()), h = Math.round(L.c.clientHeight * dpr());
+    if (w > 8 && (L.c.width !== w || L.c.height !== h)) { L.c.width = w; L.c.height = h; }
+  }
   function draw(L) {
-    const x = L.ctx; x.clearRect(0, 0, L.c.width, L.c.height);
-    x.save(); x.scale(SCALE, SCALE);
-    x.drawImage(imgs.base, 0, 0);
+    fit(L);
+    const x = L.ctx, k = L.c.width / W;
+    x.clearRect(0, 0, L.c.width, L.c.height);
+    x.save(); x.scale(k, k); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+    x.drawImage(pick('base', k), 0, 0, W, H);
     const sq = 1 - 0.92 * L.blink;                       // 1 = open, ~0.08 = shut
     for (const e of EYES) {
       const cx = e.x + e.w / 2 + L.gx * e.mx, cy = e.y + e.h / 2 + L.gy * e.my;
-      x.drawImage(imgs[e.img], cx - e.w / 2, cy - (e.h * sq) / 2, e.w, e.h * sq);
+      x.drawImage(pick(e.img, k), cx - e.w / 2, cy - (e.h * sq) / 2, e.w, e.h * sq);
     }
     x.restore();
     L.c.style.transform = `translate(${L.hx * 2.2}px, ${L.hy * 1.6}px) rotate(${L.hx * 2.5}deg)`;
@@ -77,9 +100,11 @@
   window.addEventListener('pointermove', (e) => { mouse = { x: e.clientX, y: e.clientY }; lastMove = performance.now(); kick(); }, { passive: true });
   window.addEventListener('pointerdown', (e) => { mouse = { x: e.clientX, y: e.clientY }; lastMove = performance.now(); kick(); }, { passive: true });
   document.addEventListener('visibilitychange', kick);
+  window.addEventListener('resize', () => { logos.forEach(draw); });
 
   window.initRyan = function () {
     loaded.then(() => {
+      if (!mips.base) buildMips();
       document.querySelectorAll('.logo').forEach((h) => { if (!h.querySelector('canvas.ryan')) make(h); });
       kick();
     });
