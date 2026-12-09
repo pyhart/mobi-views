@@ -59,10 +59,12 @@ b, strong { font-weight: 600; }
 .mono { font-family: var(--mono); font-size: 14px; }
 
 /* ---------- logo / avatar ---------- */
-.logo { height: 46px; aspect-ratio: 680 / 580; flex: none; display: block; background: #0a0a0c; border-radius: 14px; }
-:root[data-theme="dark"] .logo { background: none; border-radius: 0; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .logo { background: none; border-radius: 0; } }
+.logo { height: 46px; aspect-ratio: 680 / 580; flex: none; display: block; background: none; }
 .logo canvas.ryan { width: 100%; height: 100%; display: block; will-change: transform; }
+/* Light theme: the cat is white, so flip it to black ink. The page behind it shows through, no tile. */
+:root[data-theme="light"] .logo canvas.ryan { filter: invert(1); }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .logo canvas.ryan { filter: invert(1); } }
+.side-brand .logo canvas.ryan { filter: none !important; }   /* the sidebar is dark in every theme */
 .logo-xl { height: 200px; margin: 0 auto 14px; }
 .avatar { display: inline-grid; place-items: center; border-radius: 50%; overflow: hidden; background: linear-gradient(135deg, #c9c9ce, #8e8e93); color: #fff; font-weight: 600; flex: none; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
@@ -391,7 +393,7 @@ input[type="text"], input[type="email"], input[type="password"], input[type="num
   .side { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 0; height: 100dvh; padding: 14px 12px; background: var(--side); color: var(--side-ink); overflow: hidden; align-items: stretch; }
   .dock { display: flex; }
   .side-brand { display: flex; align-items: center; gap: 10px; padding: 4px 4px; color: #fff; text-decoration: none; font-size: 16px; letter-spacing: -0.02em; white-space: nowrap; }
-  .side-brand .logo { height: 70px; background: none; border-radius: 0; }
+  .side-brand .logo { height: 70px; }
   .side-brand b { font-weight: 700; }
   .side-search { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 10px; border-radius: 10px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); color: var(--side-dim); font-size: 13px; transition: background .2s, color .2s; }
   .side-search:hover { background: rgba(255,255,255,.09); color: var(--side-ink); }
