@@ -230,6 +230,8 @@ async function info() {
     s.body = await syncKukuSession(s.body);
     if (!s.body.loggedIn) { out.problem = 'kuku is not logged in. Log in once in the Chrome window (solve the captcha there). It is then kept for your other computers.'; return out; }
     const who = await call('/api/account').catch(() => null);
+    // Keep the logged-in kuku account's ID and password in your database too, so any computer can use it.
+    if (who && who.status === 200 && who.body.id && who.body.password && passwordOf(who.body.id) !== who.body.password) { try { rememberMailbox(who.body.id, who.body.password); } catch {} }
     if (who && who.status === 200 && who.body.id) { out.account = { id: who.body.id, recovery: who.body.recovery || '', twofa: who.body.twofa || '' }; out.box = who.body.id; if (c.box !== who.body.id) saveSettings({ box: who.body.id }); }
     const d = await call('/api/domains');
     out.domains = d.body.domains || [];

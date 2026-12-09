@@ -201,7 +201,7 @@ Your accounts, mailboxes and settings are also saved to MongoDB under your licen
 
 kuku.lu asks for a captcha, so a person has to pass it once. I let the person do that in a real Chrome window, one time, on any computer with a screen. After that I save that logged-in session (its cookies) and the app talks to kuku with plain web requests. No browser is needed any more, so it can run in Termux on a phone.
 
-The saved session is kept in your database under your license, so your other computers and your phone pick it up by themselves. If kuku ever stops accepting it, open Chrome again, log in once more, and a new copy is saved.
+The kuku account's own ID and password are saved in your database too, so you can log in to it on any computer. The saved session is kept in your database under your license, so your other computers and your phone pick it up by themselves. If kuku ever stops accepting it, open Chrome again, log in once more, and a new copy is saved.
 
 In Termux:
 
