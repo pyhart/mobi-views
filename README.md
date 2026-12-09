@@ -9,7 +9,7 @@ Mobi signs every API call, so you can't just point `curl` at their server. The s
 ## What you need
 
 - [Node.js](https://nodejs.org) 18 or newer.
-- A license key. It is checked against MongoDB. The app connects to it for you (see *Use it on another computer*), or reads `MONGO_URI`. Keys are made with `node license-admin.js create "Your name"`.
+- A license key. It is checked against MongoDB. The app connects to it for you (see *Use it on another computer*), or reads `MONGO_URI`. Keys are made, switched off and unlocked only by the owner, with their own tool that is not part of this repo.
 - Nothing else. The [instaddr](https://github.com/pyhart/instaddr) helper (it makes the throwaway kuku mailboxes) is inside this project in the `instaddr` folder, and `npm start` starts it too. It also lives in its own repo so other projects can use it. Kuku needs Chrome, Chromium or Edge only for the first login. After that no browser is needed.
 
 ## Run it
@@ -66,7 +66,7 @@ It asks for your app ID and password, then stores the database address in your o
 
 Not synced on purpose: your run history, and the theme (each device keeps its own).
 
-Your license key is saved in the database with your login. Sign in on any computer and it is used straight away, and the app only asks for a key if there is none yet. A key works on one computer at a time, so signing in on a new computer moves the key there, and the computer you left stops until you sign in on it again. If the key expired, paste a new one in **Settings > License**. It is saved for next time. A person added by the admin uses the admin's key.
+Your license key is saved in the database with your login, so on another computer it is filled in for you and the app only asks for a key if there is none yet. A key is locked to the first computer that uses it. This app cannot unlock it. If you move to a new computer, ask the owner to reset the lock. If the key expired, paste a new one in **Settings > License**. A person added by the admin uses the admin's key, and only the admin can see it.
 
 ## Use it from anywhere (mobi-suite.pages.dev)
 
@@ -137,7 +137,7 @@ npm run online
 Tips:
 - Turn off sleep for that PC. On Windows: Settings > System > Power > Screen and sleep > set "Sleep" to Never. On Mac: System Settings > Battery or Energy > prevent sleep. On Linux, `sudo systemctl mask sleep.target`.
 - Run it on only one PC at a time.
-- The license follows your login. Signing in on a computer moves the key to it, so only one computer works at a time.
+- The license key is locked to one computer. Only the owner can reset that lock.
 - If that PC is off, the website says "Your main computer is offline" and tries again by itself.
 - To clean a PC, run `npm run remove`.
 
@@ -263,7 +263,6 @@ node cli.js --episode 884700 --views 100 --processes 20
 | `mt.js` | Talks to Mobi: signing, login, search, read, register, profile and avatar upload |
 | `auth.js` | The app login: ID and password, signed session cookie |
 | `license.js` | Checks your license key against MongoDB |
-| `license-admin.js` | Makes, lists, resets and turns off license keys |
 | `cloud.js` | Saves accounts, mailboxes and settings to MongoDB |
 | `accounts.js` | Your Mobi accounts: logins, creating, editing a profile |
 | `mailbox.js` | Talks to instaddr: mailboxes and codes |

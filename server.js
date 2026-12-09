@@ -432,7 +432,9 @@ const server = http.createServer(async (req, res) => {
 
     /* ---------------- license (managed from Settings) ---------------- */
     if (url.pathname === '/api/license/key' && req.method === 'GET') {
-      return json(res, 200, { key: license.savedKey() });
+      // only the admin may see the key; everyone else gets a hidden version
+      const k = license.savedKey() || '';
+      return json(res, 200, { key: auth.isAdmin(auth.who(req)) ? k : (k ? k.slice(0, 4) + '…' + k.slice(-3) : '') });
     }
     if (url.pathname === '/api/license' && req.method === 'GET') {
       await license.isValid();

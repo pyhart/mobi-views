@@ -156,7 +156,7 @@ async function restoreLicense(id) {
     const key = (u && u.licenseKey) || ((await users.findOne({ role: 'admin' })) || {}).licenseKey;
     if (!key) return false;
     if (license.savedKey() && await license.isValid()) return false;   // this computer already has a working key
-    const r = await license.activate(key, { takeover: true });
+    const r = await license.activate(key);
     return Boolean(r && r.ok);
   } catch { return false; }
 }
