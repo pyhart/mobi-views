@@ -571,6 +571,24 @@ $('proxyTest').onclick = async () => {
   }
 };
 
+function showCleanBar(j) {
+  const box = $('proxyProg');
+  box.classList.remove('hidden');
+  const pct = j.total ? Math.round((j.done / j.total) * 100) : 0;
+  box.querySelector('.pp-fill').style.width = pct + '%';
+  const t = (s) => (s >= 60 ? Math.floor(s / 60) + 'm ' + (s % 60) + 's' : s + 's');
+  box.querySelector('.pp-text').textContent = `${j.done} of ${j.total} tested · ${pct}% · ${t(j.elapsedSec || 0)} so far` + (j.running && j.etaSec ? ` · about ${t(j.etaSec)} left` : '');
+}
+function finishClean(r) {
+  renderProxyResults((r.results || []).map((x) => ({ ...x, error: x.ok ? '' : x.error })));
+  if (!r.results || !r.results.length) toast('Add some proxies first.');
+  else if (r.none) toast('None worked, so nothing was removed. Check your internet and try again.', 5000);
+  else {
+    $('proxyList').value = (r.proxies || []).join('\n');
+    $('proxyCount').textContent = r.count;
+    toast(`Kept ${r.kept}, removed ${r.removed}`);
+  }
+}
 $('proxyClean').onclick = async () => {
   const btn = $('proxyClean');
   const label = btn.textContent;
@@ -578,16 +596,18 @@ $('proxyClean').onclick = async () => {
   btn.textContent = 'Testing 3 times…';
   $('proxyResults').classList.add('hidden');
   try {
-    const r = await post('/api/proxy/clean', { text: $('proxyList').value });
-    renderProxyResults((r.results || []).map((x) => ({ ...x, error: x.ok ? '' : x.error })));
-    if (!r.results || !r.results.length) toast('Add some proxies first.');
-    else if (r.none) toast('None worked, so nothing was removed. Check your internet and try again.', 5000);
-    else {
-      $('proxyList').value = (r.proxies || []).join('\n');
-      $('proxyCount').textContent = r.count;
-      toast(`Kept ${r.kept}, removed ${r.removed}`);
-    }
+    const st = await post('/api/proxy/clean', { text: $('proxyList').value });
+    if (!st.started) { finishClean(st.result || {}); return; }
+    let j;
+    do {
+      await new Promise((ok) => setTimeout(ok, 700));
+      j = await api('/api/proxy/clean/status');
+      showCleanBar(j);
+    } while (j.running);
+    if (j.error) throw new Error(j.error);
+    finishClean(j.result || {});
   } catch (err) { toast(err.message); } finally {
+    $('proxyProg').classList.add('hidden');
     btn.disabled = false;
     btn.textContent = label;
   }

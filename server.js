@@ -336,6 +336,7 @@ function serveStatic(res, urlPath, req) {
   fs.createReadStream(full).pipe(res);
 }
 
+let proxyJob = { running: false, done: 0, total: 0, startedAt: 0, endedAt: 0, result: null, error: '' };
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
 
@@ -651,21 +652,32 @@ const server = http.createServer(async (req, res) => {
     }
 
     // Best of 3 with early stop: keep a proxy if it works twice, drop it if it fails twice.
+    // Test and clean runs in the background so the page can show a progress bar.
+    if (req.method === 'GET' && url.pathname === '/api/proxy/clean/status') {
+      const j = proxyJob;
+      const elapsed = j.startedAt ? (j.running ? Date.now() : j.endedAt) - j.startedAt : 0;
+      const eta = j.running && j.done > 0 ? Math.round(((elapsed / j.done) * (j.total - j.done)) / 1000) : 0;
+      return json(res, 200, { running: j.running, done: j.done, total: j.total, elapsedSec: Math.round(elapsed / 1000), etaSec: eta, result: j.running ? null : j.result, error: j.error });
+    }
     if (req.method === 'POST' && url.pathname === '/api/proxy/clean') {
       const body = await readBody(req);
       const c = loadProxyConfig();
       const list = typeof body.text === 'string' && body.text.trim() ? parseProxyText(body.text).list : c.proxies;
-      if (!list.length) return json(res, 200, { results: [], kept: 0, removed: 0 });
-      const out = await proxyLib.cleanAll(list.map((p) => ({ ...p })));
-      const results = list.map((p, i) => ({ proxy: proxyLabel(p), ok: out[i].ok, passed: out[i].passed, ms: out[i].ms, proto: out[i].proto, error: out[i].error }));
-      // Fastest first, so the best proxies are used first and sit at the top of the list.
-      const ranked = list.map((p, i) => ({ p, r: results[i] })).filter((x) => x.r.ok).sort((a, b) => a.r.ms - b.r.ms);
-      const keep = ranked.map((x) => x.p);
-      results.sort((a, b) => (b.ok - a.ok) || (a.ms - b.ms));
-      // Never wipe the list because of one bad moment (for example the internet dropped): keep it and say so.
-      if (!keep.length) return json(res, 200, { results, kept: 0, removed: 0, none: true, proxies: list.map(proxyLabel), count: list.length });
-      saveProxyConfig({ ...c, proxies: keep });
-      return json(res, 200, { results, kept: keep.length, removed: list.length - keep.length, proxies: keep.map(proxyLabel), count: keep.length });
+      if (!list.length) return json(res, 200, { started: false, result: { results: [], kept: 0, removed: 0 } });
+      if (proxyJob.running) return json(res, 409, { error: 'A proxy test is already running.' });
+      proxyJob = { running: true, done: 0, total: list.length, startedAt: Date.now(), endedAt: 0, result: null, error: '' };
+      const job = proxyJob;
+      proxyLib.cleanAll(list.map((p) => ({ ...p })), { onProgress: (d) => { job.done = d; } }).then((out) => {
+        const results = list.map((p, i) => ({ proxy: proxyLabel(p), ok: out[i].ok, passed: out[i].passed, ms: out[i].ms, proto: out[i].proto, error: out[i].error }));
+        // Fastest first, so the best proxies are used first and sit at the top of the list.
+        const ranked = list.map((p, i) => ({ p, r: results[i] })).filter((x) => x.r.ok).sort((x, y) => x.r.ms - y.r.ms);
+        const keep = ranked.map((x) => x.p);
+        results.sort((x, y) => (y.ok - x.ok) || (x.ms - y.ms));
+        // Never wipe the list because of one bad moment (for example the internet dropped): keep it and say so.
+        if (!keep.length) job.result = { results, kept: 0, removed: 0, none: true, proxies: list.map(proxyLabel), count: list.length };
+        else { saveProxyConfig({ ...loadProxyConfig(), proxies: keep }); job.result = { results, kept: keep.length, removed: list.length - keep.length, proxies: keep.map(proxyLabel), count: keep.length }; }
+      }).catch((e) => { job.error = e.message; }).finally(() => { job.running = false; job.endedAt = Date.now(); });
+      return json(res, 200, { started: true, total: list.length });
     }
 
     if (req.method === 'POST' && url.pathname === '/api/proxy/test') {

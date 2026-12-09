@@ -373,9 +373,9 @@ async function testAll(proxies, concurrency = 12) {
 
 // Best of 3, but stop as soon as the answer is clear: pass+pass keeps it, fail+fail drops it,
 // and only a split result needs the third test. Many proxies are tested at the same time.
-async function cleanAll(proxies, { concurrency = 60, timeout = 5000 } = {}) {
+async function cleanAll(proxies, { concurrency = 60, timeout = 5000, onProgress } = {}) {
   const out = new Array(proxies.length);
-  let next = 0;
+  let next = 0, finished = 0;
   async function lane() {
     while (next < proxies.length) {
       const i = next++;
@@ -386,6 +386,8 @@ async function cleanAll(proxies, { concurrency = 60, timeout = 5000 } = {}) {
         if (r.ok) { pass++; ms += r.ms; } else { fail++; error = r.error || error; }
       }
       out[i] = { ok: pass >= 2, passed: pass, tests: pass + fail, ms: pass ? Math.round(ms / pass) : 0, proto: p.detected, error: pass >= 2 ? undefined : (error || 'did not work') };
+      finished++;
+      if (onProgress) { try { onProgress(finished, proxies.length); } catch {} }
     }
   }
   await Promise.all(Array.from({ length: Math.min(concurrency, proxies.length) }, lane));

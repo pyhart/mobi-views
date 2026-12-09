@@ -645,3 +645,8 @@ body, .card, .appbar, .side, .dock { transition: background-color .3s ease, bord
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-delay: 0s !important; transition-duration: .001ms !important; }
 }
+
+.proxy-prog { padding: 4px 18px 14px; display: grid; gap: 8px; }
+.pp-track { height: 8px; border-radius: 99px; background: var(--fill); overflow: hidden; }
+.pp-fill { height: 100%; width: 0; border-radius: 99px; background: var(--ink); transition: width .5s var(--ease, ease); }
+.pp-text { color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }
