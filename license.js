@@ -73,7 +73,7 @@ const MESSAGES = {
   db_unreachable: 'Could not reach the license database. Check the internet connection.'
 };
 
-async function check(key, { log = false } = {}) {
+async function check(key, { log = false, takeover = false } = {}) {
   key = String(key || '').trim();
   if (!key) return { ok: false, code: 'key_required' };
   let d;
@@ -87,7 +87,11 @@ async function check(key, { log = false } = {}) {
   const me = hwid();
   const updates = {};
   if (!lic.hwid) { updates.hwid = me; lic.hwid = me; }
-  else if (lic.hwid !== me) return { ok: false, code: 'hwid_mismatch' };
+  else if (lic.hwid !== me) {
+    // Signing in with the account the key belongs to moves the key to this computer. The other one stops until it signs in again.
+    if (!takeover) return { ok: false, code: 'hwid_mismatch' };
+    updates.hwid = me; lic.hwid = me;
+  }
 
   const now = new Date();
   let expiry = lic.expiresAt ? new Date(lic.expiresAt) : null;
@@ -133,8 +137,8 @@ async function isValid() {
   return state.valid;
 }
 
-async function activate(key) {
-  const r = await check(key, { log: true });
+async function activate(key, opts = {}) {
+  const r = await check(key, { log: true, takeover: Boolean(opts.takeover) });
   if (!r.ok) return { ok: false, code: r.code, message: MESSAGES[r.code] || r.code };
   writeCfg({ ...readCfg(), key: String(key).trim() });
   state = { valid: false, checkedAt: 0 };

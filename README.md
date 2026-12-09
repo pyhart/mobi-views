@@ -66,7 +66,7 @@ It asks for your app ID and password, then stores the database address in your o
 
 Not synced on purpose: your run history, and the theme (each device keeps its own).
 
-A license key works on one computer at a time. To move it, free it with `node license-admin.js reset <key>`. If it expired, paste a new key in **Settings > License**. The new key is saved with your login too.
+Your license key is saved in the database with your login. Sign in on any computer and it is used straight away, and the app only asks for a key if there is none yet. A key works on one computer at a time, so signing in on a new computer moves the key there, and the computer you left stops until you sign in on it again. If the key expired, paste a new one in **Settings > License**. It is saved for next time. A person added by the admin uses the admin's key.
 
 ## Use it from anywhere (mobi-suite.pages.dev)
 
@@ -137,7 +137,7 @@ npm run online
 Tips:
 - Turn off sleep for that PC. On Windows: Settings > System > Power > Screen and sleep > set "Sleep" to Never. On Mac: System Settings > Battery or Energy > prevent sleep. On Linux, `sudo systemctl mask sleep.target`.
 - Run it on only one PC at a time.
-- A license key works on one computer, so use the key on that PC. To move it, run `node license-admin.js reset <key>` first.
+- The license follows your login. Signing in on a computer moves the key to it, so only one computer works at a time.
 - If that PC is off, the website says "Your main computer is offline" and tries again by itself.
 - To clean a PC, run `npm run remove`.
 

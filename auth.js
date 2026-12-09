@@ -150,11 +150,13 @@ async function saveLicenseKey(id, key) {
 async function restoreLicense(id) {
   try {
     const d = await license.db();
-    const u = await d.collection('mobi_users').findOne({ id: norm(id) });
-    const key = u && u.licenseKey;
-    if (!key || license.savedKey() === key) return false;
+    const users = d.collection('mobi_users');
+    const u = await users.findOne({ id: norm(id) });
+    // your own key, or the admin's key when you have none of your own
+    const key = (u && u.licenseKey) || ((await users.findOne({ role: 'admin' })) || {}).licenseKey;
+    if (!key) return false;
     if (license.savedKey() && await license.isValid()) return false;   // this computer already has a working key
-    const r = await license.activate(key);
+    const r = await license.activate(key, { takeover: true });
     return Boolean(r && r.ok);
   } catch { return false; }
 }
