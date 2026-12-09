@@ -197,6 +197,21 @@ That page shows the account in use right now: its ID, password (hidden until you
 
 Your accounts, mailboxes and settings are also saved to MongoDB under your license, so a new computer gets them back.
 
+## kuku without a browser (phones, Termux, servers)
+
+kuku.lu asks for a captcha, so a person has to pass it once. I let the person do that in a real Chrome window, one time, on any computer with a screen. After that I save that logged-in session (its cookies) and the app talks to kuku with plain web requests. No browser is needed any more, so it can run in Termux on a phone.
+
+The saved session is kept in your database under your license, so your other computers and your phone pick it up by themselves. If kuku ever stops accepting it, open Chrome again, log in once more, and a new copy is saved.
+
+In Termux:
+
+```bash
+pkg install nodejs git
+git clone https://github.com/pyhart/mobi-views.git && cd mobi-views && npm install && npm run online
+```
+
+If kuku is not logged in anywhere yet, log in once on a computer with Chrome (**Settings > Mailbox account (kuku)**). mail.tm never needs any of this.
+
 ## Clean your proxy list
 
 In **Settings > Proxies**, press **Test and clean**. It is best of 3, but it stops early: a proxy that works twice stays, a proxy that fails twice is removed, and only a split result gets a third test. Many proxies are tested at the same time, so 300 to 400 take under a minute. The proxies that stay are sorted by speed, fastest at the top, and saved in that order. Removed proxies are saved out of the list. If every proxy fails (for example your internet dropped), nothing is removed.

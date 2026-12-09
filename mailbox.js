@@ -39,6 +39,31 @@ async function call(p, opt = {}, ms = 15000) {
   return { status: r.status, body };
 }
 
+// The kuku login follows you: a person logs in once (captcha and all) in Chrome on one computer, the cookies are kept
+// in your database, and any other computer, a phone in Termux included, picks them up and needs no browser.
+let lastSessionPush = 0, lastSessionPull = 0;
+async function syncKukuSession(st) {
+  try {
+    const cloud = require('./cloud');
+    if (st.loggedIn && st.mode === 'chrome' && Date.now() - lastSessionPush > 300000) {
+      lastSessionPush = Date.now();
+      const r = await call('/api/session/export');
+      if (r.status === 200 && r.body.cookies) { cloud.markReady('kukusession'); await cloud.pushNow('kukusession', [r.body], () => 'main'); }
+      return st;
+    }
+    if (!st.loggedIn && Date.now() - lastSessionPull > 60000) {
+      lastSessionPull = Date.now();
+      const saved = (await cloud.pull('kukusession'))[0];
+      if (saved && saved.cookies) {
+        await call('/api/session/import', { method: 'POST', body: JSON.stringify(saved) });
+        const again = await call('/api/status');
+        if (again.status === 200) return again.body;
+      }
+    }
+  } catch {}
+  return st;
+}
+
 const DEFAULTS = { prefix: 'cindrella029', next: 1, off: [], last: '', box: '', proxy: true, randomProfile: true, provider: 'kuku', blocked: [] };
 function config() {
   let c = {};
@@ -202,7 +227,8 @@ async function info() {
   try {
     const s = await call('/api/status');
     if (s.status !== 200) throw new Error('instaddr refused the request (API key needed? set INSTADDR_KEY)');
-    if (!s.body.loggedIn) { out.problem = 'instaddr is running but not logged in. Open its page and log in in the Chrome window.'; return out; }
+    s.body = await syncKukuSession(s.body);
+    if (!s.body.loggedIn) { out.problem = 'kuku is not logged in. Log in once in the Chrome window (solve the captcha there). It is then kept for your other computers.'; return out; }
     const who = await call('/api/account').catch(() => null);
     if (who && who.status === 200 && who.body.id) { out.account = { id: who.body.id, recovery: who.body.recovery || '', twofa: who.body.twofa || '' }; out.box = who.body.id; if (c.box !== who.body.id) saveSettings({ box: who.body.id }); }
     const d = await call('/api/domains');

@@ -1,19 +1,78 @@
 // The InstAddr (m.kuku.lu) calls, all run inside the real Chrome page so they carry your login.
-const { Page } = require('./browser');
+const fs = require('fs');
+const path = require('path');
+const { Page, SITE } = require('./browser');
 
 let page = null;
 let csrf = '';
 
+/* ---- Session mode ----
+   A person solves the captcha and logs in once in the Chrome window. The cookies of that session are saved in
+   .session.json. When Chrome is not running (a phone in Termux, a server), the same cookies are used with plain
+   HTTP, so no browser is needed. If kuku stops accepting them, open Chrome again, log in, and it saves a fresh copy. */
+const SESSION_FILE = path.join(__dirname, '.session.json');
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const readSession = () => { try { const s = JSON.parse(fs.readFileSync(SESSION_FILE, 'utf8')); return s && s.cookies && s.cookies.cookie_sessionhash ? s : null; } catch { return null; } };
+const writeSession = (s) => fs.writeFileSync(SESSION_FILE, JSON.stringify({ ...s, savedAt: Date.now() }));
+
+class WebPage {
+  constructor(s) { this.isWeb = true; this.closed = false; this.ua = s.ua || UA; this.jar = { ...s.cookies }; }
+  cookie(name) { return this.jar[name] || ''; }
+  setCookie(name, value) { this.jar[name] = value; this.save(); }
+  save() { try { writeSession({ ua: this.ua, cookies: this.jar }); } catch {} }
+  async fetch(url, { method = 'GET', body = null, headers = {} } = {}) {
+    const cookie = Object.entries(this.jar).map(([k, v]) => `${k}=${v}`).join('; ');
+    const r = await fetch(url.startsWith('http') ? url : SITE + url, { method, body, headers: { 'user-agent': this.ua, 'accept-language': 'en-US,en;q=0.9', cookie, ...headers }, signal: AbortSignal.timeout(20000) });
+    let changed = false;
+    for (const c of (r.headers.getSetCookie ? r.headers.getSetCookie() : [])) {
+      const [kv] = c.split(';'); const i = kv.indexOf('=');
+      if (i > 0) { this.jar[kv.slice(0, i).trim()] = kv.slice(i + 1); changed = true; }
+    }
+    if (changed) this.save();
+    return { status: r.status, text: await r.text() };
+  }
+}
+
+async function chromeIsUp() {
+  try { await fetch(`http://127.0.0.1:${Number(process.env.IA_DEBUG_PORT || 9333)}/json/list`, { signal: AbortSignal.timeout(1500) }); return true; } catch { return false; }
+}
+
 async function getPage() {
   if (page && !page.closed) return page;
+  // Chrome running: use it. Not running but a saved session exists: plain HTTP. Otherwise open Chrome so a person can log in.
+  if (!(await chromeIsUp())) {
+    const s = readSession();
+    if (s && process.env.IA_MODE !== 'chrome') { page = new WebPage(s); return page; }
+  }
   page = await Page.attach();
   return page;
+}
+
+// Copy the logged-in browser session to .session.json (called while Chrome is open).
+let lastExport = 0;
+async function exportSession(force) {
+  const p = await getPage();
+  if (p.isWeb) return readSession();
+  if (!force && Date.now() - lastExport < 60000) return readSession();
+  const all = (await p.send('Network.getAllCookies')).cookies.filter((c) => /kuku\.lu$/.test(c.domain.replace(/^\./, '')));
+  const cookies = {}; for (const c of all) cookies[c.name] = c.value;
+  if (!cookies.cookie_sessionhash) return null;
+  lastExport = Date.now();
+  const s = { ua: await p.eval('navigator.userAgent'), cookies };
+  writeSession(s);
+  return s;
+}
+function importSession(s) {
+  if (!s || !s.cookies || !s.cookies.cookie_sessionhash) throw new Error('That is not a kuku session.');
+  writeSession({ ua: s.ua || UA, cookies: s.cookies });
+  if (page && page.isWeb) page = null;
+  csrf = '';
 }
 
 const qs = (o) => Object.entries(o).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v ?? '')}`).join('&');
 
 async function token(p) {
-  csrf = (await p.eval(`(document.cookie.match(/cookie_csrf_token=([^;]+)/)||[])[1]||''`)) || csrf;
+  csrf = (p.isWeb ? p.cookie('cookie_csrf_token') : await p.eval(`(document.cookie.match(/cookie_csrf_token=([^;]+)/)||[])[1]||''`)) || csrf;
   return csrf;
 }
 
@@ -44,10 +103,11 @@ const unhtml = (s) => String(s || '')
 async function status() {
   try {
     const p = await getPage();
-    const url = await p.eval('location.href');
+    const url = p.isWeb ? SITE + '/' : await p.eval('location.href');
     const r = await get('index._addrlist.php');
     const ok = r.status === 200 && r.text.includes('[OK]');
-    return { chrome: true, loggedIn: ok, url };
+    if (ok && !p.isWeb) exportSession().catch(() => {});
+    return { chrome: !p.isWeb, mode: p.isWeb ? 'session' : 'chrome', loggedIn: ok, url };
   } catch (e) {
     return { chrome: false, loggedIn: false, error: e.message };
   }
@@ -70,6 +130,7 @@ async function account() {
 // Switch the browser to another kuku session (what the site's own page does after a login).
 async function setSession(hash) {
   const p = await getPage();
+  if (p.isWeb) { p.setCookie('cookie_sessionhash', encodeURIComponent(hash)); csrf = ''; await p.fetch('/'); return; }
   await p.eval(`document.cookie='cookie_sessionhash='+encodeURIComponent(${JSON.stringify(hash)})+'; expires=Mon, 31-Dec-2029 23:59:59 GMT; domain=m.kuku.lu; path=/; Secure'; 1`);
   await p.send('Page.navigate', { url: 'https://m.kuku.lu/' });
   await new Promise((r) => setTimeout(r, 2500));
@@ -201,4 +262,4 @@ async function readMail(id, key) {
   };
 }
 
-module.exports = { status, account, login, logout, domains, listAddresses, createAddress, deleteAddresses, listMails, readMail, getPage };
+module.exports = { exportSession, importSession, status, account, login, logout, domains, listAddresses, createAddress, deleteAddresses, listMails, readMail, getPage };
