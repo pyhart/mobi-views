@@ -337,7 +337,7 @@ function serveStatic(res, urlPath, req) {
 }
 
 // One signup: mailbox -> Mobi code -> register -> save. Used by the single button and by the bulk run.
-async function createOne(body) {
+async function createOne(body, ctl) {
   const res = null;
   const json = (_r, status, data) => ({ status, body: data });
   let name = String(body.name || '').trim().toLowerCase();
@@ -381,6 +381,7 @@ async function createOne(body) {
     // A dead proxy must not stop the signup: try a few, then go direct if "fallback to direct" is on.
     const pc = loadProxyConfig();
     const all = (mailbox.config().proxy !== false && pc.proxies.length) ? pc.proxies.filter((p) => !coolingDown(proxyLib.keyOf(p))).sort(() => Math.random() - 0.5).slice(0, 8) : [];
+    if (ctl && ctl.stopped) throw new Error('Stopped.');
     const waiting = mailbox.waitOtp(email);                           // 2. start listening first
     waiting.catch(() => {});
     // First the proxy that worked last time (no testing). Only if that fails, test a few and pick one that reaches Mobi.
@@ -421,7 +422,8 @@ async function createOne(body) {
       if (refused) mailbox.markBlocked(dom);
       return json(res, 400, { ok: false, step, email, blocked: refused ? (domain || email.split('@')[1]) : '', message: refused ? `Mobi does not accept ${email.split('@')[1]}. It is now greyed out in Settings. Pick another domain.` : `Mobi would not send the code: ${sent.message || 'unknown reason'}` });
     }
-    const code = await waiting;                                       // 4. read the code from the mailbox
+    if (ctl && ctl.stopped) throw new Error('Stopped.');
+    const code = await (ctl ? Promise.race([waiting, ctl.wake.then(() => { throw new Error('Stopped.'); })]) : waiting);   // 4. read the code from the mailbox
     step = 'register';
     const reg = await mt.register(email, password, code, sent.device || device, agent); // 5. create the account
     if (!reg.ok) return json(res, 400, { ok: false, step, email, message: `Mobi rejected the signup: ${reg.message || 'unknown reason'}` });
@@ -453,7 +455,9 @@ async function runBulk(count, base) {
   let domain = base.domain, streak = 0;
   while (bulk.ok < count && bulk.attempts < count * 3 && !bulk.stop) {
     bulk.attempts++;
-    const out = await createOne({ domain, password: base.password });
+    const cur = createOne({ domain, password: base.password }, bulk.ctl).catch((e) => ({ body: { ok: false, message: e.message } }));
+    const out = await Promise.race([cur, bulk.ctl.wake.then(() => ({ body: { ok: false, message: 'Stopped.' } }))]);   // Stop ends the batch at once, even mid-signup
+    if (bulk.stop) break;
     if (out.body.ok) { bulk.ok++; streak = 0; bulk.last = out.body.email; bulk.error = ''; }
     else {
       bulk.fail++; streak++; bulk.error = out.body.message || 'It failed.';
@@ -929,7 +933,7 @@ const server = http.createServer(async (req, res) => {
       const eta = b.running && b.ok > 0 ? Math.round(((el / b.ok) * (b.total - b.ok)) / 1000) : 0;
       return json(res, 200, { running: b.running, total: b.total, ok: b.ok, fail: b.fail, last: b.last, error: b.error, stopping: b.stop && b.running, elapsedSec: Math.round(el / 1000), etaSec: eta });
     }
-    if (url.pathname === '/api/accounts/create/bulk/stop' && req.method === 'POST') { if (bulk.running) bulk.stop = true; return json(res, 200, { ok: true }); }
+    if (url.pathname === '/api/accounts/create/bulk/stop' && req.method === 'POST') { if (bulk.running) { bulk.stop = true; if (bulk.ctl) { bulk.ctl.stopped = true; bulk.ctl.fire(); } } return json(res, 200, { ok: true }); }
     if (url.pathname === '/api/accounts/create/bulk' && req.method === 'POST') {
       const body = await readBody(req);
       const count = Math.max(1, Math.min(200, Math.floor(Number(body.count) || 0)));
@@ -938,7 +942,8 @@ const server = http.createServer(async (req, res) => {
       const domain = String(body.domain || mailbox.config().last || '').trim().toLowerCase();
       if (!domain) return json(res, 400, { error: 'Pick a domain.' });
       if (body.password) { const pw = String(body.password); if (pw.length < 6) return json(res, 400, { error: 'Password must be at least 6 characters.' }); mailbox.setPassword(pw); }
-      bulk = { running: true, stop: false, total: count, ok: 0, fail: 0, attempts: 0, last: '', error: '', startedAt: Date.now(), endedAt: 0 };
+      const ctl = { stopped: false }; ctl.wake = new Promise((r) => { ctl.fire = r; });
+      bulk = { ctl, running: true, stop: false, total: count, ok: 0, fail: 0, attempts: 0, last: '', error: '', startedAt: Date.now(), endedAt: 0 };
       runBulk(count, { domain, password: mailbox.config().password }).catch((e) => { bulk.error = e.message; }).finally(() => { bulk.running = false; bulk.endedAt = Date.now(); });
       return json(res, 200, { started: true, total: count });
     }
