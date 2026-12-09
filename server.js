@@ -990,6 +990,19 @@ function lanAddresses() {
 }
 
 // Listen on 0.0.0.0 so the page is reachable from phones/other devices on the network.
+server.on('error', (e) => {
+  if (e.code === 'EADDRINUSE') {
+    console.log(`
+The app is already running on this computer (port ${PORT}).
+Open http://localhost:${PORT} in your browser.
+To restart it, close the other terminal window first, or stop it with:
+  Windows: Get-NetTCPConnection -LocalPort ${PORT} -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
+  Mac/Linux: kill $(lsof -ti :${PORT})
+`);
+    process.exit(0);
+  }
+  throw e;
+});
 server.listen(PORT, '0.0.0.0', () => {
   try { require('./relay').start({ port: PORT }); } catch (e) { console.error('relay:', e.message); }
   mailbox.ensureInstaddr().then((r) => { if (r === 'started') console.log('  instaddr started'); else if (r === 'missing') console.log('  instaddr folder not found: kuku account creation is off (see README)'); });
