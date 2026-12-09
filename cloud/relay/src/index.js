@@ -46,7 +46,7 @@ export class Hub extends DurableObject {
     }
     pc.send(JSON.stringify({ t: 're', id }));
     let m;
-    try { m = await Promise.race([meta, new Promise((_, no) => setTimeout(() => no(new Error('Your computer took too long to answer.')), 60000))]); }
+    try { m = await Promise.race([meta, new Promise((_, no) => setTimeout(() => no(new Error('Your computer took too long to answer.')), 95000))]); }
     catch (e) { this.pending.delete(id); return json(504, { error: e.message }); }
     const headers = new Headers();
     for (const [k, v] of m.headers) { if (!/^(transfer-encoding|connection|keep-alive|content-length|content-encoding)$/i.test(k)) headers.append(k, v); }

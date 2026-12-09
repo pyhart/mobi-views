@@ -815,15 +815,24 @@ const server = http.createServer(async (req, res) => {
         step = 'otp';
         const device = mt.randomDevice();                                 // always a brand-new phone (id, model, region, network)
         // Sign up from a proxy too, so accounts do not all share your IP. Same proxy for the code and the signup.
+        // A dead proxy must not stop the signup: try a few, then go direct if "fallback to direct" is on.
         const pc = loadProxyConfig();
-        if (mailbox.config().proxy !== false && pc.proxies.length) {
-          const p = pc.proxies[Math.floor(Math.random() * pc.proxies.length)];
-          agent = new proxyLib.ProxyAgent({ ...p });
-        }
+        const all = (mailbox.config().proxy !== false && pc.proxies.length) ? [...pc.proxies].sort(() => Math.random() - 0.5).slice(0, 8) : [];
         const waiting = mailbox.waitOtp(email);                           // 2. start listening first
         waiting.catch(() => {});
-        await new Promise((r) => setTimeout(r, 3500));
-        const sent = await mt.sendCode(email, device, agent);                    // 3. Mobi sends the code
+        // Check a few proxies at once, then try the ones that answered (fastest first) until Mobi accepts a request through one.
+        let sent = null, lastErr = null;
+        if (all.length) {
+          const tested = await Promise.all(all.map(async (p) => { const r = await proxyLib.testProxy({ ...p }, 4000).catch(() => ({ ok: false })); return { p, ok: r.ok, ms: r.ms || 99999 }; }));
+          const good = tested.filter((x) => x.ok).sort((x, y) => x.ms - y.ms).slice(0, 4);
+          for (const g of good) {
+            const a = new proxyLib.ProxyAgent({ ...g.p });
+            try { sent = await mt.sendCode(email, device, a); agent = a; break; } catch (e) { lastErr = e; }
+          }
+          if (!sent && pc.fallbackDirect === false) throw new Error(`None of the proxies could reach Mobi${lastErr ? ' (' + lastErr.message + ')' : ''}. Test and clean your proxies in Settings.`);
+        }
+        await new Promise((r) => setTimeout(r, sent ? 0 : 1500));
+        if (!sent) { agent = undefined; sent = await mt.sendCode(email, device); }   // 3. Mobi sends the code
         if (!sent.ok) {
           // Mobi answers in the language of the fake phone, so ask once more with an English one to be sure.
           const dom = email.split('@')[1];
