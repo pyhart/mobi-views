@@ -7,7 +7,7 @@
   <meta name="color-scheme" id="colorScheme" content="light dark">
   <script>try{var s=JSON.parse(localStorage.getItem('mv.settings')||'{}').theme||'auto',d=s==='dark'||(s==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);document.getElementById('themeColor').content=d?'#0a0c0f':'#f5f6f8';document.getElementById('colorScheme').content=d?'dark':'light';document.documentElement.style.colorScheme=d?'dark':'light'}catch(e){}</script>
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <title>Mobi Views</title>
+  <title>Ryan Jr</title>
   <link rel="icon" type="image/png" href="/assets/favicon.png">
   <link rel="apple-touch-icon" href="/assets/logo-192.png">
   <link rel="manifest" href="/manifest.webmanifest">
@@ -23,7 +23,7 @@
   <!-- ========== CONNECT DATABASE (first run on a new computer) ========== -->
   <section id="dbView" class="auth hidden">
     <form id="dbForm" class="auth-card" autocomplete="off">
-      <div class="logo logo-xl"><img src="/assets/logo.png" alt="Mobi Views"></div>
+      <div class="logo logo-xl"></div>
       <h1>Connect this computer</h1>
       <label class="field"><span>User ID</span>
         <input id="dbId" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="your id"></label>
@@ -37,9 +37,9 @@
   <!-- ========== APP LOGIN ========== -->
   <section id="loginView" class="auth hidden">
     <form id="loginAppForm" class="auth-card" autocomplete="on">
-      <div class="logo logo-xl"><img src="/assets/logo.png" alt="Mobi Views"></div>
+      <div class="logo logo-xl"></div>
       <h1 id="lgTitle">Sign in</h1>
-      <p id="lgSub" class="sub">Use your Mobi Views ID and password.</p>
+      <p id="lgSub" class="sub">Use your Ryan Jr ID and password.</p>
       <label class="field"><span>User ID</span>
         <input id="lgId" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="your id"></label>
       <label class="field"><span>Password</span>
@@ -52,7 +52,7 @@
   <!-- ========== AUTH ========== -->
   <section id="authView" class="auth hidden">
     <div class="auth-card">
-      <div class="logo logo-xl"><img src="/assets/logo.png" alt="Mobi Views"></div>
+      <div class="logo logo-xl"></div>
       <h1 id="authTitle">Welcome back</h1>
       <p id="authSubtitle" class="sub">Sign in with your MangaToon account.</p>
 
@@ -105,7 +105,7 @@
   <div id="appView" class="app hidden">
     <aside class="side" id="side">
       <a class="side-brand" href="#dashboard" data-go="dashboard">
-        <span class="logo"><img src="/assets/logo.png" alt=""></span>
+        <span class="logo"></span>
         <span class="side-label">Mobi <b>Views</b></span>
       </a>
       <button id="sideSearch" class="side-search" type="button">
@@ -130,7 +130,7 @@
     <header class="nav">
       <div class="nav-inner">
         <a class="brand" href="#dashboard" data-go="dashboard">
-          <span class="logo"><img src="/assets/logo.png" alt=""></span>
+          <span class="logo"></span>
           <span class="brand-name">Mobi <b>Views</b></span>
         </a>
         <h2 id="barTitle" class="bar-title">Dashboard</h2>
@@ -568,7 +568,7 @@
 
         <div class="group-title">App</div>
         <div class="group">
-          <button id="installBtn" class="row-item link-row" type="button"><span>Install Mobi Views</span><small id="installHint">Add to your home screen</small></button>
+          <button id="installBtn" class="row-item link-row" type="button"><span>Install Ryan Jr</span><small id="installHint">Add to your home screen</small></button>
           <div id="installInfo" class="row-item col hidden"><small id="installInfoText"></small></div>
         </div>
       </section>
@@ -622,6 +622,7 @@
     </nav>
   </div>
 
+  <script src="/ryan.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

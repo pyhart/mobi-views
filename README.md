@@ -1,4 +1,4 @@
-# mobi-views
+# Ryan Jr (mobi-views)
 
 A small web app that sends views and likes to a Mobi book, from a clean page in your browser. You search a book, pick how many views, press Start, and watch the progress ring fill up.
 

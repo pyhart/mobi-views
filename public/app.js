@@ -811,13 +811,13 @@ function renderState(s) {
 
   renderWorkers(s);
 
-  if (s.running) document.title = `${pct}% · Mobi Views`;
+  if (s.running) document.title = `${pct}% · Ryan Jr`;
   if (wasRunning && !s.running) {
-    document.title = 'Mobi Views';
+    document.title = 'Ryan Jr';
     const msg = s.fail ? `Finished: ${fmt(s.ok)} delivered, ${fmt(s.fail)} failed` : `Finished: all ${fmt(s.ok)} views delivered`;
     toast(msg, 5000);
     if (settings.notify && 'Notification' in window && Notification.permission === 'granted' && document.hidden) {
-      new Notification('Mobi Views', { body: msg, icon: '/assets/logo-192.png' });
+      new Notification('Ryan Jr', { body: msg, icon: '/assets/logo-192.png' });
     }
     if (selectedNovel?.id) refreshNovelDetail(selectedNovel.id);
     loadHistory();
@@ -856,7 +856,7 @@ function showLogin(state) {
   $('lgTitle').textContent = setup ? 'Create your login' : 'Sign in';
   $('lgSub').textContent = setup
     ? (state.canSetup ? 'First time here. Choose an ID and a password for this app.' : 'The first login must be created on the computer that runs the app.')
-    : 'Use your Mobi Views ID and password.';
+    : 'Use your Ryan Jr ID and password.';
   $('lgGo').textContent = setup ? 'Create login' : 'Sign in';
   $('lgGo').disabled = setup && !state.canSetup;
   $('lgPw').autocomplete = setup ? 'new-password' : 'current-password';
