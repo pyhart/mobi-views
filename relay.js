@@ -8,9 +8,22 @@ const SITE = 'wss://mobi-suite.pages.dev/relay-pc';
 const SKIP = new Set(['connection', 'keep-alive', 'transfer-encoding', 'content-length', 'upgrade', 'host', 'accept-encoding']);
 
 let started = false;
-function start({ port }) {
-  const { key, on } = license.relaySettings();
-  if (started || !on || !key || typeof WebSocket === 'undefined') return;
+// The relay key is kept in the database, so any computer that can reach the database gets it by itself.
+async function keyFromDb(key) {
+  try {
+    const c = (await license.db()).collection('mobi_config');
+    if (key) { await c.updateOne({ _id: 'relay' }, { $set: { key } }, { upsert: true }); return key; }
+    const d = await c.findOne({ _id: 'relay' });
+    if (d && d.key) { license.saveRelayKey(d.key); return d.key; }
+  } catch {}
+  return key;
+}
+async function start({ port }) {
+  const s = license.relaySettings();
+  if (started || !s.on || typeof WebSocket === 'undefined') return;
+  const key = await keyFromDb(s.key);
+  if (!key) { console.log('  relay: no relay key yet. Connect this computer with your ID and password, or run cloud-setup once on the first computer.'); return; }
+  if (started) return;
   started = true;
   let wait = 2000;
   let ws = null;
@@ -28,7 +41,11 @@ function start({ port }) {
       setTimeout(connect, wait);
       wait = Math.min(wait * 2, 30000);
     };
-    ws.onclose = lost;
+    ws.onclose = (e) => {
+      // Another computer took over the website. Stay quiet instead of fighting over it.
+      if (e && e.reason === 'replaced') { clearInterval(ping); console.log('  relay: another computer is now serving the website'); return; }
+      lost();
+    };
     ws.onerror = () => { try { ws.close(); } catch {} };
   }
 
