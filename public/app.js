@@ -103,6 +103,9 @@ function applyTheme() {
   $$('#themeSeg .seg').forEach((b) => b.classList.toggle('active', b.dataset.theme === settings.theme));
   const dark = settings.theme === 'dark' || (settings.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   $('themeColor').content = dark ? '#0a0c0f' : '#f5f6f8';
+  // the system bars (status and navigation) follow the app's theme, not only the phone's
+  $('colorScheme').content = dark ? 'dark' : 'light';
+  document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
   requestAnimationFrame(() => moveThumb($('themeSeg')));
 }
 
