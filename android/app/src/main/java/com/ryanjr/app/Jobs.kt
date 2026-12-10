@@ -67,11 +67,12 @@ fun ViewsScreen(me: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val st by rememberPoll("/api/status", 1000)
     val book = remember { BookSearch() }
-    var views by remember { mutableStateOf("100") }
-    var procs by remember { mutableStateOf("1") }
+    var views by remember { mutableStateOf(Prefs.defViews) }
+    var procs by remember { mutableStateOf(Prefs.defProcs) }
     var err by remember { mutableStateOf("") }
     val s = st
     val running = s?.optBoolean("running") == true
+    NotifyOnFinish(running, "Views finished")
     Screen("Views", actions = { IconButton(me) { Icon(Icons.Rounded.AccountCircle, "Profile") } }) {
         if (s != null && (running || s.optInt("total") > 0)) item {
             LiveCard(s.optJSONObject("novel")?.optString("title").orEmpty().ifBlank { "Views" }, s.optInt("done"), s.optInt("total"), s.optInt("ok"), 0, s.optInt("fail"),
@@ -92,7 +93,7 @@ fun ViewsScreen(me: () -> Unit) {
                 Button({
                     err = ""
                     scope.launch {
-                        try { Api.post("/api/start", obj("episodeId" to p.optString("firstEpisodeId"), "totalViews" to (views.toIntOrNull() ?: 0), "processes" to (procs.toIntOrNull() ?: 1), "novel" to novelOf(p))) }
+                        try { Api.post("/api/start", obj("episodeId" to p.optString("firstEpisodeId"), "totalViews" to (views.toIntOrNull() ?: 0), "processes" to (procs.toIntOrNull() ?: 1), "retries" to Prefs.retries, "novel" to novelOf(p))) }
                         catch (e: ApiError) { err = e.message ?: "" }
                     }
                 }, Modifier.fillMaxWidth(), enabled = !running && (views.toIntOrNull() ?: 0) > 0) { Text("Start") }
@@ -110,6 +111,7 @@ fun LikesScreen() {
     var err by remember { mutableStateOf("") }
     val s = st
     val running = s?.optBoolean("running") == true
+    NotifyOnFinish(running, "Likes finished")
     Screen("Likes") {
         if (s != null && (running || s.optInt("actionsTotal") > 0)) item {
             LiveCard(s.optJSONObject("novel")?.optString("title").orEmpty().ifBlank { "Likes" }, s.optInt("actionsDone"), s.optInt("actionsTotal"), s.optInt("liked"), s.optInt("already"), s.optInt("failed"),

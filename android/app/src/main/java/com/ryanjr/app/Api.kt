@@ -25,13 +25,14 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         Api.init(this)
+        Prefs.init()
     }
 }
 
 /** Talks to the Ryan Jr server (directly or through the relay). Same routes the website uses. */
 object Api {
     private lateinit var app: Application
-    private val prefs get() = app.getSharedPreferences("ryan", Context.MODE_PRIVATE)
+    val prefs get() = app.getSharedPreferences("ryan", Context.MODE_PRIVATE)
 
     var base by mutableStateOf("https://mobi-suite.pages.dev")
     var signedIn by mutableStateOf(false)
@@ -86,6 +87,10 @@ object Api {
     }
 
     suspend fun get(path: String): JSONObject = run(Request.Builder().url("$base$path").get().build())
+    suspend fun text(path: String): String = withContext(Dispatchers.IO) {
+        try { client.newCall(Request.Builder().url("$base$path").get().build()).execute().use { r -> if (!r.isSuccessful) throw ApiError("Error ${r.code}", r.code); r.body?.string().orEmpty() } }
+        catch (e: ApiError) { throw e } catch (e: Exception) { throw ApiError("Cannot reach the app. Is it running?") }
+    }
     suspend fun post(path: String, body: JSONObject = JSONObject()): JSONObject =
         run(Request.Builder().url("$base$path").post(body.toString().toRequestBody("application/json".toMediaType())).build())
 

@@ -84,6 +84,7 @@ fun FollowScreen(open: (String, String) -> Unit, favs: () -> Unit, comment: () -
     var results by remember { mutableStateOf(listOf<JSONObject>()) }
     var note by remember { mutableStateOf("") }
     var wkDialog by remember { mutableStateOf(false) }
+    NotifyOnFinish(live?.optBoolean("running") == true, "Follow run finished")
     fun search(): kotlinx.coroutines.Job = scope.launch {
         if (q.isBlank()) { results = emptyList(); return@launch }
         try {

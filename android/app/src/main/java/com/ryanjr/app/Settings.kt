@@ -1,0 +1,507 @@
+package com.ryanjr.app
+
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.DateFormat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun SwitchRow(i: Int, n: Int, title: String, on: Boolean, enabled: Boolean = true, change: (Boolean) -> Unit) {
+    Seg(i, n) { TitleSub(title); Switch(on, change, enabled = enabled) }
+}
+
+@Composable
+fun IconRow(i: Int, n: Int, icon: ImageVector, title: String, sub: String = "", tint: Color = Color.Unspecified, onClick: (() -> Unit)? = null) {
+    Seg(i, n, onClick) {
+        Icon(icon, null, tint = if (tint == Color.Unspecified) LocalContentColor.current else tint)
+        Spacer(Modifier.width(16.dp))
+        TitleSub(title, sub)
+    }
+}
+
+private fun LazyListScope.gap() = item { Spacer(Modifier.height(16.dp)) }
+
+private val menu = listOf(
+    Triple("look", "Appearance and behaviour", Icons.Rounded.Palette),
+    Triple("speed", "Performance", Icons.Rounded.Speed),
+    Triple("proxies", "Proxies", Icons.Rounded.VpnLock),
+    Triple("license", "License", Icons.Rounded.Key),
+    Triple("newacct", "New accounts", Icons.Rounded.PersonAdd),
+    Triple("kuku", "Mailbox account (kuku)", Icons.Rounded.Mail),
+    Triple("login", "App login", Icons.Rounded.Lock),
+    Triple("logs", "Logs", Icons.Rounded.Article),
+    Triple("workers", "Export and import", Icons.Rounded.SwapVert),
+    Triple("users", "Users", Icons.Rounded.SupervisedUserCircle),
+)
+
+@Composable
+fun SettingsScreen(open: (String) -> Unit, me: () -> Unit) {
+    var admin by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { try { admin = Api.get("/api/auth/state").optBoolean("admin") } catch (_: ApiError) {} }
+    val rows = menu.filter { admin || it.first !in listOf("logs", "workers", "users") }
+    Screen("Settings") {
+        item { IconRow(0, 1, Icons.Rounded.AccountCircle, "Profile", Api.user, onClick = me) }
+        gap()
+        items(rows.size) { i -> val r = rows[i]; IconRow(i, rows.size, r.third, r.second) { open(r.first) } }
+    }
+}
+
+@Composable
+fun SettingsPage(id: String, back: () -> Unit) {
+    when (id) {
+        "look" -> LookPage(back)
+        "speed" -> SpeedPage(back)
+        "proxies" -> ProxiesPage(back)
+        "license" -> LicensePage(back)
+        "newacct" -> NewAcctPage(back)
+        "kuku" -> KukuPage(back)
+        "login" -> LoginPage(back)
+        "logs" -> LogsScreen(back)
+        "workers" -> WorkersPage(back)
+        "users" -> UsersPage(back)
+    }
+}
+
+@Composable
+fun LookPage(back: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    Screen("Appearance and behaviour", back) {
+        item {
+            Text("Theme", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(4.dp))
+            val o = listOf("auto" to "Auto", "light" to "Light", "dark" to "Dark")
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                o.forEachIndexed { i, (k, l) -> SegmentedButton(Prefs.theme == k, { Prefs.theme = k; Prefs.save(scope) }, SegmentedButtonDefaults.itemShape(i, o.size)) { Text(l) } }
+            }
+        }
+        gap()
+        item {
+            SwitchRow(0, 1, "Notify when finished", Prefs.notify) {
+                Prefs.notify = it; Prefs.save(scope)
+                if (it && android.os.Build.VERSION.SDK_INT >= 33) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+}
+
+@Composable
+fun SpeedPage(back: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    Screen("Performance", back) {
+        item {
+            Text("Retries per view: ${Prefs.retries}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(4.dp))
+            Slider(Prefs.retries.toFloat(), { Prefs.retries = it.toInt() }, valueRange = 0f..8f, steps = 7, onValueChangeFinished = { Prefs.save(scope) })
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(Prefs.defViews, { Prefs.defViews = it.filter(Char::isDigit); Prefs.save(scope) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Default views") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(Prefs.defProcs, { Prefs.defProcs = it.filter(Char::isDigit); Prefs.save(scope) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Default concurrency") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+        }
+    }
+}
+
+@Composable
+fun ProxiesPage(back: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+    var enabled by remember { mutableStateOf(false) }
+    var fallback by remember { mutableStateOf(false) }
+    var mode by remember { mutableStateOf("failover") }
+    var text by remember { mutableStateOf("") }
+    var count by remember { mutableIntStateOf(0) }
+    var results by remember { mutableStateOf(listOf<JSONObject>()) }
+    var busy by remember { mutableStateOf(false) }
+    var prog by remember { mutableStateOf<JSONObject?>(null) }
+    var cleaning by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        try {
+            val c = Api.get("/api/proxy")
+            enabled = c.optBoolean("enabled"); fallback = c.optBoolean("fallbackDirect"); mode = c.optString("mode", "failover")
+            count = c.optInt("count"); text = c.strs("proxies").joinToString("\n")
+        } catch (_: ApiError) {}
+    }
+    suspend fun save(quiet: Boolean) {
+        try {
+            val r = Api.post("/api/proxy", obj("enabled" to enabled, "mode" to mode, "fallbackDirect" to fallback, "text" to text))
+            count = r.optInt("count"); text = r.strs("proxies").joinToString("\n")
+            if (!quiet) toast(ctx, "Saved $count" + if (r.optInt("invalid") > 0) " · ${r.optInt("invalid")} skipped" else "")
+        } catch (e: ApiError) { toast(ctx, e.message ?: "") }
+    }
+    Screen("Proxies", back) {
+        item { SwitchRow(0, 2, "Route views through proxies", enabled) { enabled = it; scope.launch { save(true) } } }
+        item { SwitchRow(1, 2, "Fall back to a direct connection", fallback) { fallback = it; scope.launch { save(true) } } }
+        item {
+            Spacer(Modifier.height(12.dp))
+            val o = listOf("failover" to "Switch over", "rotate" to "Rotate")
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                o.forEachIndexed { i, (k, l) -> SegmentedButton(mode == k, { mode = k; scope.launch { save(true) } }, SegmentedButtonDefaults.itemShape(i, o.size)) { Text(l) } }
+            }
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text("Proxy list ($count)") }, minLines = 5, maxLines = 10)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button({ scope.launch { save(false) } }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Save", maxLines = 1) }
+                FilledTonalButton({
+                    busy = true; results = emptyList()
+                    scope.launch {
+                        try {
+                            val r = Api.post("/api/proxy/test", obj("text" to text)); results = r.arr("results")
+                            toast(ctx, "${results.count { it.optBoolean("ok") }} of ${results.size} working")
+                        } catch (e: ApiError) { toast(ctx, e.message ?: "") }
+                        busy = false
+                    }
+                }, Modifier.weight(1f), enabled = !busy && !cleaning, contentPadding = PaddingValues(horizontal = 6.dp)) { Text(if (busy) "Testing…" else "Test all", maxLines = 1) }
+                FilledTonalButton({
+                    if (cleaning) { scope.launch { try { Api.post("/api/proxy/clean/stop") } catch (_: ApiError) {} }; return@FilledTonalButton }
+                    cleaning = true; results = emptyList()
+                    scope.launch {
+                        try {
+                            val st = Api.post("/api/proxy/clean", obj("text" to text))
+                            var res = st.optJSONObject("result")
+                            if (st.optBoolean("started")) {
+                                var j: JSONObject
+                                do { delay(700); j = Api.get("/api/proxy/clean/status"); prog = j } while (j.optBoolean("running"))
+                                if (j.optString("error").isNotBlank()) throw ApiError(j.optString("error"))
+                                res = j.optJSONObject("result")
+                            }
+                            if (res != null) {
+                                results = res.arr("results")
+                                if (res.optBoolean("stopped")) toast(ctx, "Stopped. Your list was not changed.")
+                                else if (res.optBoolean("none")) toast(ctx, "None worked, so nothing was removed.")
+                                else { text = res.strs("proxies").joinToString("\n"); count = res.optInt("count"); toast(ctx, "Kept ${res.optInt("kept")}, removed ${res.optInt("removed")}") }
+                            }
+                        } catch (e: ApiError) { toast(ctx, e.message ?: "") }
+                        cleaning = false; prog = null
+                    }
+                }, Modifier.weight(1f), enabled = !busy, contentPadding = PaddingValues(horizontal = 6.dp)) { Text(if (cleaning) "Stop" else "Test and clean", maxLines = 1) }
+            }
+            prog?.let {
+                Spacer(Modifier.height(8.dp))
+                LinearProgressIndicator(progress = { if (it.optInt("total") > 0) it.optInt("done").toFloat() / it.optInt("total") else 0f }, Modifier.fillMaxWidth())
+                Text("${it.optInt("done")} of ${it.optInt("total")} tested", style = MaterialTheme.typography.bodySmall)
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+        items(results.size) { i ->
+            val r = results[i]
+            Seg(i, results.size) {
+                Icon(if (r.optBoolean("ok")) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline, null, tint = if (r.optBoolean("ok")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                Spacer(Modifier.width(12.dp))
+                TitleSub(r.optString("proxy"), if (r.optBoolean("ok")) "${if (r.optInt("passed") > 0) "${r.optInt("passed")}/3 · " else ""}${r.optString("proto", "ok")} · ${r.optInt("ms")}ms" else r.optString("error", "failed"))
+            }
+        }
+    }
+}
+
+@Composable
+fun LicensePage(back: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+    var lic by remember { mutableStateOf(JSONObject()) }
+    var key by remember { mutableStateOf("") }
+    var off by remember { mutableStateOf(false) }
+    fun load() = scope.launch {
+        try { lic = Api.get("/api/license") } catch (_: ApiError) {}
+        try { key = Api.get("/api/license/key").optString("key") } catch (_: ApiError) {}
+    }
+    LaunchedEffect(Unit) { load() }
+    if (off) Confirm("Remove the license from this computer?", { off = false; scope.launch { try { Api.post("/api/license/deactivate"); load() } catch (e: ApiError) { toast(ctx, e.message ?: "") } } }, { off = false })
+    val valid = lic.optBoolean("valid")
+    val df = remember { DateFormat.getDateInstance() }
+    Screen("License", back) {
+        item { IconRow(0, 5, Icons.Rounded.VerifiedUser, "Status", if (valid) (if (lic.optBoolean("offline")) "Valid (offline)" else "Valid") else "Not active") }
+        item { IconRow(1, 5, Icons.Rounded.Person, "Owner", lic.optString("owner").ifBlank { "-" }) }
+        item { IconRow(2, 5, Icons.Rounded.Star, "Plan", if (valid) (if (lic.optString("type") == "timer") "Timed" else "Standard") else "-") }
+        item { IconRow(3, 5, Icons.Rounded.Event, "Expires", if (valid) (if (lic.optLong("expiresAt") > 0) df.format(Date(lic.optLong("expiresAt"))) else "Lifetime") else "-") }
+        item { IconRow(4, 5, Icons.Rounded.Computer, "This computer", lic.optString("device").ifBlank { "-" }) }
+        item {
+            Spacer(Modifier.height(16.dp))
+            OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("License key") })
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button({ scope.launch { try { Api.post("/api/license/activate", obj("key" to key.trim())); load() } catch (e: ApiError) { toast(ctx, e.message ?: "") } } }, Modifier.weight(1f)) { Text("Save key", maxLines = 1) }
+                OutlinedButton({ off = true }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Remove", maxLines = 1) }
+            }
+        }
+    }
+}
+
+@Composable
+fun NewAcctPage(back: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+    var info by remember { mutableStateOf<JSONObject?>(null) }
+    var prefix by remember { mutableStateOf("") }
+    var next by remember { mutableStateOf("") }
+    var loaded by remember { mutableStateOf(false) }
+    fun load() = scope.launch {
+        try {
+            val i = Api.get("/api/accounts/create/info"); info = i
+            if (!loaded) { prefix = i.optString("prefix"); next = i.optString("next"); loaded = true }
+        } catch (e: ApiError) { toast(ctx, e.message ?: "") }
+    }
+    LaunchedEffect(Unit) { load() }
+    LaunchedEffect(prefix, next) { if (loaded) { delay(600); try { Api.post("/api/accounts/create/settings", obj("prefix" to prefix, "next" to next)) } catch (_: ApiError) {} } }
+    fun setting(vararg p: Pair<String, Any?>) = scope.launch { try { Api.post("/api/accounts/create/settings", obj(*p)); load() } catch (e: ApiError) { toast(ctx, e.message ?: "") } }
+    val i = info
+    val domains = i?.strs("domains") ?: emptyList()
+    val off = i?.strs("off") ?: emptyList()
+    val blocked = i?.strs("blocked") ?: emptyList()
+    Screen("New accounts", back) {
+        item {
+            val o = listOf("kuku" to "kuku", "mailtm" to "mail.tm")
+            val cur = i?.optString("provider").orEmpty().ifBlank { "kuku" }
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                o.forEachIndexed { k, (v, l) -> SegmentedButton(cur == v, { setting("provider" to v) }, SegmentedButtonDefaults.itemShape(k, o.size)) { Text(l) } }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(prefix, { prefix = it }, Modifier.weight(2f), singleLine = true, label = { Text("Name prefix") })
+                OutlinedTextField(next, { next = it.filter(Char::isDigit) }, Modifier.weight(1f), singleLine = true, label = { Text("Next") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+        item { SwitchRow(0, 2, "Sign up through my proxies", i?.optBoolean("proxy", true) ?: true) { setting("proxy" to it) } }
+        item { SwitchRow(1, 2, "Give new accounts a name and picture", i?.optBoolean("randomProfile", true) ?: true) { setting("randomProfile" to it) } }
+        item {
+            Spacer(Modifier.height(16.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Domains", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                TextButton({ setting("off" to JSONArray()) }) { Text("All on", maxLines = 1) }
+                TextButton({ setting("off" to JSONArray(domains)) }) { Text("All off", maxLines = 1) }
+                IconButton({
+                    scope.launch {
+                        try { val r = Api.post("/api/accounts/create/check-domains"); toast(ctx, "Checked ${r.optInt("checked")}, blocked ${r.optJSONArray("blocked")?.length() ?: 0}"); load() }
+                        catch (e: ApiError) { toast(ctx, e.message ?: "") }
+                    }
+                }) { Icon(Icons.Rounded.FactCheck, "Check domains") }
+            }
+            if (domains.isEmpty()) ErrorLine(i?.optString("problem").orEmpty())
+        }
+        items(domains.size) { k ->
+            val d = domains[k]; val bl = d in blocked
+            SwitchRow(k, domains.size, d, !bl && d !in off, enabled = !bl) { on -> setting("off" to JSONArray(if (on) off - d else off + d)) }
+        }
+    }
+}
+
+@Composable
+fun KukuPage(back: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+    var acct by remember { mutableStateOf<JSONObject?>(null) }
+    var id by remember { mutableStateOf("") }
+    var pw by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var needCode by remember { mutableStateOf(false) }
+    var keep by remember { mutableStateOf(true) }
+    var show by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf("") }
+    fun load() = scope.launch {
+        try { acct = Api.get("/api/accounts/create/mailbox-account"); if (id.isBlank()) id = acct?.optString("id").orEmpty() } catch (_: ApiError) { acct = null }
+    }
+    LaunchedEffect(Unit) { load() }
+    val a = acct
+    Screen("Mailbox account (kuku)", back) {
+        if (a != null && a.optBoolean("ok")) {
+            item { IconRow(0, 3, Icons.Rounded.Badge, "ID", a.optString("id")) }
+            item {
+                Seg(1, 3, { show = !show }) {
+                    Icon(Icons.Rounded.Key, null); Spacer(Modifier.width(16.dp))
+                    TitleSub("Password", if (show) a.optString("password") else "••••••••")
+                    Icon(if (show) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, null)
+                }
+            }
+            item { IconRow(2, 3, Icons.Rounded.Mail, "Recovery email", a.optString("recovery").ifBlank { "None" }) }
+            gap()
+        }
+        item {
+            OutlinedTextField(id, { id = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("ID") })
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(pw, { pw = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation())
+            if (needCode) { Spacer(Modifier.height(8.dp)); OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Verification code") }) }
+            Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(keep, { keep = it }); Text("Remember on this computer", style = MaterialTheme.typography.bodyMedium) }
+            ErrorLine(err)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button({
+                    err = ""
+                    scope.launch {
+                        try {
+                            val r = Api.post("/api/accounts/create/mailbox-login", obj("id" to id.trim(), "password" to pw, "remember" to keep, "confirmcode" to code.trim()))
+                            if (r.optString("need") == "2fa") { needCode = true; err = r.optString("message").ifBlank { "Enter the verification code." } }
+                            else if (!r.optBoolean("ok")) err = "kuku needs a choice we did not expect: ${r.optString("need")}"
+                            else { needCode = false; code = ""; pw = ""; load(); toast(ctx, "Logged in") }
+                        } catch (e: ApiError) { err = e.message ?: "" }
+                    }
+                }, Modifier.weight(1f), enabled = id.isNotBlank()) { Text("Log in", maxLines = 1) }
+                OutlinedButton({
+                    scope.launch { try { Api.post("/api/accounts/create/mailbox-login", obj("logout" to true)); acct = null; toast(ctx, "Logged out") } catch (e: ApiError) { err = e.message ?: "" } }
+                }, Modifier.weight(1f)) { Text("Log out", maxLines = 1) }
+            }
+        }
+    }
+}
+
+@Composable
+fun LoginPage(back: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+    var cur by remember { mutableStateOf("") }
+    var nw by remember { mutableStateOf("") }
+    var err by remember { mutableStateOf("") }
+    var out by remember { mutableStateOf(false) }
+    if (out) Confirm("Sign out?", { out = false; scope.launch { Api.logout() } }, { out = false })
+    Screen("App login", back) {
+        item { IconRow(0, 1, Icons.Rounded.AccountCircle, "Signed in as", Api.user) }
+        item {
+            Spacer(Modifier.height(16.dp))
+            OutlinedTextField(cur, { cur = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Current password") }, visualTransformation = PasswordVisualTransformation())
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(nw, { nw = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("New password") }, visualTransformation = PasswordVisualTransformation())
+            ErrorLine(err)
+            Spacer(Modifier.height(8.dp))
+            Button({
+                err = ""
+                scope.launch { try { Api.post("/api/auth/password", obj("current" to cur, "next" to nw)); cur = ""; nw = ""; toast(ctx, "Password changed") } catch (e: ApiError) { err = e.message ?: "" } }
+            }, Modifier.fillMaxWidth(), enabled = cur.isNotBlank() && nw.isNotBlank()) { Text("Change password") }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton({ out = true }, Modifier.fillMaxWidth()) { Text("Sign out") }
+        }
+    }
+}
+
+@Composable
+fun LogsScreen(back: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+    var items by remember { mutableStateOf(listOf<JSONObject>()) }
+    var kind by remember { mutableStateOf("") }
+    var err by remember { mutableStateOf("") }
+    var clear by remember { mutableStateOf(false) }
+    fun load() = scope.launch {
+        try { items = Api.get("/api/logs?limit=300" + if (kind.isNotBlank()) "&kind=$kind" else "").arr("items"); err = "" } catch (e: ApiError) { err = e.message ?: "" }
+    }
+    LaunchedEffect(kind) { load() }
+    if (clear) Confirm("Delete all saved logs?", { clear = false; scope.launch { try { Api.post("/api/logs/clear"); load() } catch (_: ApiError) {} } }, { clear = false })
+    val df = remember { SimpleDateFormat("d MMM HH:mm:ss", Locale.getDefault()) }
+    Screen("Logs", back, actions = {
+        IconButton({ load() }) { Icon(Icons.Rounded.Refresh, "Refresh") }
+        IconButton({
+            scope.launch {
+                try { val t = Api.text("/api/logs/export"); ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t), "Logs")) }
+                catch (e: ApiError) { toast(ctx, e.message ?: "") }
+            }
+        }) { Icon(Icons.Rounded.Download, "Download") }
+        IconButton({ clear = true }) { Icon(Icons.Rounded.DeleteOutline, "Clear") }
+    }) {
+        item {
+            val o = listOf("" to "All", "create" to "Create", "login" to "Login", "likes" to "Likes", "views" to "Views")
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { o.forEach { (k, l) -> FilterChip(kind == k, { kind = k }, { Text(l, maxLines = 1) }) } }
+            ErrorLine(err); Spacer(Modifier.height(8.dp))
+        }
+        items(items.size) { i -> val l = items[i]; Seg(i, items.size) { TitleSub(l.optString("message"), "${l.optString("kind")} · ${df.format(Date(l.optLong("t")))}") } }
+    }
+}
+
+@Composable
+fun WorkersPage(back: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            try {
+                val t = ctx.contentResolver.openInputStream(uri)!!.use { String(it.readBytes()) }
+                val r = Api.post("/api/accounts/import", obj("text" to t)); toast(ctx, "Added ${r.optInt("added")}, updated ${r.optInt("updated")}")
+            } catch (e: Exception) { toast(ctx, (e as? ApiError)?.message ?: "Could not read the file") }
+        }
+    }
+    Screen("Export and import", back) {
+        item {
+            IconRow(0, 2, Icons.Rounded.Upload, "Export workers", "email:password") {
+                scope.launch {
+                    try { val t = Api.text("/api/accounts/export"); ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t), "Workers")) }
+                    catch (e: ApiError) { toast(ctx, e.message ?: "") }
+                }
+            }
+        }
+        item { IconRow(1, 2, Icons.Rounded.Download, "Import workers", "text file") { pick.launch("text/*") } }
+    }
+}
+
+@Composable
+fun UsersPage(back: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+    var users by remember { mutableStateOf(listOf<JSONObject>()) }
+    var newId by remember { mutableStateOf("") }
+    var newPw by remember { mutableStateOf("") }
+    var msg by remember { mutableStateOf("") }
+    var dlg by remember { mutableStateOf<Pair<String, JSONObject>?>(null) }
+    fun load() = scope.launch { try { users = Api.get("/api/users").arr("users") } catch (_: ApiError) {} }
+    LaunchedEffect(Unit) { load() }
+    dlg?.let { (act, u) ->
+        var v by remember { mutableStateOf(if (act == "rename") u.optString("id") else "") }
+        if (act == "remove") Confirm("Remove ${u.optString("id")}? They will not be able to sign in.", {
+            dlg = null; scope.launch { try { Api.post("/api/users/remove", obj("id" to u.optString("id"))); load() } catch (e: ApiError) { toast(ctx, e.message ?: "") } }
+        }, { dlg = null })
+        else AlertDialog(onDismissRequest = { dlg = null }, title = { Text(if (act == "rename") "Change ID" else "Set a new password") },
+            text = { OutlinedTextField(v, { v = it }, singleLine = true, visualTransformation = if (act == "rename") VisualTransformation.None else PasswordVisualTransformation()) },
+            confirmButton = {
+                TextButton({
+                    scope.launch {
+                        try {
+                            if (act == "rename") Api.post("/api/users/rename", obj("from" to u.optString("id"), "to" to v)) else Api.post("/api/users/password", obj("id" to u.optString("id"), "password" to v))
+                            dlg = null; load()
+                        } catch (e: ApiError) { toast(ctx, e.message ?: "") }
+                    }
+                }) { Text("OK") }
+            })
+    }
+    Screen("Users", back) {
+        items(users.size) { i ->
+            val u = users[i]
+            Seg(i, users.size) {
+                TitleSub(u.optString("id"), if (u.optString("role") == "admin") "admin" else "")
+                IconButton({ dlg = "rename" to u }, Modifier.size(34.dp)) { Icon(Icons.Rounded.Edit, "Change ID", Modifier.size(20.dp)) }
+                IconButton({ dlg = "password" to u }, Modifier.size(34.dp)) { Icon(Icons.Rounded.Key, "Password", Modifier.size(20.dp)) }
+                if (u.optString("role") != "admin") IconButton({ dlg = "remove" to u }, Modifier.size(34.dp)) { Icon(Icons.Rounded.DeleteOutline, "Remove", Modifier.size(20.dp)) }
+            }
+        }
+        item {
+            Spacer(Modifier.height(16.dp))
+            Text("Add a person", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(4.dp))
+            OutlinedTextField(newId, { newId = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("ID") })
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(newPw, { newPw = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation())
+            ErrorLine(msg)
+            Spacer(Modifier.height(8.dp))
+            Button({
+                msg = ""
+                scope.launch { try { Api.post("/api/users/create", obj("id" to newId, "password" to newPw)); newId = ""; newPw = ""; load() } catch (e: ApiError) { msg = e.message ?: "" } }
+            }, Modifier.fillMaxWidth(), enabled = newId.isNotBlank() && newPw.isNotBlank()) { Text("Add") }
+        }
+    }
+}

@@ -46,6 +46,7 @@ fun Root() {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route ?: "dashboard"
+    LaunchedEffect(Unit) { Prefs.sync() }
     val isTab = tabs.any { it.route == route }
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -65,11 +66,12 @@ fun Root() {
             composable("dashboard") { ViewsScreen { nav.navigate("me") } }
             composable("likes") { LikesScreen() }
             composable("follow") { FollowScreen(open = { id, name -> nav.navigate("profile/${Uri.encode(id)}/${Uri.encode(name)}") }, favs = { nav.navigate("favs") }, comment = { nav.navigate("comment") }) }
-            composable("accounts") { AccountsScreen() }
+            composable("accounts") { AccountsScreen { nav.navigate("create") } }
+            composable("create") { CreateScreen { nav.popBackStack() } }
             composable("history") { HistoryScreen() }
-            composable("settings") { SettingsScreen(me = { nav.navigate("me") }, logs = { nav.navigate("logs") }) }
+            composable("settings") { SettingsScreen(open = { nav.navigate("set/$it") }, me = { nav.navigate("me") }) }
+            composable("set/{id}") { b -> SettingsPage(b.arguments?.getString("id").orEmpty()) { nav.popBackStack() } }
             composable("me") { MeScreen { nav.popBackStack() } }
-            composable("logs") { LogsScreen { nav.popBackStack() } }
             composable("favs") { FavsScreen({ nav.popBackStack() }) { id, name -> nav.navigate("profile/${Uri.encode(id)}/${Uri.encode(name)}") } }
             composable("comment") { CommentScreen { nav.popBackStack() } }
             composable("profile/{id}/{name}", listOf(navArgument("id") { type = NavType.StringType }, navArgument("name") { type = NavType.StringType })) { b ->
