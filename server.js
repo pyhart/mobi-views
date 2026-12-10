@@ -838,7 +838,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/profile') {
       const s = loadSession();
       if (!s?.token) return json(res, 401, { error: 'Not signed in' });
-      const p = await mt.profile(s.token).catch(() => ({ status: 'error' }));
+      const p = await mt.profile(s.token, undefined, s.device).catch(() => ({ status: 'error' }));   // the token belongs to this account's own device
       if (p.status !== 'success') {
         // Upstream hiccup: show the cached identity instead of failing the page
         return json(res, 200, {
@@ -847,11 +847,12 @@ const server = http.createServer(async (req, res) => {
         });
       }
       const d = p.data || {};
+      if (d.nickname && s.nickname !== d.nickname && !s.fromAccounts) { try { saveSession({ ...s, nickname: d.nickname }); } catch {} }
       return json(res, 200, {
         nickname: d.nickname || s.nickname || '',
         email: d.email || s.email || '',
         uid: String(d.id || s.uid || ''),
-        avatar: d.image_url || d.avatar_url || d.avatar || '',
+        avatar: String(d.image_url || d.avatar_url || d.avatar || '').replace(/^http:\/\//, 'https://'),
         tokenMasked: maskToken(s.token),
         stale: false
       });
@@ -1134,8 +1135,10 @@ const server = http.createServer(async (req, res) => {
           if (socialLib.getState().running) return json(res, 409, { error: 'A follow or comment run is already active' });
           const kind = ['follow', 'unfollow', 'followunfollow', 'comment'].includes(b.kind) ? b.kind : '';
           if (!kind) return json(res, 400, { error: 'Unknown action' });
-          const accts = workersOnly(b.emails);
+          let accts = workersOnly();
           if (!accts.length) return json(res, 400, { error: 'No logged-in worker accounts. Add accounts first.' });
+          const lim = Math.floor(Number(b.limit) || 0);
+          if (lim > 0) accts = accts.slice(0, lim);
           const opts = { kind, accounts: accts, proxy: activeProxyPayload() };
           if (kind === 'comment') {
             const texts = (Array.isArray(b.texts) ? b.texts : []).map((x) => String(x).trim()).filter(Boolean);

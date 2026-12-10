@@ -146,11 +146,11 @@ async function buildMembers() {
     for (const g of groups) {
       gi++;
       let n = 0;
-      for (let pg = 0; pg < 200; pg++) {
-        members.progress = `Group ${gi} of ${groups.length}: ${g.name || g.id} (${n} members)`;
-        const d = await call('/api/feeds/getParticipants', { conversation_id: g.id, page: String(pg) });
+      let token = '', same = 0;
+      for (let pg = 0; pg < 400; pg++) {
+        members.progress = `Group ${gi} of ${groups.length}: ${g.name || g.id} (${n} members read)`;
+        const d = await call('/api/feeds/getParticipants', token ? { conversation_id: g.id, page_token: token } : { conversation_id: g.id });
         const rows = Array.isArray(d.data) ? d.data : [];
-        if (!rows.length) break;
         let fresh = 0;
         for (const u of rows) {
           const id = String(u.id || u.user_id || '');
@@ -160,8 +160,10 @@ async function buildMembers() {
           if (!e.groups.includes(g.name)) e.groups.push(g.name);
           n++;
         }
-        if (!fresh && pg > 0 && rows.length < 5) break;
-        if (rows.length < 5) break;
+        const next = d.next_page_token !== undefined && d.next_page_token !== null ? String(d.next_page_token) : '';
+        same = fresh ? 0 : same + 1;
+        if (!d.has_more || !next || next === token || same >= 3 || !rows.length) break;
+        token = next;
       }
       g.members = n;
     }

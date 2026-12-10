@@ -1,7 +1,10 @@
 /* ================= Follow page: main account, people search, follow / unfollow, comments ================= */
 (function () {
   const img = (u) => (u ? String(u).replace(/^http:\/\//, 'https://') : '');
-  const workers = () => (typeof acctData !== 'undefined' && acctData ? acctData.active : 0);
+  const allWorkers = () => (typeof acctData !== 'undefined' && acctData && acctData.accounts ? acctData.accounts.filter((a) => a.status === 'ok' && !a.primary) : []);
+  const total = () => (typeof acctData !== 'undefined' && acctData ? acctData.active : 0);
+  const limit = () => { const n = parseInt($('whoCount').value, 10); return n > 0 ? Math.min(n, total()) : 0; };   // 0 = all
+  const workers = () => limit() || total();
   let scope = 'all';
   let results = [];
   let cur = null;            // the person whose profile is open
@@ -97,6 +100,16 @@
     $('mnEditSave').disabled = false;
   };
 
+  /* ---------- how many workers ---------- */
+  function whoUpdate() {
+    const n = workers();
+    $('whoChip').textContent = limit() ? `${fmt(n)} of ${fmt(total())}` : 'All workers';
+    $('whoHint').textContent = limit() ? `${fmt(n)} of your ${fmt(total())} logged-in workers will act.` : `All ${fmt(total())} logged-in workers will act.`;
+    $('pfWorkers').textContent = `${fmt(n)} worker${n === 1 ? '' : 's'}`;
+    updateCmHint();
+  }
+  $('whoCount').oninput = whoUpdate;
+
   /* ---------- search ---------- */
   async function doSearch() {
     const q = $('pplQ').value.trim();
@@ -124,7 +137,7 @@
     if (!workers()) return toast('No logged-in worker accounts.');
     const verb = { follow: 'follow', unfollow: 'unfollow', followunfollow: 'follow, then unfollow' }[kind];
     if (targets.length > 1 && !confirm(`${fmt(workers())} workers will ${verb} ${fmt(targets.length)} people${label ? ` (${label})` : ''}. Start?`)) return;
-    try { await post('/api/social/start', { kind, targets: targets.map((u) => ({ id: u.id, name: u.name })) }); poll(); }
+    try { await post('/api/social/start', { kind, limit: limit(), targets: targets.map((u) => ({ id: u.id, name: u.name })) }); poll(); }
     catch (e) { toast(e.message); }
   }
   $('pplFollowAll').onclick = () => run('follow', results, 'search results');
@@ -138,7 +151,7 @@
     $('pfIntro').textContent = 'Loading…';
     setAvatar($('pfAvatar'), img(u.image), u.name);
     cur = { id: u.id, name: u.name };
-    $('pfWorkers').textContent = `${fmt(workers())} workers`;
+    whoUpdate();
     $('pfCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
     try {
       const i = await api(`/api/people/user?id=${encodeURIComponent(u.id)}`);
@@ -245,7 +258,7 @@
     if (!confirm(`${fmt(workers())} workers will ${replyTo ? 'reply' : 'comment'} on “${cmBook.title}”. Start?`)) return;
     try {
       await post('/api/presets', { items: texts, replace: true });
-      await post('/api/social/start', { kind: 'comment', contentId: cmBook.id, episodeId: cmBook.firstEpisodeId, commentId: replyTo ? replyTo.id : '', texts, title: cmBook.title });
+      await post('/api/social/start', { kind: 'comment', limit: limit(), contentId: cmBook.id, episodeId: cmBook.firstEpisodeId, commentId: replyTo ? replyTo.id : '', texts, title: cmBook.title });
       poll();
     } catch (e) { showMsg($('cmErr'), e.message); }
   };
@@ -270,5 +283,5 @@
   }
   $('scStop').onclick = async () => { await post('/api/social/stop'); poll(); };
 
-  window.loadFollow = function () { loadMain(); loadPresets(); poll(); $('pfWorkers').textContent = `${fmt(workers())} workers`; if (typeof loadAccounts === 'function') loadAccounts().then(() => { $('pfWorkers').textContent = `${fmt(workers())} workers`; updateCmHint(); }); };
+  window.loadFollow = function () { loadMain(); loadPresets(); poll(); $('pfWorkers').textContent = `${fmt(workers())} workers`; if (typeof loadAccounts === 'function') loadAccounts().then(whoUpdate); };
 })();
