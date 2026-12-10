@@ -767,3 +767,26 @@ body, .card, .appbar, .side, .dock { transition: background-color .3s ease, bord
 .fw-page > .results { flex: none; }
 .fw-bar h1 { display: none; }
 .fw-bar:has(h1) { justify-content: flex-end; }
+
+/* smaller controls on phones; per-row side buttons; tools row on top */
+.ppl-side { display: flex; gap: 4px; margin-left: auto; flex: none; }
+.ibtn.sm { width: 30px; height: 30px; border-radius: 9px; background: var(--fill); }
+.ibtn.sm .ic { width: 16px; height: 16px; }
+.fw-tools { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
+.fw-tools .search { flex: 1; min-width: 0; }
+.fw-tools .ibtn { width: 34px; height: 34px; border-radius: 10px; background: var(--fill); flex: none; }
+.fw-tools .ibtn .ic { width: 17px; height: 17px; }
+button.stat { text-align: left; border: 0; color: inherit; font: inherit; cursor: pointer; }
+@media (max-width: 480px) {
+  .ibtn.big { width: 36px; height: 36px; border-radius: 10px; }
+  .ibtn.big .ic { width: 18px; height: 18px; }
+  .fw-bar h2 { font-size: 17px; }
+  .fw-actions .btn { height: 38px; min-height: 38px; font-size: clamp(11px, 3.4vw, 14px); }
+  .fw-actions .btn.icon { flex-basis: 38px; width: 38px; }
+  .stats.three .stat { padding: 10px; }
+  .stats.three .stat strong { font-size: 18px; }
+  .ppl-row .avatar { width: 38px; height: 38px; }
+}
+.fw-tools .search { flex: 1 1 0; min-width: 0; width: auto; padding-inline: 12px; }
+.fw-tools .search input { min-width: 0; width: 100%; }
+.fw-page { min-width: 0; max-width: 100%; }

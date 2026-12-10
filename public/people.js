@@ -25,6 +25,12 @@
     const s = document.createElement('small'); s.textContent = u.description || `ID ${u.id}`;
     meta.append(b, s);
     el.append(av, meta);
+    if (u.id) {
+      const mk = (kind, icon, label) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'ibtn sm'; b.title = label; b.setAttribute('aria-label', label); b.innerHTML = `<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-${icon}"/></svg>`; b.onclick = (e) => { e.stopPropagation(); run(kind, [u]); }; return b; };
+      const side = document.createElement('div'); side.className = 'ppl-side';
+      side.append(mk('follow', 'follow-line', 'Follow'), mk('unfollow', 'unfollow', 'Unfollow'));
+      el.appendChild(side);
+    }
     if (tag) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = tag; el.appendChild(t); }
     el.onclick = () => onClick(u);
     return el;
@@ -81,13 +87,12 @@
   };
 
   /* ---------- pages: one at a time, the Android back button goes back ---------- */
-  const PAGES = ['fwRoot', 'fwProfile', 'fwFav', 'fwComment'];
+  const PAGES = ['fwRoot', 'fwProfile', 'fwList', 'fwFav', 'fwComment'];
   let stack = ['fwRoot'];
   function show(name) {
     PAGES.forEach((id) => $(id).classList.toggle('hidden', id !== name));
     window.scrollTo({ top: 0 });
     if (name === 'fwRoot') { moveThumb($('pplScope')); }
-    if (name === 'fwProfile') moveThumb($('pfKind'));
   }
   function go(name) {
     stack.push(name);
@@ -186,7 +191,6 @@
       $('pfPoints').textContent = fmt(i.points); $('pfFollowers').textContent = fmt(i.followers); $('pfFollowing').textContent = fmt(i.following);
       paintHeart();
     } catch (e) { $('pfIntro').textContent = e.message; }
-    loadList(true);
   }
   async function loadList(reset) {
     if (!cur) return;
@@ -212,7 +216,14 @@
     if (!items.length) box.innerHTML = `<div class="empty">${listItems.length ? 'No match.' : 'Nobody here.'}</div>`;
     items.forEach((u) => box.appendChild(row(u, openProfile)));
   }
-  $$('#pfKind .seg').forEach((b) => (b.onclick = () => { listKind = b.dataset.k; $$('#pfKind .seg').forEach((x) => x.classList.toggle('active', x === b)); moveThumb($('pfKind')); loadList(true); }));
+  function openList(kind) {
+    if (!cur) return;
+    listKind = kind; $('lsTitle').textContent = kind === 'followers' ? 'Followers' : 'Following';
+    $('pfFilter').value = ''; $('pfList').innerHTML = '<div class="empty">Loading…</div>';
+    go('fwList'); loadList(true);
+  }
+  $('pfOpenFollowers').onclick = () => openList('followers');
+  $('pfOpenFollowing').onclick = () => openList('follows');
   $('pfFilter').oninput = renderList;
   $('pfMore').onclick = () => loadList(false);
   $('pfFollow').onclick = () => cur && run('follow', [cur]);

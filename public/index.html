@@ -317,12 +317,9 @@
             <span class="seg-thumb"></span>
           </div>
           <p id="pplNote" class="foot hidden"></p>
+          <div id="pplBar" class="fw-tools hidden"><button id="pplFollowAll" class="ibtn" type="button" title="Follow all" aria-label="Follow all"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-follow-line"/></svg></button><button id="pplSwapAll" class="ibtn" type="button" title="Follow, then unfollow" aria-label="Follow then unfollow"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-switch"/></svg></button><button id="pplUnfollowAll" class="ibtn" type="button" title="Unfollow all" aria-label="Unfollow all"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-unfollow"/></svg></button></div>
           <div id="pplResults" class="results tall"></div>
-          <div id="pplBar" class="fw-actions hidden">
-            <button id="pplFollowAll" class="btn sm primary" type="button">Follow all</button>
-            <button id="pplSwapAll" class="btn sm icon" type="button" title="Follow, then unfollow" aria-label="Follow then unfollow"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-switch"/></svg></button>
-            <button id="pplUnfollowAll" class="btn sm" type="button">Unfollow all</button>
-          </div>
+        </div>
         </div>
 
         <div class="fw-page hidden" id="fwProfile">
@@ -332,8 +329,8 @@
           <div class="ppl-head"><span id="pfAvatar" class="avatar big"></span><div class="ppl-meta"><b id="pfName"></b><small id="pfIntro"></small></div></div>
           <div class="stats three">
             <div class="stat"><span>Points</span><strong id="pfPoints">0</strong></div>
-            <div class="stat"><span>Followers</span><strong id="pfFollowers">0</strong></div>
-            <div class="stat"><span>Following</span><strong id="pfFollowing">0</strong></div>
+            <button class="stat" id="pfOpenFollowers" type="button"><span>Followers</span><strong id="pfFollowers">0</strong></button>
+            <button class="stat" id="pfOpenFollowing" type="button"><span>Following</span><strong id="pfFollowing">0</strong></button>
           </div>
           <div class="fw-actions">
             <button id="pfFollow" class="btn primary" type="button">Follow</button>
@@ -341,19 +338,16 @@
             <button id="pfUnfollow" class="btn" type="button">Unfollow</button>
             <label class="wk" title="How many workers"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-users-line"/></svg><input id="whoCount" type="number" min="1" inputmode="numeric" placeholder="All" aria-label="How many workers"></label>
           </div>
-          <div class="segmented" id="pfKind">
-            <button class="seg active" data-k="followers" type="button">Followers</button>
-            <button class="seg" data-k="follows" type="button">Following</button>
-            <span class="seg-thumb"></span>
-          </div>
-          <label class="search flat"><input id="pfFilter" type="search" placeholder="Search" autocomplete="off"></label>
+        </div>
+
+        <div class="fw-page hidden" id="fwList">
+          <div class="fw-bar"><button class="set-back fw-back" type="button" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="lsTitle">Followers</h2></div>
+          <div class="fw-tools"><label class="search flat"><input id="pfFilter" type="search" placeholder="Search" autocomplete="off"></label>
+            <button id="pfListFollow" class="ibtn" type="button" title="Follow all" aria-label="Follow all"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-follow-line"/></svg></button>
+            <button id="pfListSwap" class="ibtn" type="button" title="Follow, then unfollow" aria-label="Follow then unfollow"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-switch"/></svg></button>
+            <button id="pfListUnfollow" class="ibtn" type="button" title="Unfollow all" aria-label="Unfollow all"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-unfollow"/></svg></button></div>
           <div id="pfList" class="results tall"></div>
-          <div class="fw-actions">
-            <button id="pfMore" class="btn sm" type="button">More</button>
-            <button id="pfListFollow" class="btn sm primary" type="button">Follow all</button>
-            <button id="pfListSwap" class="btn sm icon" type="button" title="Follow, then unfollow" aria-label="Follow then unfollow"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-switch"/></svg></button>
-            <button id="pfListUnfollow" class="btn sm" type="button">Unfollow all</button>
-          </div>
+          <button id="pfMore" class="btn sm" type="button">More</button>
         </div>
 
         <div class="fw-page hidden" id="fwFav">
