@@ -207,32 +207,64 @@ async function listAllAddresses() {
   return out;
 }
 
-// kuku's own page fills a Cloudflare Turnstile token before it lets an address be created. Each token works once, so
-// one signup at a time takes one, and the widget is reset for the next. Only the Chrome page can make it; plain HTTP cannot.
-let tokenLane = Promise.resolve();
-async function pageToken(p) {
-  if (p.isWeb) return '';
-  for (let round = 0; round < 2; round++) {
-    for (let i = 0; i < 24; i++) {
-      const t = await p.eval("window.recaptcha_token||''").catch(() => '');
-      if (t) return t;
-      await new Promise((r) => setTimeout(r, 500));
-    }
-    if (round === 0) { await p.send('Page.navigate', { url: SITE + '/' }).catch(() => {}); await new Promise((r) => setTimeout(r, 3000)); }
+// kuku's own page fills a Cloudflare Turnstile token before it lets an address be created. One token can serve several
+// addresses (sixteen at once worked in a test; twelve is kept as the limit), and a fresh one takes ~10 seconds, so a token is shared by the signups running at the
+// same time and the next one is prepared in the page while the current one is used. Only the Chrome page can make it.
+const TOKEN_USES = 12;
+let bank = { token: '', uses: 0, at: 0 };
+let refilling = null;
+const sleep2 = (ms) => new Promise((r) => setTimeout(r, ms));
+async function pageToken(p, waitMs) {
+  const end = Date.now() + waitMs;
+  while (Date.now() < end) {
+    const t = await p.eval("window.recaptcha_token||''").catch(() => '');
+    if (t) return t;
+    await sleep2(400);
   }
   return '';
 }
-function withToken(fn) {
-  const run = tokenLane.then(async () => {
-    let p = await getPage();
-    // The plain-HTTP session cannot make the token: use the Chrome window (opened here if it is not running)
-    if (p.isWeb && require('./browser').chromeExe()) { page = await Page.attach(); p = page; csrf = ''; }
-    const token = await pageToken(p);
-    try { return await fn(token); }
-    finally { if (!p.isWeb) await p.eval("try{window.recaptcha_token='';if(typeof turnstile!=='undefined')turnstile.reset();}catch(e){} 1").catch(() => {}); }
-  });
-  tokenLane = run.catch(() => {});
-  return run;
+// take the token the page has made, then reset the widget so the next one is made while this one is used
+function refill(p, soft) {
+  if (refilling) return refilling;
+  refilling = (async () => {
+    // soft = preparing ahead: wait for the token the page is already making (it was reset when the last one was taken)
+    let t = await pageToken(p, soft ? 30000 : 2000);
+    if (!t && !soft) {   // nothing ready: ask the widget for one and wait for it
+      await p.eval("try{turnstile.reset('#cf-turnstile')}catch(e){} 1").catch(() => {});
+      t = await pageToken(p, 45000);
+    }
+    if (t) { bank = { token: t, uses: 0, at: Date.now() }; await p.eval("try{window.recaptcha_token='';turnstile.reset('#cf-turnstile')}catch(e){} 1").catch(() => {}); }
+    return t;
+  })().finally(() => { refilling = null; });
+  return refilling;
+}
+async function takeToken(p) {
+  if (p.isWeb) return '';
+  for (let spins = 0; spins < 6; spins++) {
+    const fresh = bank.token && bank.uses < TOKEN_USES && Date.now() - bank.at < 4 * 60 * 1000;
+    if (fresh) {
+      bank.uses++;
+      if (bank.uses >= TOKEN_USES - 2) refill(p, true).catch(() => {});        // prepare the next one early
+      return bank.token;
+    }
+    await refill(p);
+  }
+  return '';
+}
+const LIMIT_RE = /exceeded the maximum permitted number|maximum number of (e-?mail )?addresses/i;
+async function withToken(fn) {
+  let p = await getPage();
+  // The plain-HTTP session cannot make the token: use the Chrome window (opened here if it is not running)
+  if (p.isWeb && require('./browser').chromeExe()) { page = await Page.attach(); p = page; csrf = ''; }
+  let r;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const token = await takeToken(p);
+    r = await fn(token);
+    // kuku answers a used-up or missing token with its address-limit text: take a fresh token once before believing it
+    if (!(token && LIMIT_RE.test(unhtml(r.text)) && attempt === 0)) break;
+    if (bank.token === token) bank = { token: '', uses: 0, at: 0 };      // only drop it if nobody has replaced it already
+  }
+  return r;
 }
 
 async function createAddress({ mode = 'auto', user = '', domain = '' } = {}) {

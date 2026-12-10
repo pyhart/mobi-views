@@ -416,18 +416,16 @@ async function createOne(body, ctl) {
     } else {
       // No name typed: prefix + next number, skipping any that are already taken.
       let made = '';
-      email = await lockRun(async () => {
-        const c = mailbox.config();
-        let n = c.next, em = '';
-        for (let tries = 0; tries < 40 && !em; tries++, n++) {
-          try { em = await mailbox.createAddress(`${c.prefix}${n}`, domain); }
-          catch (e) { if (!e.taken) throw e; }
-        }
-        if (!em) throw new Error('Could not find a free name after 40 tries. Change the prefix in Settings.');
-        mailbox.saveSettings({ next: n });                            // n was incremented once more by the loop
-        made = `${c.prefix}${n - 1}`;
-        return em;
-      });
+      const c0 = mailbox.config();
+      const reserve = () => lockRun(async () => { const cc = mailbox.config(); const n = cc.next; mailbox.saveSettings({ next: n + 1 }); return n; });   // quick: only the number is handed out one at a time
+      let em = '';
+      for (let tries = 0; tries < 40 && !em; tries++) {
+        const n = await reserve();
+        try { em = await mailbox.createAddress(`${c0.prefix}${n}`, domain); made = `${c0.prefix}${n}`; }
+        catch (e) { if (!e.taken) throw e; }
+      }
+      if (!em) throw new Error('Could not find a free name after 40 tries. Change the prefix in Settings.');
+      email = em;
       name = made;
     }
     madeEmail = email;

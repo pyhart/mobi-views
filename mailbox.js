@@ -297,7 +297,7 @@ let lastProblem = '';
 // Create name@domain. Throws with the site's own message when the name is taken.
 async function rawCreate(user, domain) {
   if (useMailtm()) return tmCreate(user, domain);
-  const r = await call('/api/addresses', { method: 'POST', body: JSON.stringify({ mode: 'manual', user, domain }) }, 30000);
+  const r = await call('/api/addresses', { method: 'POST', body: JSON.stringify({ mode: 'manual', user, domain }) }, 90000);
   const a = r.body.created && r.body.created[0];
   if (!a) {
     const e = new Error((r.body.errors && r.body.errors[0]) || r.body.error || 'Could not create the address');
