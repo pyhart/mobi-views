@@ -207,6 +207,34 @@ async function listAllAddresses() {
   return out;
 }
 
+// kuku's own page fills a Cloudflare Turnstile token before it lets an address be created. Each token works once, so
+// one signup at a time takes one, and the widget is reset for the next. Only the Chrome page can make it; plain HTTP cannot.
+let tokenLane = Promise.resolve();
+async function pageToken(p) {
+  if (p.isWeb) return '';
+  for (let round = 0; round < 2; round++) {
+    for (let i = 0; i < 24; i++) {
+      const t = await p.eval("window.recaptcha_token||''").catch(() => '');
+      if (t) return t;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    if (round === 0) { await p.send('Page.navigate', { url: SITE + '/' }).catch(() => {}); await new Promise((r) => setTimeout(r, 3000)); }
+  }
+  return '';
+}
+function withToken(fn) {
+  const run = tokenLane.then(async () => {
+    let p = await getPage();
+    // The plain-HTTP session cannot make the token: use the Chrome window (opened here if it is not running)
+    if (p.isWeb && require('./browser').chromeExe()) { page = await Page.attach(); p = page; csrf = ''; }
+    const token = await pageToken(p);
+    try { return await fn(token); }
+    finally { if (!p.isWeb) await p.eval("try{window.recaptcha_token='';if(typeof turnstile!=='undefined')turnstile.reset();}catch(e){} 1").catch(() => {}); }
+  });
+  tokenLane = run.catch(() => {});
+  return run;
+}
+
 async function createAddress({ mode = 'auto', user = '', domain = '' } = {}) {
   let r;
   if (mode === 'manual') {
@@ -219,10 +247,10 @@ async function createAddress({ mode = 'auto', user = '', domain = '' } = {}) {
       throw e;
     }
     if (ans !== 'OK') throw new Error(unhtml(ans).replace(/^NG:/, '') || 'That name is not available');
-    r = await get('index.php', { action: 'addMailAddrByManual', by_system: 1, t: Math.floor(Date.now() / 1000), newdomain: domain, newuser: user });
+    r = await withToken((recaptcha_token) => get('index.php', { action: 'addMailAddrByManual', by_system: 1, t: Math.floor(Date.now() / 1000), newdomain: domain, newuser: user, recaptcha_token }));
   } else {
     const action = mode === 'onetime' ? 'addMailAddrByOnetime' : 'addMailAddrByAuto';
-    r = await get('index.php', { action, by_system: 1, recaptcha_token: '' });
+    r = await withToken((recaptcha_token) => get('index.php', { action, by_system: 1, recaptcha_token }));
   }
   const t = r.text.trim();
   if (!t.startsWith('OK:')) {
