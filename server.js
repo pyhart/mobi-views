@@ -388,7 +388,8 @@ async function createOne(body, ctl) {
     // A dead proxy must not stop the signup: try a few, then go direct if "fallback to direct" is on.
     const pc = loadProxyConfig();
     const useProxy = mailbox.config().proxy !== false && pc.proxies.length;
-    const free = () => pc.proxies.filter((p) => { const k = proxyLib.keyOf(p); return !coolingDown(k) && !proxyBusy.has(k); });
+    const knownDead = (k) => { const c = proxyOkCache.get(k); return Boolean(c && !c.ok && Date.now() - c.at < 300000); };
+    const free = () => pc.proxies.filter((p) => { const k = proxyLib.keyOf(p); return !coolingDown(k) && !proxyBusy.has(k) && !knownDead(k); });
     if (ctl && ctl.stopped) throw new Error('Stopped.');
     const waiting = mailbox.waitOtp(email);                           // 2. start listening first
     waiting.catch(() => {});
@@ -408,7 +409,7 @@ async function createOne(body, ctl) {
     };
     if (useProxy) {
       // Wait a little if every working proxy is busy with another signup.
-      for (let w = 0; w < 25 && !free().length && pc.proxies.some((p) => proxyBusy.has(proxyLib.keyOf(p))); w++) { if (ctl && ctl.stopped) throw new Error('Stopped.'); await new Promise((r) => setTimeout(r, 1000)); }
+      for (let w = 0; w < 60 && !free().length && pc.proxies.some((p) => proxyBusy.has(proxyLib.keyOf(p))); w++) { if (ctl && ctl.stopped) throw new Error('Stopped.'); await new Promise((r) => setTimeout(r, 1000)); }
       const mem = lastGoodProxy();
       const mine = mem && free().find((p) => proxyLib.keyOf(p) === mem);
       if (mine) await tryProxy(mine);                                  // first the one that worked last time, no testing
@@ -482,12 +483,25 @@ async function runBulk(count, base) {
     const c = mailbox.config();
     return info && (info.domains || []).find((d) => d !== domain && !(c.off || []).includes(d) && !(c.blocked || []).includes(d));
   };
-  // How many at once: as asked, but never more than the proxies that are free (each signup gets its own IP).
+  // How many at once: as asked, but never more than the proxies that really work (each signup gets its own IP).
+  // Test them all together first (about 4 seconds), so a dead proxy never takes a worker's place.
   const pc = loadProxyConfig();
   const wantProxy = mailbox.config().proxy !== false && pc.proxies.length;
-  const usable = wantProxy ? pc.proxies.filter((p) => !coolingDown(proxyLib.keyOf(p))).length : 0;
-  let par = Math.max(1, Math.min(base.parallel || 1, count));
-  if (wantProxy && pc.fallbackDirect === false) par = Math.max(1, Math.min(par, usable));
+  let par = Math.max(1, Math.min(10, base.parallel || 1, count));
+  if (wantProxy) {
+    const tested = await Promise.all(pc.proxies.map(async (p) => {
+      const k = proxyLib.keyOf(p);
+      const r = await proxyLib.testProxy({ ...p }, 4000).catch(() => ({ ok: false }));
+      proxyOkCache.set(k, { ok: Boolean(r.ok), ms: r.ms || 99999, at: Date.now() });
+      return Boolean(r.ok) && !coolingDown(k);
+    }));
+    const working = tested.filter(Boolean).length;
+    bulk.proxiesWorking = working; bulk.proxiesTotal = pc.proxies.length;
+    if (pc.fallbackDirect === false) {
+      if (!working) { bulk.error = 'None of your proxies work right now. Test and clean them in Settings.'; bulk.stop = true; saveBulk(); return; }
+      par = Math.max(1, Math.min(par, working));
+    }
+  }
   bulk.parallel = par;
   saveBulk();
   const limit = base.name ? bulk.attempts + 1 : count * 3 + par;
@@ -980,18 +994,18 @@ const server = http.createServer(async (req, res) => {
       const el = b.startedAt ? ((b.running ? Date.now() : b.endedAt) - b.startedAt) : 0;
       const eta = b.running && b.ok > 0 ? Math.round(((el / b.ok) * (b.total - b.ok)) / 1000) : 0;
       const why = Object.entries(b.why || {}).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([m, n]) => ({ message: m, count: n }));
-      return json(res, 200, { running: b.running, parallel: b.parallel || 1, total: b.total, ok: b.ok, fail: b.fail, last: b.last, error: b.error, why, stopping: b.stop && b.running, elapsedSec: Math.round(el / 1000), etaSec: eta });
+      return json(res, 200, { running: b.running, parallel: b.parallel || 1, asked: b.asked || 0, proxiesWorking: b.proxiesWorking, proxiesTotal: b.proxiesTotal, total: b.total, ok: b.ok, fail: b.fail, last: b.last, error: b.error, why, stopping: b.stop && b.running, elapsedSec: Math.round(el / 1000), etaSec: eta });
     }
     if (url.pathname === '/api/accounts/create/bulk/stop' && req.method === 'POST') { if (bulk.running) { bulk.stop = true; if (bulk.kill) bulk.kill(); saveBulk(); } return json(res, 200, { ok: true }); }
     if (url.pathname === '/api/accounts/create/bulk' && req.method === 'POST') {
       const body = await readBody(req);
-      const count = Math.max(0, Math.floor(Number(body.count) || 0));
+      const count = Math.max(1, Math.min(200, Math.floor(Number(body.count) || 0)));
       if (bulk.running) return json(res, 409, { error: 'A batch is already running.' });
       if (!count) return json(res, 400, { error: 'Type how many accounts to create.' });
       const domain = String(body.domain || mailbox.config().last || '').trim().toLowerCase();
       if (!domain) return json(res, 400, { error: 'Pick a domain.' });
       if (body.password) { const pw = String(body.password); if (pw.length < 6) return json(res, 400, { error: 'Password must be at least 6 characters.' }); mailbox.setPassword(pw); }
-      bulk = { running: true, stop: false, parallel: Math.floor(Number(body.parallel) || 1), total: count, ok: 0, fail: 0, attempts: 0, last: '', error: '', why: {}, domain, name: count === 1 ? String(body.name || '').trim().toLowerCase() : '', startedAt: Date.now(), endedAt: 0 };
+      bulk = { running: true, stop: false, asked: Math.floor(Number(body.parallel) || 1), parallel: Math.floor(Number(body.parallel) || 1), total: count, ok: 0, fail: 0, attempts: 0, last: '', error: '', why: {}, domain, name: count === 1 ? String(body.name || '').trim().toLowerCase() : '', startedAt: Date.now(), endedAt: 0 };
       runBulk(count, { name: count === 1 ? String(body.name || '').trim().toLowerCase() : '', domain, parallel: Math.floor(Number(body.parallel) || 1), password: mailbox.config().password }).catch((e) => { bulk.error = e.message; }).finally(() => { bulk.running = false; bulk.endedAt = Date.now(); saveBulk(); });
       return json(res, 200, { started: true, total: count });
     }
