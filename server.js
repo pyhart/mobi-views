@@ -27,11 +27,14 @@ mailbox.setKeepProvider(async () => {      // local workers plus the ones stored
 license.onValid(async () => {
   const a = await accountsLib.syncFromCloud();
   await mailbox.syncFromCloud();
+  try { await mainLib.syncFromCloud(); await presetsSync(); } catch {}
   await syncProxiesFromCloud();
   cloud.markReady('prefs');
   console.log(`  license ok: ${a.total} Mobi accounts in sync (${a.pulled} pulled from the cloud)`);
 });
 const likesLib = require('./likes');
+const mainLib = require('./main');
+const socialLib = require('./social');
 
 const PORT = Number(process.env.PORT || 8799);
 const SESSION_FILE = path.join(__dirname, '.session.json');
@@ -160,6 +163,20 @@ function parseProxyText(text) {
 }
 
 // The payload workers need to run a proxied job, or null when direct.
+// Ready-made comments the workers pick from (one each, in turn).
+const PRESETS_FILE = path.join(__dirname, '.presets.json');
+let presets = [];
+try { presets = JSON.parse(fs.readFileSync(PRESETS_FILE, 'utf8')); if (!Array.isArray(presets)) presets = []; } catch {}
+function savePresets() { try { fs.writeFileSync(PRESETS_FILE, JSON.stringify(presets, null, 2)); } catch {} cloud.push('presets', () => presets.map((t, i) => ({ k: String(i), t })), (r) => r.k); }
+async function presetsSync() {
+  const remote = (await cloud.pull('presets')).map((r) => r && r.t).filter(Boolean);
+  presets = [...new Set([...presets, ...remote])];
+  fs.writeFileSync(PRESETS_FILE, JSON.stringify(presets, null, 2));
+  cloud.markReady('presets');
+  await cloud.pushNow('presets', presets.map((t, i) => ({ k: String(i), t })), (r) => r.k);
+}
+const workersOnly = (emails) => accountsLib.usable(emails).filter((a) => !mainLib.isMain(a.email));
+
 function activeProxyPayload() {
   const c = loadProxyConfig();
   if (!c.enabled || !c.proxies.length) return null;
@@ -1078,6 +1095,63 @@ const server = http.createServer(async (req, res) => {
       const scope = Array.isArray(body.emails) ? body.emails : body.scope;
       const removed = accountsLib.remove(scope);
       return json(res, 200, { ok: true, removed, ...accountsLib.summary() });
+    }
+
+    /* ---------------- main account + people (follow page) ---------------- */
+    if (url.pathname.startsWith('/api/main') || url.pathname.startsWith('/api/people') || url.pathname.startsWith('/api/social') || url.pathname.startsWith('/api/presets')) {
+      const p = url.pathname;
+      try {
+        if (p === '/api/main' && req.method === 'GET') return json(res, 200, await mainLib.status());
+        if (p === '/api/main/login' && req.method === 'POST') { const b = await readBody(req); return json(res, 200, await mainLib.login(b.email, b.password)); }
+        if (p === '/api/main/logout' && req.method === 'POST') { mainLib.logout(); return json(res, 200, { ok: true }); }
+        if (p === '/api/main/profile' && req.method === 'POST') {
+          const b = await readBody(req);
+          const image = b.image ? Buffer.from(String(b.image).replace(/^data:[^,]+,/, ''), 'base64') : null;
+          return json(res, 200, await mainLib.updateProfile({ nickname: b.nickname, image }));
+        }
+        if (p === '/api/people/search' && req.method === 'GET') {
+          const q = (url.searchParams.get('q') || '').trim();
+          if (!q) return json(res, 200, { items: [], members: mainLib.membersStatus() });
+          return json(res, 200, { items: await mainLib.search(q, url.searchParams.get('scope') || 'all'), members: mainLib.membersStatus() });
+        }
+        if (p === '/api/people/members' && req.method === 'GET') return json(res, 200, mainLib.membersStatus());
+        if (p === '/api/people/members/refresh' && req.method === 'POST') { mainLib.buildMembers(); return json(res, 200, mainLib.membersStatus()); }
+        if (p === '/api/people/user' && req.method === 'GET') return json(res, 200, await mainLib.userInfo(url.searchParams.get('id')));
+        if (p === '/api/people/list' && req.method === 'GET') return json(res, 200, await mainLib.userList(url.searchParams.get('kind') === 'follows' ? 'follows' : 'followers', url.searchParams.get('id'), Number(url.searchParams.get('page') || 0)));
+        if (p === '/api/people/comments' && req.method === 'GET') return json(res, 200, { items: await mainLib.comments(url.searchParams.get('contentId'), url.searchParams.get('episodeId'), Number(url.searchParams.get('page') || 0)) });
+        if (p === '/api/presets' && req.method === 'GET') return json(res, 200, { items: presets });
+        if (p === '/api/presets' && req.method === 'POST') {
+          const b = await readBody(req);
+          const list = (Array.isArray(b.items) ? b.items : String(b.text || '').split(/\r?\n/)).map((x) => String(x).trim()).filter(Boolean).slice(0, 200);
+          if (b.replace) presets = [...new Set(list)]; else presets = [...new Set([...presets, ...list])];
+          savePresets();
+          return json(res, 200, { items: presets });
+        }
+        if (p === '/api/social/status' && req.method === 'GET') return json(res, 200, socialLib.getState());
+        if (p === '/api/social/stop' && req.method === 'POST') { socialLib.stop(); return json(res, 200, { ok: true }); }
+        if (p === '/api/social/start' && req.method === 'POST') {
+          const b = await readBody(req);
+          if (socialLib.getState().running) return json(res, 409, { error: 'A follow or comment run is already active' });
+          const kind = ['follow', 'unfollow', 'followunfollow', 'comment'].includes(b.kind) ? b.kind : '';
+          if (!kind) return json(res, 400, { error: 'Unknown action' });
+          const accts = workersOnly(b.emails);
+          if (!accts.length) return json(res, 400, { error: 'No logged-in worker accounts. Add accounts first.' });
+          const opts = { kind, accounts: accts, proxy: activeProxyPayload() };
+          if (kind === 'comment') {
+            const texts = (Array.isArray(b.texts) ? b.texts : []).map((x) => String(x).trim()).filter(Boolean);
+            const list = texts.length ? texts : presets;
+            if (!list.length) return json(res, 400, { error: 'Add at least one preset comment first.' });
+            if (!b.contentId || !b.episodeId) return json(res, 400, { error: 'Pick a book first.' });
+            opts.comment = { contentId: String(b.contentId), episodeId: String(b.episodeId), commentId: b.commentId ? String(b.commentId) : '', texts: list, title: String(b.title || '') };
+          } else {
+            const targets = (Array.isArray(b.targets) ? b.targets : []).map((t) => ({ id: String(t.id || ''), name: String(t.name || '') })).filter((t) => t.id).slice(0, 2000);
+            if (!targets.length) return json(res, 400, { error: 'Pick at least one person.' });
+            opts.targets = targets;
+          }
+          socialLib.start(opts);
+          return json(res, 200, socialLib.getState());
+        }
+      } catch (e) { return json(res, 400, { error: e.message || 'Failed' }); }
     }
 
     if (req.method === 'GET' && url.pathname === '/api/likes/status') {

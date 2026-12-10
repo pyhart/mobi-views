@@ -1,0 +1,196 @@
+// The main account: one Mobi account that is only used to look things up (search, profiles, group members, follower
+// lists) and to be edited (name, picture). It is never used for views, likes, follows or comments, so it cannot get limited.
+// Stored in .main.json and mirrored to your database, so every computer on the licence has it.
+const fs = require('fs');
+const path = require('path');
+const mt = require('./mt');
+const cloud = require('./cloud');
+
+const FILE = path.join(__dirname, '.main.json');
+let main = null;
+try { main = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
+
+function save() {
+  try { fs.writeFileSync(FILE, JSON.stringify(main || {}, null, 2)); } catch {}
+  cloud.push('main', () => (main && main.email ? [main] : []), () => 'main');
+}
+
+async function syncFromCloud() {
+  const remote = (await cloud.pull('main'))[0];
+  if (remote && remote.email && (!main || !main.token || (remote.at || 0) > (main.at || 0))) { main = remote; try { fs.writeFileSync(FILE, JSON.stringify(main, null, 2)); } catch {} }
+  cloud.markReady('main');
+  await cloud.pushNow('main', main && main.email ? [main] : [], () => 'main');
+}
+
+const emailOf = () => (main && main.email ? String(main.email).toLowerCase() : '');
+const isMain = (email) => Boolean(emailOf()) && String(email || '').trim().toLowerCase() === emailOf();
+
+async function login(email, password) {
+  email = String(email || '').trim();
+  if (!email || !password) throw new Error('Email and password are required.');
+  const device = main && main.device && main.email === email ? main.device : mt.englishDevice();
+  const r = await mt.login(email, password, undefined, device);
+  if (!r.ok) throw new Error(r.message || 'Mobi did not accept this email and password.');
+  main = { email, password, token: r.token, uid: r.uid, device: r.device || device, at: Date.now() };
+  const p = await mt.profile(r.token, undefined, main.device).catch(() => ({}));
+  main.uid = main.uid || String(p.data && p.data.id || '');
+  main.nickname = (p.data && p.data.nickname) || '';
+  save();
+  return status();
+}
+
+function logout() { main = null; try { fs.unlinkSync(FILE); } catch {} cloud.push('main', () => [], () => 'main'); }
+
+// Run a Mobi call with the main account; if the session was rejected, sign in again once and retry.
+async function withToken(fn) {
+  if (!main || !main.token) throw new Error('Add the main account first (Follow page > Main account).');
+  let r = await fn(main.token, main.device);
+  const rejected = (x) => x && x.status === 'error' && /token|login|auth|permission/i.test(String(x.message || ''));
+  if (rejected(r) && main.password) {
+    const l = await mt.login(main.email, main.password, undefined, main.device);
+    if (l.ok) { main.token = l.token; main.at = Date.now(); save(); r = await fn(main.token, main.device); }
+  }
+  return r;
+}
+
+const call = (p, extra = {}) => withToken((tk, dev) => mt.call(p, { _token: tk, ...extra }, null, undefined, dev).then((x) => x.data));
+
+function pick(d, keys) { for (const k of keys) if (d && d[k] !== undefined && d[k] !== null && d[k] !== '') return d[k]; return 0; }
+
+// The account's own numbers, read from Mobi: name, picture, points, level, followers, following.
+async function status() {
+  if (!main || !main.token) return { has: false };
+  const out = { has: true, email: main.email, uid: main.uid, nickname: main.nickname || '', image: '', points: 0, level: '', followers: 0, following: 0, intro: '' };
+  try {
+    const [pr, inf] = await Promise.all([
+      withToken((tk, dev) => mt.profile(tk, undefined, dev)),
+      call('/api/users/info', { user_id: main.uid })
+    ]);
+    const d = (pr && pr.data) || {}, i = (inf && inf.data) || {};
+    out.nickname = d.nickname || i.nickname || out.nickname;
+    out.image = i.image_url || d.image_url || '';
+    out.points = Number(pick(i, ['attraction', 'points', 'score'])) || 0;
+    out.intro = i.intro || i.biography || '';
+    out.followers = Number(pick(i, ['followers_count', 'fans_count', 'follower_count', 'fans'])) || 0;
+    out.following = Number(pick(i, ['follows_count', 'following_count', 'follow_count'])) || 0;
+    out.coupons = Number(d.coupons_count) || 0;
+    const med = (i.medals || []).map((m) => m.image_url).filter(Boolean);
+    out.badges = med.slice(0, 4);
+    main.nickname = out.nickname; main.image = out.image;
+    if (!out.followers) { const f = await userList('followers', main.uid, 0); out.followers = f.items.length >= 20 ? 20 : f.items.length; out.followersIsMin = f.next > 0; }
+  } catch (e) { out.error = e.message; }
+  return out;
+}
+
+async function updateProfile({ nickname, image }) {
+  if (!main || !main.token) throw new Error('Add the main account first.');
+  const fields = {};
+  if (image && image.length) {
+    const up = await mt.uploadImage(main.token, image, { uid: main.uid, device: main.device });
+    if (!up.ok) throw new Error(`Picture upload failed: ${up.message}`);
+    fields.image_url = up.key;
+  }
+  if (nickname) fields.nickname = String(nickname).trim().slice(0, 30);
+  if (!Object.keys(fields).length) throw new Error('Nothing to change.');
+  const r = await mt.updateProfile(main.token, fields, undefined, main.device);
+  if (!r.ok) throw new Error(`Mobi refused: ${r.message || 'unknown reason'}`);
+  if (fields.nickname) { main.nickname = fields.nickname; save(); }
+  return status();
+}
+
+/* ---------------- search: text without fonts ---------------- */
+// "𝓡𝔶𝓪𝓷", "ＲＹＡＮ", "ⓡⓨⓐⓝ", "ʀʏᴀɴ" and "R̶y̶a̶n̶" all become "ryan", so a search for plain text finds them.
+const SMALLCAP = { 'ᴀ': 'a', 'ʙ': 'b', 'ᴄ': 'c', 'ᴅ': 'd', 'ᴇ': 'e', 'ꜰ': 'f', 'ɢ': 'g', 'ʜ': 'h', 'ɪ': 'i', 'ᴊ': 'j', 'ᴋ': 'k', 'ʟ': 'l', 'ᴍ': 'm', 'ɴ': 'n', 'ᴏ': 'o', 'ᴘ': 'p', 'ʀ': 'r', 'ꜱ': 's', 'ᴛ': 't', 'ᴜ': 'u', 'ᴠ': 'v', 'ᴡ': 'w', 'ʏ': 'y', 'ᴢ': 'z' };
+const LOOK = { 'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'х': 'x', 'у': 'y', 'і': 'i', 'ѕ': 's', 'ј': 'j', 'ø': 'o', 'ł': 'l', 'đ': 'd', 'ß': 'ss', 'æ': 'ae', 'œ': 'oe' };
+function plain(s) {
+  let t = String(s || '').normalize('NFKC').normalize('NFD').replace(/[̀-ͯ᪰-᫿᷀-᷿⃐-⃿︠-︯]/g, '');
+  t = Array.from(t).map((c) => SMALLCAP[c] || LOOK[c] || c).join('');
+  return t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\s+/g, ' ').trim();
+}
+
+async function searchAuthors(word, page = 0) {
+  return withToken((tk, dev) => mt.call('/api/v2/mangatoon-api/search/authors', { _token: tk, word: String(word), page: String(page) }, null, undefined, dev).then((x) => x.data)).then((d) => (Array.isArray(d.data) ? d.data : []).map((u) => ({ id: String(u.user_id || u.id || ''), name: u.nickname || '', image: u.image_url || '', description: u.description || '', src: 'author' })).filter((u) => u.id));
+}
+
+async function userInfo(id) {
+  const d = await call('/api/users/info', { user_id: String(id) });
+  if (d.status !== 'success') throw new Error(d.message || 'User not found');
+  const i = d.data || {};
+  return {
+    id: String(i.id || id), name: i.nickname || '', image: i.image_url || '', intro: i.intro || i.biography || '',
+    points: Number(pick(i, ['attraction', 'points', 'score'])) || 0,
+    followers: Number(pick(i, ['followers_count', 'fans_count', 'follower_count', 'fans'])) || 0,
+    following: Number(pick(i, ['follows_count', 'following_count', 'follow_count'])) || 0,
+    isFollowing: Boolean(i.is_following), badges: (i.medals || []).map((m) => m.image_url).filter(Boolean).slice(0, 4), raw: undefined
+  };
+}
+
+async function userList(kind, id, page = 0) {
+  const d = await call(kind === 'followers' ? '/api/relationship/followers' : '/api/relationship/follows', { user_id: String(id), page: String(page) });
+  const items = (Array.isArray(d.data) ? d.data : []).map((u) => ({ id: String(u.id || u.user_id || ''), name: u.nickname || '', image: u.image_url || '', following: Boolean(u.is_following) })).filter((u) => u.id);
+  return { items, next: Number(d.next_page) || 0 };
+}
+
+/* ---------------- groups: every member of every group the main account joined, in one list ---------------- */
+let members = { at: 0, building: false, groups: [], list: [], progress: '', error: '' };
+
+async function buildMembers() {
+  if (members.building) return;
+  members.building = true; members.error = ''; members.progress = 'Reading your groups…';
+  try {
+    const gl = await withToken((tk, dev) => mt.call('/api/feeds/getGroupChatList', { _token: tk }, null, undefined, dev).then((x) => x.data));
+    const groups = [];
+    for (const sec of Array.isArray(gl.data) ? gl.data : []) for (const g of sec.list || []) if (g.conversation_id) groups.push({ id: String(g.conversation_id), name: g.name || '' });
+    const byId = new Map();
+    let gi = 0;
+    for (const g of groups) {
+      gi++;
+      let n = 0;
+      for (let pg = 0; pg < 200; pg++) {
+        members.progress = `Group ${gi} of ${groups.length}: ${g.name || g.id} (${n} members)`;
+        const d = await call('/api/feeds/getParticipants', { conversation_id: g.id, page: String(pg) });
+        const rows = Array.isArray(d.data) ? d.data : [];
+        if (!rows.length) break;
+        let fresh = 0;
+        for (const u of rows) {
+          const id = String(u.id || u.user_id || '');
+          if (!id) continue;
+          let e = byId.get(id);
+          if (!e) { e = { id, name: u.nickname || '', image: u.image_url || '', groups: [], key: plain(u.nickname) }; byId.set(id, e); fresh++; }
+          if (!e.groups.includes(g.name)) e.groups.push(g.name);
+          n++;
+        }
+        if (!fresh && pg > 0 && rows.length < 5) break;
+        if (rows.length < 5) break;
+      }
+      g.members = n;
+    }
+    members.groups = groups; members.list = [...byId.values()]; members.at = Date.now();
+    members.progress = `${members.list.length} people in ${groups.length} groups`;
+  } catch (e) { members.error = e.message; members.progress = ''; }
+  members.building = false;
+}
+
+function membersStatus() { return { at: members.at, building: members.building, groups: members.groups.length, people: members.list.length, progress: members.progress, error: members.error }; }
+
+function searchMembers(q, limit = 40) {
+  const w = plain(q);
+  if (!w) return [];
+  const words = w.split(' ');
+  return members.list.filter((u) => words.every((x) => u.key.includes(x))).slice(0, limit).map((u) => ({ id: u.id, name: u.name, image: u.image, description: u.groups.slice(0, 2).join(', '), src: 'group' }));
+}
+
+// One search for everything: authors on Mobi plus the people in your groups, no duplicates.
+async function search(q, scope = 'all') {
+  const out = [], seen = new Set();
+  const add = (list) => { for (const u of list) if (!seen.has(u.id)) { seen.add(u.id); out.push(u); } };
+  if (scope === 'all' || scope === 'members') { if (!members.at && !members.building) buildMembers(); add(searchMembers(q)); }
+  if (scope === 'all' || scope === 'authors') { try { add(await searchAuthors(q)); } catch (e) { if (scope === 'authors') throw e; } }
+  return out;
+}
+
+async function comments(contentId, episodeId, page = 0) {
+  return withToken((tk, dev) => mt.listComments(tk, contentId, episodeId, page)).then((r) => (Array.isArray(r) ? r : []));
+}
+
+module.exports = { comments, syncFromCloud, login, logout, status, updateProfile, isMain, emailOf, search, searchAuthors, userInfo, userList, buildMembers, membersStatus, plain };

@@ -421,7 +421,60 @@ async function episodeChain(token, firstEpisodeId, agent, max = 1000) {
   return { ids, contentId };
 }
 
+/* ---------------- people: follow, comments, authors, groups ---------------- */
+const formBody = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+const okOf = (status, data) => ({ ok: data.status === 'success', status, errorCode: data.error_code || 0, message: data.message || (status === 200 ? '' : `HTTP ${status}`), data });
+
+async function follow(token, userId, agent, device) {
+  const { status, data } = await call('/api/relationship/follow', { _token: token }, formBody({ user_id: userId, source: 'mobi' }), agent, device);
+  return okOf(status, data);
+}
+async function unfollow(token, userId, agent, device) {
+  const { status, data } = await call('/api/relationship/unFollow', { _token: token }, formBody({ user_id: userId, source: 'mobi' }), agent, device);
+  return okOf(status, data);
+}
+async function postComment(token, { contentId, episodeId, content, commentId }, agent, device) {
+  const path = commentId ? '/api/comments/reply' : '/api/comments/create';
+  const { status, data } = await call(path, { _token: token }, formBody({ content_id: contentId, episode_id: episodeId, comment_id: commentId, content }), agent, device);
+  return okOf(status, data);
+}
+async function listComments(token, contentId, episodeId, page = 0, agent) {
+  const extra = { content_id: String(contentId), limit: '20', page: String(page) };
+  if (episodeId) extra.episode_id = String(episodeId);
+  if (token) extra._token = token;
+  const { data } = await call('/api/comments/index', extra, null, agent);
+  return (Array.isArray(data.data) ? data.data : []).map((c) => ({ id: c.id, content: c.content || '', user: (c.user && (c.user.nickname || c.user.name)) || 'someone', userId: c.user && c.user.id, likes: c.like_count || c.support_count || 0, replies: c.reply_count || 0 }));
+}
+const userRow = (u) => ({ id: String(u.user_id || u.id || ''), name: u.nickname || u.name || '', image: u.image_url || '', description: u.description || u.biography || '', following: Boolean(u.is_following) });
+async function searchAuthors(token, word, page = 0, agent) {
+  const extra = { word: String(word), page: String(page) };
+  if (token) extra._token = token;
+  const { data } = await call('/api/v2/mangatoon-api/search/authors', extra, null, agent);
+  return (Array.isArray(data.data) ? data.data : []).map(userRow).filter((u) => u.id);
+}
+async function userInfo(token, userId, agent) {
+  const { data } = await call('/api/users/info', { _token: token, user_id: String(userId) }, null, agent);
+  const d = data.data || data;
+  return { ok: Boolean(d && d.id), raw: d, ...userRow(d || {}), id: String(d && d.id || userId) };
+}
+async function relList(token, kind, userId, page = 0, agent) {
+  const extra = { _token: token, user_id: String(userId), page: String(page) };
+  const { data } = await call(kind === 'followers' ? '/api/relationship/followers' : '/api/relationship/follows', extra, null, agent);
+  return (Array.isArray(data.data) ? data.data : []).map(userRow).filter((u) => u.id);
+}
+async function groupList(token, agent) {
+  const { data } = await call('/api/feeds/getGroupChatList', { _token: token }, null, agent);
+  const out = [];
+  for (const sec of Array.isArray(data.data) ? data.data : []) for (const g of sec.list || []) if (g.conversation_id) out.push({ id: String(g.conversation_id), name: g.name || '', image: g.image_url || '' });
+  return out;
+}
+async function participants(token, groupId, page = 0, agent) {
+  const { data } = await call('/api/feeds/getParticipants', { _token: token, conversation_id: String(groupId), page: String(page) }, null, agent);
+  return (Array.isArray(data.data) ? data.data : []).map((u) => ({ id: String(u.id || u.user_id || ''), name: u.nickname || '', image: u.image_url || '', level: u.level || 0, role: u.role || 0 })).filter((u) => u.id);
+}
+
 module.exports = {
+  follow, unfollow, postComment, listComments, searchAuthors, userInfo, relList, groupList, participants,
   englishDevice,
   like,
   episodeChain,

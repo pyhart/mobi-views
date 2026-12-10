@@ -30,3 +30,5 @@ cloud/relay/.wrangler/
 .lastproxy.json
 .bulkjob.json
 .logs.json
+.main.json
+.presets.json

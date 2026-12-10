@@ -345,7 +345,8 @@ function view() {
 function usable(emails) {
   syncPrimary();
   const set = Array.isArray(emails) && emails.length ? new Set(emails.map(norm)) : null;
-  return accounts.filter((a) => a.status === 'ok' && a.token && (!set || set.has(norm(a.email))));
+  const mainLib = require('./main');   // the main account is only for lookups: never used for views, likes, follows or comments
+  return accounts.filter((a) => a.status === 'ok' && a.token && !mainLib.isMain(a.email) && (!set || set.has(norm(a.email))));
 }
 
 syncPrimary();

@@ -117,6 +117,7 @@
         <span class="side-thumb" id="sideThumb"></span>
         <button class="side-item active" data-tab="dashboard" type="button"><i class="ic-slot" data-ic="dashboard"></i><span class="side-label">Dashboard</span></button>
         <button class="side-item" data-tab="likes" type="button"><i class="ic-slot" data-ic="likes"></i><span class="side-label">Likes</span></button>
+        <button class="side-item" data-tab="follow" type="button"><i class="ic-slot" data-ic="follow"></i><span class="side-label">Follow</span></button>
         <button class="side-item" data-tab="accounts" type="button"><i class="ic-slot" data-ic="accounts"></i><span class="side-label">Accounts</span><em id="sideAcctCount" class="side-count side-label hidden">0</em></button>
         <button class="side-item" data-tab="history" type="button"><i class="ic-slot" data-ic="history"></i><span class="side-label">History</span></button>
         <button class="side-item" data-tab="settings" type="button"><i class="ic-slot" data-ic="settings"></i><span class="side-label">Settings</span></button>
@@ -284,6 +285,130 @@
               </div>
               <div id="likeReasons" class="reasons"></div>
               <div id="likeAccounts" class="acct-list slim"></div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- FOLLOW -->
+      <section id="tab-follow" class="pane hidden">
+        <div class="hero"><h1>Follow</h1></div>
+        <div class="cols">
+          <div class="stack-lg">
+            <article class="card">
+              <div class="card-head"><h2>Main account</h2><span id="mnBadge" class="chip">Not added</span></div>
+              <p class="foot">Only used to search and look people up, never for views, likes, follows or comments.</p>
+              <div id="mnLogin">
+                <label class="field"><span>Email</span><input id="mnEmail" type="email" autocomplete="off" placeholder="main@example.com"></label>
+                <label class="field"><span>Password</span><input id="mnPass" type="password" autocomplete="off"></label>
+                <p id="mnErr" class="note err hidden"></p>
+                <div class="actions"><button id="mnSave" class="btn primary block" type="button">Add main account</button></div>
+              </div>
+              <div id="mnBox" class="hidden">
+                <div class="ppl-head"><span id="mnAvatar" class="avatar big"></span><div class="ppl-meta"><b id="mnName"></b><small id="mnMail"></small></div></div>
+                <div class="stats">
+                  <div class="stat"><span>Points</span><strong id="mnPoints">0</strong></div>
+                  <div class="stat"><span>Followers</span><strong id="mnFollowers">0</strong></div>
+                  <div class="stat"><span>Following</span><strong id="mnFollowing">0</strong></div>
+                  <div class="stat"><span>People in groups</span><strong id="mnPeople">0</strong></div>
+                </div>
+                <p id="mnGroups" class="foot"></p>
+                <div class="actions">
+                  <button id="mnRefresh" class="btn sm" type="button">Reload group members</button>
+                  <button id="mnEditBtn" class="btn sm" type="button">Edit name and picture</button>
+                  <button id="mnOut" class="btn sm danger" type="button">Remove</button>
+                </div>
+                <div id="mnEdit" class="hidden">
+                  <label class="field"><span>Name</span><input id="mnNick" type="text" maxlength="30"></label>
+                  <label class="field"><span>Picture</span><input id="mnPic" type="file" accept="image/jpeg,image/png,image/webp"></label>
+                  <p id="mnEditErr" class="note err hidden"></p>
+                  <div class="actions"><button id="mnEditSave" class="btn primary block" type="button">Save to Mobi</button></div>
+                </div>
+              </div>
+            </article>
+
+            <article class="card">
+              <div class="card-head"><h2>Find people</h2></div>
+              <form id="pplForm" class="search">
+                <svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-search-line"/></svg>
+                <input id="pplQ" type="search" enterkeyhint="search" placeholder="Name of an author or a group member" autocomplete="off">
+                <button class="btn primary sm" type="submit">Search</button>
+              </form>
+              <div class="segmented" id="pplScope">
+                <button class="seg active" data-sc="all" type="button">Everyone</button>
+                <button class="seg" data-sc="authors" type="button">Authors</button>
+                <button class="seg" data-sc="members" type="button">Group members</button>
+                <span class="seg-thumb"></span>
+              </div>
+              <p id="pplNote" class="foot">Plain text finds names written in fancy fonts too.</p>
+              <div id="pplResults" class="results"></div>
+              <div id="pplBar" class="actions hidden">
+                <button id="pplFollowAll" class="btn sm primary" type="button">Follow all results</button>
+                <button id="pplSwapAll" class="btn sm icon" type="button" title="Follow, then unfollow, one after another" aria-label="Follow then unfollow all results"><svg class="ico-swap" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg></button>
+                <button id="pplUnfollowAll" class="btn sm" type="button">Unfollow all results</button>
+              </div>
+            </article>
+          </div>
+
+          <div class="stack-lg">
+            <article class="card hidden" id="pfCard">
+              <div class="card-head"><h2>Profile</h2><span id="pfWorkers" class="chip">0 workers</span></div>
+              <div class="ppl-head"><span id="pfAvatar" class="avatar big"></span><div class="ppl-meta"><b id="pfName"></b><small id="pfIntro"></small></div></div>
+              <div class="stats">
+                <div class="stat"><span>Points</span><strong id="pfPoints">0</strong></div>
+                <div class="stat"><span>Followers</span><strong id="pfFollowers">0</strong></div>
+                <div class="stat"><span>Following</span><strong id="pfFollowing">0</strong></div>
+              </div>
+              <div class="actions">
+                <button id="pfFollow" class="btn primary" type="button">All workers follow</button>
+                <button id="pfSwap" class="btn icon" type="button" title="Follow, then unfollow" aria-label="Follow then unfollow"><svg class="ico-swap" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg></button>
+                <button id="pfUnfollow" class="btn" type="button">All workers unfollow</button>
+              </div>
+              <div class="segmented" id="pfKind">
+                <button class="seg active" data-k="followers" type="button">Followers</button>
+                <button class="seg" data-k="follows" type="button">Following</button>
+                <span class="seg-thumb"></span>
+              </div>
+              <label class="search flat"><input id="pfFilter" type="search" placeholder="Search in this list" autocomplete="off"></label>
+              <div id="pfList" class="results"></div>
+              <div class="actions">
+                <button id="pfMore" class="btn sm" type="button">Load more</button>
+                <button id="pfListFollow" class="btn sm primary" type="button">Follow all shown</button>
+                <button id="pfListSwap" class="btn sm icon" type="button" title="Follow, then unfollow" aria-label="Follow then unfollow all shown"><svg class="ico-swap" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg></button>
+                <button id="pfListUnfollow" class="btn sm" type="button">Unfollow all shown</button>
+              </div>
+            </article>
+
+            <article class="card">
+              <div class="card-head"><h2>Comment on a book</h2></div>
+              <form id="cmSearchForm" class="search">
+                <svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-search-line"/></svg>
+                <input id="cmSearchInput" type="search" enterkeyhint="search" placeholder="Search a title" autocomplete="off">
+                <button class="btn primary sm" type="submit">Search</button>
+              </form>
+              <div id="cmSelected" class="selected hidden"></div>
+              <div id="cmResults" class="results"></div>
+              <label class="field"><span>Preset comments <em class="muted">one per line, each worker takes the next one</em></span><textarea id="cmPresets" rows="5" placeholder="Great chapter!&#10;Waiting for the next one&#10;This story is so good"></textarea></label>
+              <div id="cmList" class="results"></div>
+              <p id="cmHint" class="foot"></p>
+              <p id="cmErr" class="note err hidden"></p>
+              <div class="actions">
+                <button id="cmSend" class="btn primary block" type="button">Comment with all workers</button>
+                <button id="cmClearReply" class="btn sm hidden" type="button">Not a reply, post new comments</button>
+              </div>
+            </article>
+
+            <article class="card live">
+              <div class="card-head"><h2>Live</h2><span id="scBadge" class="status">Idle</span></div>
+              <div class="track"><div id="scBar" class="fill"></div></div>
+              <p id="scText" class="foot">Nothing running.</p>
+              <div class="stats">
+                <div class="stat"><span>Done</span><strong id="scOk">0</strong></div>
+                <div class="stat"><span>Already</span><strong id="scAlready">0</strong></div>
+                <div class="stat"><span>Failed</span><strong id="scFail">0</strong></div>
+              </div>
+              <div id="scReasons" class="reasons"></div>
+              <div class="actions"><button id="scStop" class="btn danger block hidden" type="button">Stop</button></div>
             </article>
           </div>
         </div>
@@ -635,6 +760,7 @@
     <nav class="bar" id="bar">
       <button class="bar-item active" data-tab="dashboard" type="button"><span class="bar-pill"><i class="ic-slot" data-ic="dashboard"></i></span><span>Dashboard</span></button>
       <button class="bar-item" data-tab="likes" type="button"><span class="bar-pill"><i class="ic-slot" data-ic="likes"></i></span><span>Likes</span></button>
+      <button class="bar-item" data-tab="follow" type="button"><span class="bar-pill"><i class="ic-slot" data-ic="follow"></i></span><span>Follow</span></button>
       <button class="bar-item" data-tab="accounts" type="button"><span class="bar-pill"><i class="ic-slot" data-ic="accounts"></i></span><span>Accounts</span></button>
       <button class="bar-item" data-tab="history" type="button"><span class="bar-pill"><i class="ic-slot" data-ic="history"></i></span><span>History</span></button>
       <button class="bar-item" data-tab="settings" type="button"><span class="bar-pill"><i class="ic-slot" data-ic="settings"></i></span><span>Settings</span></button>
@@ -643,5 +769,6 @@
 
   <script src="/ryan.js"></script>
   <script src="/app.js"></script>
+  <script src="/people.js"></script>
 </body>
 </html>

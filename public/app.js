@@ -116,14 +116,14 @@ function applyTheme() {
 
 /* ---------------- icons ---------------- */
 // Icons come from the reinhart-py/svg pack (assets/icons.svg): outline when idle, solid when active.
-const ICONS = { dashboard: 'dashboard', likes: 'star', accounts: 'users', history: 'clock', settings: 'settings', search: 'search' };
+const ICONS = { dashboard: 'dashboard', follow: 'follow', likes: 'star', accounts: 'users', history: 'clock', settings: 'settings', search: 'search' };
 $$('.ic-slot').forEach((el) => {
   const id = ICONS[el.dataset.ic] || 'dashboard';
   el.innerHTML =
     `<svg class="ico ico-line" aria-hidden="true"><use href="/assets/icons.svg#i-${id}-line"/></svg>` +
     `<svg class="ico ico-fill" aria-hidden="true"><use href="/assets/icons.svg#i-${id}-filled"/></svg>`;
 });
-const TITLES = { dashboard: 'Dashboard', likes: 'Likes', accounts: 'Accounts', history: 'History', settings: 'Settings', profile: 'Profile' };
+const TITLES = { dashboard: 'Dashboard', follow: 'Follow', likes: 'Likes', accounts: 'Accounts', history: 'History', settings: 'Settings', profile: 'Profile' };
 
 function moveSideThumb() {
   const thumb = $('sideThumb');
@@ -225,7 +225,7 @@ setInterval(updateDock, 600);
 /* ---------------- tabs ---------------- */
 let licLocked = false;
 function showTab(name) {
-  if (!['dashboard', 'likes', 'accounts', 'history', 'settings', 'profile'].includes(name)) name = 'dashboard';
+  if (!['dashboard', 'likes', 'follow', 'accounts', 'history', 'settings', 'profile'].includes(name)) name = 'dashboard';
   if (licLocked && name !== 'settings') { toast('Add a valid license in Settings first.'); name = 'settings'; }
   currentTab = name;
   $$('.pane').forEach((p) => p.classList.toggle('hidden', p.id !== `tab-${name}`));
@@ -237,6 +237,7 @@ function showTab(name) {
   window.scrollTo({ top: 0 });
   if (name === 'accounts') { loadAccounts(); loadCreateInfo(); requestAnimationFrame(refreshThumbs); }
   if (name === 'likes') { loadAccounts(); pollLikes(); requestAnimationFrame(refreshThumbs); }
+  if (name === 'follow' && window.loadFollow) window.loadFollow();
   if (name === 'history') loadHistory();
   if (name === 'profile') { loadProfile(); loadHistory(); }
   if (name === 'settings') { loadProxy(); loadSettingsExtra(); requestAnimationFrame(refreshThumbs); }
