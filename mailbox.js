@@ -47,14 +47,34 @@ async function ensureInstaddr() {
   } catch { return 'failed'; }
 }
 
+let reviving = null;
+// The helper is not answering: start it again (once at a time) and wait until it is up. Not for a remote helper.
+function revive() {
+  if (reviving) return reviving;
+  reviving = (async () => {
+    const st = await ensureInstaddr();
+    if (st !== 'started' && st !== 'running') return false;
+    for (let i = 0; i < 24; i++) {
+      try { await fetch(BASE + '/api/status', { signal: AbortSignal.timeout(2000) }); return true; } catch {}
+      await new Promise((ok) => setTimeout(ok, 500));
+    }
+    return false;
+  })().finally(() => { reviving = null; });
+  return reviving;
+}
+
 async function call(p, opt = {}, ms = 15000) {
   const headers = { 'content-type': 'application/json' };
   if (KEY) headers.authorization = `Bearer ${KEY}`;
   let r;
+  const send = () => fetch(BASE + p, { ...opt, headers, signal: AbortSignal.timeout(ms) });
   try {
-    r = await fetch(BASE + p, { ...opt, headers, signal: AbortSignal.timeout(ms) });
-  } catch {
-    throw new Error(`Can't reach instaddr at ${BASE}. Start it (npm start in the instaddr folder) first.`);
+    r = await send();
+  } catch (e) {
+    // refused or unreachable (not a timeout): the helper is down, so bring it back and try once more
+    if (e && e.name === 'TimeoutError') throw new Error(`instaddr at ${BASE} did not answer in time.`);
+    if (!(await revive().catch(() => false))) throw new Error(`Can't reach instaddr at ${BASE}, and it could not be started here. Run npm run online on the computer that holds the kuku login.`);
+    try { r = await send(); } catch { throw new Error(`Can't reach instaddr at ${BASE}. It was started but did not answer.`); }
   }
   const body = await r.json().catch(() => ({}));
   return { status: r.status, body };
