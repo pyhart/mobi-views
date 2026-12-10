@@ -486,7 +486,7 @@ async function runBulk(count, base) {
   const pc = loadProxyConfig();
   const wantProxy = mailbox.config().proxy !== false && pc.proxies.length;
   const usable = wantProxy ? pc.proxies.filter((p) => !coolingDown(proxyLib.keyOf(p))).length : 0;
-  let par = Math.max(1, Math.min(10, base.parallel || 1, count));
+  let par = Math.max(1, Math.min(base.parallel || 1, count));
   if (wantProxy && pc.fallbackDirect === false) par = Math.max(1, Math.min(par, usable));
   bulk.parallel = par;
   saveBulk();
@@ -985,7 +985,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/accounts/create/bulk/stop' && req.method === 'POST') { if (bulk.running) { bulk.stop = true; if (bulk.kill) bulk.kill(); saveBulk(); } return json(res, 200, { ok: true }); }
     if (url.pathname === '/api/accounts/create/bulk' && req.method === 'POST') {
       const body = await readBody(req);
-      const count = Math.max(1, Math.min(200, Math.floor(Number(body.count) || 0)));
+      const count = Math.max(0, Math.floor(Number(body.count) || 0));
       if (bulk.running) return json(res, 409, { error: 'A batch is already running.' });
       if (!count) return json(res, 400, { error: 'Type how many accounts to create.' });
       const domain = String(body.domain || mailbox.config().last || '').trim().toLowerCase();

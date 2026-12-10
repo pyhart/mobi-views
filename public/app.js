@@ -1431,11 +1431,11 @@ $('mkGo').onclick = async () => {
   if (!mkReady) { await loadCreateInfo(); if (!mkReady) return; }
   const name = $('mkName').value.trim();
   if (!$('mkDomain').value) { el.className = 'note err'; showMsg(el, 'Pick a domain (or switch one on in Settings).'); return; }
-  const count = Math.max(1, Math.min(200, Math.floor(Number($('mkCount').value) || 1)));
+  const count = Math.max(1, Math.floor(Number($('mkCount').value) || 1));
   const btn = $('mkGo');
   // Every signup (one or many) runs as a batch on the computer, so any device on the same account sees the same progress and can press Stop.
   try {
-    const parallel = Math.max(1, Math.min(10, Math.floor(Number($('mkPar').value) || 1)));
+    const parallel = Math.max(1, Math.floor(Number($('mkPar').value) || 1));
     await post('/api/accounts/create/bulk', { count, parallel, name: count === 1 ? name : '', domain: $('mkDomain').value, password: $('mkPass').value.trim() });
     el.className = 'note'; showMsg(el, count === 1 ? `Creating ${$('mkPreview').textContent} and waiting for Mobi's code…` : `Creating ${count} accounts, one after another…`);
     $('mkName').value = '';
