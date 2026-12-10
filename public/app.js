@@ -239,7 +239,7 @@ function showTab(name) {
   if (name === 'likes') { loadAccounts(); pollLikes(); requestAnimationFrame(refreshThumbs); }
   if (name === 'follow' && window.loadFollow) window.loadFollow();
   if (name === 'history') loadHistory();
-  if (name === 'profile') { loadProfile(); loadHistory(); }
+  if (name === 'profile') { loadProfile(); loadHistory(); if (window.loadProfileMain) window.loadProfileMain(); }
   if (name === 'settings') { loadProxy(); loadSettingsExtra(); requestAnimationFrame(refreshThumbs); }
 }
 $$('[data-tab]').forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));

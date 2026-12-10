@@ -735,6 +735,21 @@
           <div class="row-item"><span>Status</span><b id="profStatus" class="ok-text">Signed in</b></div>
         </div>
 
+        <div class="group-title">Main account <span id="pmState" class="muted"></span></div>
+        <div class="group">
+          <div class="row-item"><span>Name</span><b id="pmName">-</b></div>
+          <div class="row-item"><span>Email</span><b id="pmMail" class="mono">-</b></div>
+          <button id="pmSwitch" class="row-item link-row" type="button"><span>Log in with a different main account</span></button>
+          <button id="pmEdit" class="row-item link-row" type="button"><span>Edit its name and picture</span></button>
+          <button id="pmOut" class="row-item link-row danger-text" type="button"><span>Log out of the main account</span></button>
+        </div>
+        <div id="pmForm" class="card hidden" style="margin-top:12px">
+          <label class="field"><span>Email</span><input id="pmEmail" type="email" autocomplete="off" placeholder="main@example.com"></label>
+          <label class="field"><span>Password</span><input id="pmPass" type="password" autocomplete="off"></label>
+          <p id="pmErr" class="note err hidden"></p>
+          <div class="actions"><button id="pmSave" class="btn primary block" type="button">Log in</button><button id="pmCancel" class="btn block" type="button">Cancel</button></div>
+        </div>
+
         <div class="group-title">Lifetime on this device</div>
         <div class="stats big">
           <div class="stat"><span>Runs</span><strong id="lifeRuns">0</strong></div>

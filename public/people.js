@@ -56,7 +56,34 @@
     catch (e) { showMsg($('mnErr'), e.message); }
     $('mnSave').disabled = false;
   };
-  $('mnOut').onclick = async () => { if (!confirm('Remove the main account from this app? (It stays on Mobi.)')) return; await post('/api/main/logout'); loadMain(); };
+  async function mainOut() { if (!confirm('Log out of the main account? (It stays on Mobi, and you can log in with any account.)')) return; await post('/api/main/logout'); loadMain(); loadProfileMain(); }
+  $('mnOut').onclick = mainOut;
+  $('mnOut').textContent = 'Log out';
+
+  // ----- the same controls on the Profile page -----
+  async function loadProfileMain() {
+    let m; try { m = await api('/api/main'); } catch { return; }
+    $('pmState').textContent = m.has ? '' : '· not added';
+    $('pmName').textContent = m.has ? (m.nickname || '-') : 'None';
+    $('pmMail').textContent = m.has ? m.email : '-';
+    $('pmOut').classList.toggle('hidden', !m.has);
+    $('pmEdit').classList.toggle('hidden', !m.has);
+    $('pmSwitch').querySelector('span').textContent = m.has ? 'Log in with a different main account' : 'Log in a main account';
+  }
+  $('pmSwitch').onclick = () => { $('pmForm').classList.toggle('hidden'); $('pmEmail').focus(); };
+  $('pmCancel').onclick = () => { $('pmForm').classList.add('hidden'); showMsg($('pmErr'), ''); };
+  $('pmSave').onclick = async () => {
+    showMsg($('pmErr'), ''); $('pmSave').disabled = true;
+    try { await post('/api/main/login', { email: $('pmEmail').value, password: $('pmPass').value }); $('pmPass').value = ''; $('pmForm').classList.add('hidden'); toast('Main account changed'); loadProfileMain(); loadMain(); }
+    catch (e) { showMsg($('pmErr'), e.message); }
+    $('pmSave').disabled = false;
+  };
+  $('pmOut').onclick = mainOut;
+  $('pmEdit').onclick = () => { showTab('follow'); setTimeout(() => $('mnEdit').classList.remove('hidden'), 50); };
+  window.loadProfileMain = loadProfileMain;
+  // Switching from the Follow page: show the login form again
+  $('mnEditBtn').insertAdjacentHTML('afterend', '<button id="mnSwitch" class="btn sm" type="button">Switch account</button>');
+  $('mnSwitch').onclick = () => { $('mnLogin').classList.remove('hidden'); $('mnBox').classList.add('hidden'); $('mnSave').textContent = 'Use this main account'; };
   $('mnRefresh').onclick = async () => { await post('/api/people/members/refresh'); loadMembersInfo(); };
   $('mnEditBtn').onclick = () => $('mnEdit').classList.toggle('hidden');
   $('mnEditSave').onclick = async () => {
