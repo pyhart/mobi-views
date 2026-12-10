@@ -33,7 +33,9 @@ import org.json.JSONObject
 
 fun toast(ctx: android.content.Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
 
-/** Big collapsing title like Metrolist's screens. One screen = one page, no giant scrolls of mixed things. */
+val LocalOpenProfile = compositionLocalOf<(() -> Unit)?> { null }
+
+/** One screen = one page. A small fixed top bar like Metrolist's, so nothing jumps while you scroll. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Screen(
@@ -42,26 +44,32 @@ fun Screen(
     actions: @Composable RowScope.() -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
-    val sb = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val openProfile = LocalOpenProfile.current
     Scaffold(
-        modifier = Modifier.nestedScroll(sb.nestedScrollConnection),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            LargeTopAppBar(
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            TopAppBar(
+                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
-                actions = actions,
-                scrollBehavior = sb,
+                actions = {
+                    actions()
+                    if (onBack == null && openProfile != null) IconButton(onClick = openProfile) { Avatar(Me.avatar, Me.name.ifBlank { Api.user }, 32.dp) }
+                },
             )
         },
     ) { pad ->
         LazyColumn(
             Modifier.fillMaxSize().padding(pad),
             contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 24.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
             content = content,
         )
     }
+}
+
+@Composable
+fun SectionTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 8.dp))
 }
 
 fun segShape(i: Int, n: Int, outer: Dp = 20.dp, inner: Dp = 5.dp) = RoundedCornerShape(
@@ -75,7 +83,7 @@ fun Seg(i: Int, n: Int, onClick: (() -> Unit)? = null, content: @Composable RowS
     Surface(
         shape = segShape(i, n), color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clip(segShape(i, n)).clickable(onClick = onClick) else Modifier),
-    ) { Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, content = content) }
+    ) { Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, content = content) }
 }
 
 @Composable

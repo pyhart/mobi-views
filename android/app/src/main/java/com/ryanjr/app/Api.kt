@@ -112,3 +112,24 @@ fun JSONObject.strs(k: String): List<String> {
 }
 fun obj(vararg p: Pair<String, Any?>): JSONObject { val o = JSONObject(); p.forEach { o.put(it.first, it.second) }; return o }
 fun fmt(n: Number): String = java.text.NumberFormat.getIntegerInstance().format(n)
+
+/** The signed-in Mobi profile, loaded once at start so the top bar icon and Profile never flash "not signed in". */
+object Me {
+    var loaded by mutableStateOf(false)
+    var signedIn by mutableStateOf(false)
+    var name by mutableStateOf("")
+    var email by mutableStateOf("")
+    var uid by mutableStateOf("")
+    var avatar by mutableStateOf("")
+    suspend fun refresh() {
+        try {
+            val s = Api.get("/api/session")
+            signedIn = s.optBoolean("loggedIn"); email = s.optString("email"); uid = s.optString("uid"); name = s.optString("nickname")
+        } catch (_: ApiError) {}
+        if (signedIn) try {
+            val p = Api.get("/api/profile")
+            name = p.optString("nickname").ifBlank { name }; avatar = p.optString("avatar"); email = p.optString("email").ifBlank { email }
+        } catch (_: ApiError) {}
+        loaded = true
+    }
+}

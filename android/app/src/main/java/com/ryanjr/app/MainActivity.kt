@@ -29,8 +29,15 @@ object Shared { var workers by mutableStateOf("") }
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        setContent { AppTheme { Surface(Modifier.fillMaxSize()) { if (Api.signedIn) Root() else Login() } } }
+        setContent {
+            val dark = when (Prefs.theme) { "dark" -> true; "light" -> false; else -> androidx.compose.foundation.isSystemInDarkTheme() }
+            DisposableEffect(dark) {
+                val bar = if (dark) androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT) else androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = bar, navigationBarStyle = bar)
+                onDispose {}
+            }
+            AppTheme { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) { if (Api.signedIn) Root() else Login() } }
+        }
     }
 }
 
@@ -46,8 +53,9 @@ fun Root() {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route ?: "dashboard"
-    LaunchedEffect(Unit) { Prefs.sync() }
+    LaunchedEffect(Unit) { Prefs.sync(); Me.refresh() }
     val isTab = tabs.any { it.route == route }
+    CompositionLocalProvider(LocalOpenProfile provides { nav.navigate("me") }) {
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
@@ -63,7 +71,7 @@ fun Root() {
         },
     ) { pad ->
         NavHost(nav, "dashboard", Modifier.padding(bottom = pad.calculateBottomPadding())) {
-            composable("dashboard") { ViewsScreen { nav.navigate("me") } }
+            composable("dashboard") { ViewsScreen() }
             composable("likes") { LikesScreen() }
             composable("follow") { FollowScreen(open = { id, name -> nav.navigate("profile/${Uri.encode(id)}/${Uri.encode(name)}") }, favs = { nav.navigate("favs") }, comment = { nav.navigate("comment") }) }
             composable("accounts") { AccountsScreen { nav.navigate("create") } }
@@ -83,6 +91,7 @@ fun Root() {
                 PeopleListScreen(id, kind, name, { nav.popBackStack() }) { pid, pn -> nav.navigate("profile/${Uri.encode(pid)}/${Uri.encode(pn)}") }
             }
         }
+    }
     }
 }
 

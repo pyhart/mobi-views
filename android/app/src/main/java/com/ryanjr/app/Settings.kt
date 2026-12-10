@@ -37,7 +37,7 @@ fun SwitchRow(i: Int, n: Int, title: String, on: Boolean, enabled: Boolean = tru
 @Composable
 fun IconRow(i: Int, n: Int, icon: ImageVector, title: String, sub: String = "", tint: Color = Color.Unspecified, onClick: (() -> Unit)? = null) {
     Seg(i, n, onClick) {
-        Icon(icon, null, tint = if (tint == Color.Unspecified) LocalContentColor.current else tint)
+        Icon(icon, null, tint = if (tint == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else tint)
         Spacer(Modifier.width(16.dp))
         TitleSub(title, sub)
     }
@@ -320,8 +320,10 @@ fun KukuPage(back: () -> Unit) {
     var keep by remember { mutableStateOf(true) }
     var show by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf("") }
+    var saved by remember { mutableStateOf(listOf<String>()) }
     fun load() = scope.launch {
         try { acct = Api.get("/api/accounts/create/mailbox-account"); if (id.isBlank()) id = acct?.optString("id").orEmpty() } catch (_: ApiError) { acct = null }
+        try { saved = Api.get("/api/accounts/create/info").arr("saved").map { it.optString("id") } } catch (_: ApiError) {}
     }
     LaunchedEffect(Unit) { load() }
     val a = acct
@@ -336,6 +338,16 @@ fun KukuPage(back: () -> Unit) {
                 }
             }
             item { IconRow(2, 3, Icons.Rounded.Mail, "Recovery email", a.optString("recovery").ifBlank { "None" }) }
+            gap()
+        }
+        if (saved.isNotEmpty()) {
+            item { SectionTitle("Saved on your account") }
+            items(saved.size) { k ->
+                val sid = saved[k]
+                Seg(k, saved.size, {
+                    scope.launch { try { val r = Api.post("/api/accounts/create/mailbox-login", obj("id" to sid)); if (r.optBoolean("ok")) { toast(ctx, "Logged in as $sid"); load() } else err = "kuku needs more: ${r.optString("need")}" } catch (e: ApiError) { err = e.message ?: "" } }
+                }) { Icon(Icons.Rounded.Mail, null, tint = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.width(16.dp)); TitleSub(sid, if (a?.optString("id") == sid) "In use" else "Tap to use") }
+            }
             gap()
         }
         item {

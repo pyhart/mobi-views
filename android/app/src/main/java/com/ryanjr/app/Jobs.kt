@@ -62,7 +62,7 @@ fun PickedBook(b: JSONObject, onClear: () -> Unit) {
 }
 
 @Composable
-fun ViewsScreen(me: () -> Unit) {
+fun ViewsScreen() {
     val scope = rememberCoroutineScope()
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val st by rememberPoll("/api/status", 1000)
@@ -73,7 +73,7 @@ fun ViewsScreen(me: () -> Unit) {
     val s = st
     val running = s?.optBoolean("running") == true
     NotifyOnFinish(running, "Views finished")
-    Screen("Views", actions = { IconButton(me) { Icon(Icons.Rounded.AccountCircle, "Profile") } }) {
+    Screen("Views") {
         if (s != null && (running || s.optInt("total") > 0)) item {
             LiveCard(s.optJSONObject("novel")?.optString("title").orEmpty().ifBlank { "Views" }, s.optInt("done"), s.optInt("total"), s.optInt("ok"), 0, s.optInt("fail"),
                 if (running) ({ scope.launch { try { Api.post("/api/stop") } catch (_: ApiError) {} } }) else null)

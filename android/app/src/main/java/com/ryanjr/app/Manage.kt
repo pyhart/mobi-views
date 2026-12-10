@@ -244,8 +244,7 @@ fun MeScreen(back: () -> Unit) {
     fun load() = scope.launch {
         try { main = Api.get("/api/main") } catch (_: ApiError) {}
         try { people = Api.get("/api/people/members").optInt("people") } catch (_: ApiError) {}
-        try { sess = Api.get("/api/session") } catch (_: ApiError) {}
-        try { prof = Api.get("/api/profile") } catch (_: ApiError) { prof = null }
+        Me.refresh()
         try { hist = Api.get("/api/history").arr("items") } catch (_: ApiError) {}
     }
     LaunchedEffect(Unit) { load() }
@@ -277,18 +276,18 @@ fun MeScreen(back: () -> Unit) {
     if (sessOut) Confirm("Sign out of the Mobi session?", { sessOut = false; scope.launch { try { Api.post("/api/logout"); token = ""; load() } catch (_: ApiError) {} } }, { sessOut = false })
     val m = main
     val has = m?.optBoolean("has") == true
-    val sIn = sess?.optBoolean("loggedIn") == true
+    val sIn = Me.signedIn
     val runs = hist.size
     val delivered = hist.sumOf { it.optLong("ok") }
     val total = hist.sumOf { it.optLong("total") }
     Screen("Profile", back) {
         item {
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Avatar(prof?.optString("avatar"), (prof?.optString("nickname") ?: "").ifBlank { "?" }, 72.dp)
+                Avatar(Me.avatar, Me.name.ifBlank { Me.email }.ifBlank { "?" }, 72.dp)
                 Spacer(Modifier.width(16.dp))
                 Column {
-                    Text(if (sIn) (prof?.optString("nickname") ?: sess?.optString("nickname") ?: "").ifBlank { sess?.optString("email").orEmpty() } else "Not signed in", style = MaterialTheme.typography.titleLarge)
-                    if (sIn) Text(sess?.optString("email").orEmpty(), style = MaterialTheme.typography.bodySmall)
+                    Text(if (!Me.loaded) "…" else if (sIn) Me.name.ifBlank { Me.email } else "Not signed in", style = MaterialTheme.typography.titleLarge)
+                    if (sIn) Text(Me.email, style = MaterialTheme.typography.bodySmall)
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -297,14 +296,14 @@ fun MeScreen(back: () -> Unit) {
             }
             Spacer(Modifier.height(16.dp))
         }
-        item { Text("Session", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(4.dp)) }
+        item { SectionTitle("Session") }
         if (sIn) {
-            item { IconRow(0, 4, Icons.Rounded.Badge, "User ID", sess?.optString("uid").orEmpty()) }
+            item { IconRow(0, 4, Icons.Rounded.Badge, "User ID", Me.uid) }
             item { Seg(1, 4, { scope.launch { try { token = Api.get("/api/session/token").optString("token").ifBlank { "-" } } catch (e: ApiError) { toast(ctx, e.message ?: "") } } }) { Icon(Icons.Rounded.Key, null); Spacer(Modifier.width(16.dp)); TitleSub("Token", token.ifBlank { "Tap to show" }) } }
             item { IconRow(2, 4, Icons.Rounded.Refresh, "Refresh") { load() } }
             item { IconRow(3, 4, Icons.Rounded.Logout, "Sign out", tint = MaterialTheme.colorScheme.error) { sessOut = true } }
         } else item { IconRow(0, 1, Icons.Rounded.Login, "Sign in") { sessDlg = true } }
-        item { Spacer(Modifier.height(16.dp)); Text("Main account", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(4.dp)) }
+        item { SectionTitle("Main account") }
         if (has) {
             item {
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

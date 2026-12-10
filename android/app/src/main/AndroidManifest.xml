@@ -6,7 +6,7 @@
         android:name=".App"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="Ryan Jr"
+        android:label="KUKU"
         android:usesCleartextTraffic="true"
         android:theme="@style/Theme.RyanJr">
         <activity
