@@ -102,7 +102,12 @@ function applyTheme() {
   else document.documentElement.dataset.theme = settings.theme;
   $$('#themeSeg .seg').forEach((b) => b.classList.toggle('active', b.dataset.theme === settings.theme));
   const dark = settings.theme === 'dark' || (settings.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-  $('themeColor').content = dark ? '#0a0c0f' : '#f5f6f8';
+  const bar = dark ? '#0a0c0f' : '#f5f6f8';
+  // replace the tag (some Android versions only re-read the bars when the tag is new) and paint the page the same colour behind the bars
+  const old = $('themeColor'), tag = old.cloneNode();
+  tag.content = bar; old.replaceWith(tag);
+  document.documentElement.style.backgroundColor = bar;
+  document.body.style.backgroundColor = bar;
   // the system bars (status and navigation) follow the app's theme, not only the phone's
   $('colorScheme').content = dark ? 'dark' : 'light';
   document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
