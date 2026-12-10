@@ -736,3 +736,34 @@ body, .card, .appbar, .side, .dock { transition: background-color .3s ease, bord
 .actions .btn.sm.icon, .actions .ibtn { flex: 0 0 auto; min-width: 0; }
 .segmented.icons .seg { display: grid; place-items: center; }
 .segmented.icons .seg .ic { width: 20px; height: 20px; }
+
+/* ---------- follow: pages, one line buttons ---------- */
+.fw-bar { display: flex; align-items: center; gap: 8px; margin: 4px 0 12px; }
+.fw-bar h1, .fw-bar h2 { flex: 1; margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fw-bar h1 { font-size: 28px; }
+.fw-bar h2 { font-size: 20px; }
+.fw-page { display: flex; flex-direction: column; gap: 12px; }
+.fw-page.hidden { display: none; }
+.results.tall { max-height: none; }
+.fw-actions { display: flex; gap: 8px; align-items: stretch; }
+.fw-actions .btn { flex: 1 1 0; min-width: 0; padding-inline: 8px; white-space: nowrap; font-size: clamp(11px, 3.7vw, 15px); overflow: hidden; text-overflow: ellipsis; }
+.fw-actions .btn.icon { flex: 0 0 44px; width: 44px; padding: 0; }
+.fw-actions .btn.sm.icon { flex-basis: 40px; width: 40px; }
+.fw-actions .wk { flex: 0 0 auto; display: flex; align-items: center; gap: 4px; background: var(--fill); border-radius: 980px; padding: 0 10px; min-height: 40px; color: var(--ink-2); }
+.fw-actions .wk .ic { width: 16px; height: 16px; }
+.fw-actions .wk input { width: 46px; background: transparent; border: 0; outline: 0; color: var(--ink); font-size: 14px; text-align: center; padding: 0; min-height: 0; }
+.stats.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ibtn.on { color: #e0245e; }
+.fw-live { position: sticky; top: 0; z-index: 5; background: var(--card); border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; box-shadow: 0 1px 0 var(--line); }
+.fw-live.hidden { display: none; }
+.fw-live-top { display: flex; align-items: center; gap: 8px; justify-content: space-between; font-size: 13px; }
+.fw-live-top span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fw-live-nums { display: flex; gap: 14px; font-size: 13px; margin-top: 6px; }
+.fw-live-nums span { display: inline-flex; align-items: center; gap: 4px; }
+.fw-live-nums .ic { width: 15px; height: 15px; }
+.fw-actions { flex: none; align-self: stretch; }
+.fw-actions .btn { height: 44px; min-height: 44px; border-radius: 980px; }
+.fw-actions .btn.sm { height: 40px; min-height: 40px; }
+.fw-page > .results { flex: none; }
+.fw-bar h1 { display: none; }
+.fw-bar:has(h1) { justify-content: flex-end; }

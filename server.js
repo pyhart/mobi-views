@@ -27,7 +27,7 @@ mailbox.setKeepProvider(async () => {      // local workers plus the ones stored
 license.onValid(async () => {
   const a = await accountsLib.syncFromCloud();
   await mailbox.syncFromCloud();
-  try { await mainLib.syncFromCloud(); await presetsSync(); } catch {}
+  try { await mainLib.syncFromCloud(); await presetsSync(); await favoritesSync(); } catch {}
   await syncProxiesFromCloud();
   cloud.markReady('prefs');
   console.log(`  license ok: ${a.total} Mobi accounts in sync (${a.pulled} pulled from the cloud)`);
@@ -164,6 +164,21 @@ function parseProxyText(text) {
 }
 
 // The payload workers need to run a proxied job, or null when direct.
+// Favourite people: the heart on a profile adds it here, the Favourites page lists them. Shared between your devices.
+const FAV_FILE = path.join(__dirname, '.favorites.json');
+let favorites = [];
+try { favorites = JSON.parse(fs.readFileSync(FAV_FILE, 'utf8')); if (!Array.isArray(favorites)) favorites = []; } catch {}
+const favKey = (f) => String(f.id);
+function saveFavorites() { try { fs.writeFileSync(FAV_FILE, JSON.stringify(favorites, null, 2)); } catch {} cloud.push('favorites', () => favorites, favKey); }
+async function favoritesSync() {
+  const remote = (await cloud.pull('favorites')).filter((r) => r && r.id);
+  const seen = new Set(favorites.map(favKey));
+  for (const r of remote) if (!seen.has(favKey(r))) favorites.push(r);
+  fs.writeFileSync(FAV_FILE, JSON.stringify(favorites, null, 2));
+  cloud.markReady('favorites');
+  await cloud.pushNow('favorites', favorites, favKey);
+}
+
 // Ready-made comments the workers pick from (one each, in turn).
 const PRESETS_FILE = path.join(__dirname, '.presets.json');
 let presets = [];
@@ -1104,7 +1119,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     /* ---------------- main account + people (follow page) ---------------- */
-    if (url.pathname.startsWith('/api/main') || url.pathname.startsWith('/api/people') || url.pathname.startsWith('/api/social') || url.pathname.startsWith('/api/presets')) {
+    if (url.pathname.startsWith('/api/main') || url.pathname.startsWith('/api/people') || url.pathname.startsWith('/api/social') || url.pathname.startsWith('/api/presets') || url.pathname.startsWith('/api/favorites')) {
       const p = url.pathname;
       try {
         if (p === '/api/main' && req.method === 'GET') return json(res, 200, await mainLib.status());
@@ -1125,6 +1140,17 @@ const server = http.createServer(async (req, res) => {
         if (p === '/api/people/user' && req.method === 'GET') return json(res, 200, await mainLib.userInfo(url.searchParams.get('id')));
         if (p === '/api/people/list' && req.method === 'GET') return json(res, 200, await mainLib.userList(url.searchParams.get('kind') === 'follows' ? 'follows' : 'followers', url.searchParams.get('id'), Number(url.searchParams.get('page') || 0)));
         if (p === '/api/people/comments' && req.method === 'GET') return json(res, 200, { items: await mainLib.comments(url.searchParams.get('contentId'), url.searchParams.get('episodeId'), Number(url.searchParams.get('page') || 0)) });
+        if (p === '/api/favorites' && req.method === 'GET') return json(res, 200, { items: favorites });
+        if (p === '/api/favorites' && req.method === 'POST') {
+          const b = await readBody(req);
+          const id = String(b.id || '');
+          if (!id) return json(res, 400, { error: 'Missing person' });
+          const i = favorites.findIndex((f) => favKey(f) === id);
+          if (b.on === false || (b.on === undefined && i >= 0)) { if (i >= 0) favorites.splice(i, 1); }
+          else if (i < 0) favorites.unshift({ id, name: String(b.name || ''), image: String(b.image || ''), at: Date.now() });
+          saveFavorites();
+          return json(res, 200, { items: favorites, on: favorites.some((f) => favKey(f) === id) });
+        }
         if (p === '/api/presets' && req.method === 'GET') return json(res, 200, { items: presets });
         if (p === '/api/presets' && req.method === 'POST') {
           const b = await readBody(req);

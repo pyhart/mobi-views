@@ -32,3 +32,4 @@ cloud/relay/.wrangler/
 .logs.json
 .main.json
 .presets.json
+.favorites.json

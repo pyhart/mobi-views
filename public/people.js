@@ -3,7 +3,8 @@
   const img = (u) => (u ? String(u).replace(/^http:\/\//, 'https://') : '');
   const allWorkers = () => (typeof acctData !== 'undefined' && acctData && acctData.accounts ? acctData.accounts.filter((a) => a.status === 'ok' && !a.primary) : []);
   const total = () => (typeof acctData !== 'undefined' && acctData ? acctData.active : 0);
-  const limit = () => { const n = parseInt($('whoCount').value, 10); return n > 0 ? Math.min(n, total()) : 0; };   // 0 = all
+  let wk = 0;                                   // how many workers act; 0 = all
+  const limit = () => (wk > 0 ? Math.min(wk, total()) : 0);
   const workers = () => limit() || total();
   let scope = 'all';
   let results = [];
@@ -79,14 +80,34 @@
     $('mnEditSave').disabled = false;
   };
 
-  /* ---------- how many workers ---------- */
-  function whoUpdate() {
-    const n = workers();
-    $('whoChip').textContent = limit() ? `${fmt(n)} of ${fmt(total())}` : 'All workers';
-    $('pfWorkers').textContent = `${fmt(n)} worker${n === 1 ? '' : 's'}`;
-    updateCmHint();
+  /* ---------- pages: one at a time, the Android back button goes back ---------- */
+  const PAGES = ['fwRoot', 'fwProfile', 'fwFav', 'fwComment'];
+  let stack = ['fwRoot'];
+  function show(name) {
+    PAGES.forEach((id) => $(id).classList.toggle('hidden', id !== name));
+    window.scrollTo({ top: 0 });
+    if (name === 'fwRoot') { moveThumb($('pplScope')); }
+    if (name === 'fwProfile') moveThumb($('pfKind'));
   }
-  $('whoCount').oninput = whoUpdate;
+  function go(name) {
+    stack.push(name);
+    history.pushState({ fw: name }, '', location.href);
+    show(name);
+    if (name === 'fwFav') loadFavs();
+    if (name === 'fwComment') loadPresets();
+  }
+  function back() { if (stack.length > 1) history.back(); }
+  window.addEventListener('popstate', () => {
+    if (stack.length > 1) { stack.pop(); show(stack[stack.length - 1]); }
+  });
+  $$('.fw-back').forEach((b) => (b.onclick = back));
+  $('fwFavBtn').onclick = () => go('fwFav');
+  $('fwCmBtn').onclick = () => go('fwComment');
+
+  /* ---------- how many workers ---------- */
+  function setWk(v) { const n = parseInt(v, 10); wk = n > 0 ? n : 0; ['whoCount', 'whoCount2'].forEach((id) => { if ($(id).value !== String(v) && document.activeElement !== $(id)) $(id).value = wk || ''; }); }
+  $('whoCount').oninput = (e) => setWk(e.target.value);
+  $('whoCount2').oninput = (e) => setWk(e.target.value);
 
   /* ---------- search ---------- */
   async function doSearch() {
@@ -99,13 +120,13 @@
       results = r.items;
       box.innerHTML = '';
       if (!results.length) box.innerHTML = '<div class="empty">Nobody found.</div>';
-      results.forEach((u) => box.appendChild(row(u, openProfile, u.src === 'group' ? 'group' : 'author')));
+      results.forEach((u) => box.appendChild(row(u, openProfile)));
       $('pplBar').classList.toggle('hidden', !results.length);
       const mem = r.members;
       const nt = mem && mem.error ? mem.error : mem && mem.building ? `Reading group members… ${mem.progress}` : '';
       $('pplNote').textContent = nt; $('pplNote').classList.toggle('hidden', !nt);
       if (mem && mem.building) setTimeout(doSearch, 2500);
-    } catch (e) { box.innerHTML = ''; const d = document.createElement('div'); d.className = 'empty'; d.textContent = e.message; box.appendChild(d); }
+    } catch (e) { box.innerHTML = ''; const d = document.createElement('div'); d.className = 'empty'; d.textContent = e.message; box.appendChild(d); $('pplBar').classList.add('hidden'); }
   }
   $('pplForm').onsubmit = (e) => { e.preventDefault(); doSearch(); };
   $$('#pplScope .seg').forEach((b) => (b.onclick = () => { scope = b.dataset.sc; $$('#pplScope .seg').forEach((x) => x.classList.toggle('active', x === b)); moveThumb($('pplScope')); if ($('pplQ').value.trim()) doSearch(); }));
@@ -123,26 +144,48 @@
   $('pplUnfollowAll').onclick = () => run('unfollow', results, 'search results');
   $('pplSwapAll').onclick = () => run('followunfollow', results, 'search results');
 
-  /* ---------- profile ---------- */
+  /* ---------- favourites ---------- */
+  let favs = [];
+  const isFav = (id) => favs.some((f) => String(f.id) === String(id));
+  function paintHeart() {
+    const on = cur && isFav(cur.id);
+    $('pfHeart').innerHTML = `<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-heart-${on ? 'filled' : 'line'}"/></svg>`;
+    $('pfHeart').classList.toggle('on', Boolean(on));
+  }
+  async function loadFavs() {
+    try { favs = (await api('/api/favorites')).items; } catch {}
+    const box = $('favList'); box.innerHTML = '';
+    favs.forEach((u) => box.appendChild(row(u, openProfile)));
+    paintHeart();
+  }
+  $('pfHeart').onclick = async () => {
+    if (!cur) return;
+    try { const r = await post('/api/favorites', { id: cur.id, name: cur.name, image: cur.image || '' }); favs = r.items; paintHeart(); toast(r.on ? 'Added to favourites' : 'Removed from favourites'); }
+    catch (e) { toast(e.message); }
+  };
+
+  /* ---------- profile (its own page) ---------- */
   async function openProfile(u) {
-    $('pfCard').classList.remove('hidden');
+    cur = { id: u.id, name: u.name, image: u.image };
     $('pfName').textContent = u.name || u.id;
-    $('pfIntro').textContent = 'Loading…';
+    $('pfIntro').textContent = '';
+    $('pfTitle').textContent = u.name || 'Profile';
     setAvatar($('pfAvatar'), img(u.image), u.name);
-    cur = { id: u.id, name: u.name };
-    whoUpdate();
-    $('pfCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    ['pfPoints', 'pfFollowers', 'pfFollowing'].forEach((id) => ($(id).textContent = '-'));
+    listItems = []; listNext = 0; $('pfList').innerHTML = ''; $('pfFilter').value = '';
+    go('fwProfile');
+    if (!favs.length) { try { favs = (await api('/api/favorites')).items; } catch {} }
+    paintHeart();
+    if (typeof loadAccounts === 'function' && !total()) loadAccounts();
     try {
       const i = await api(`/api/people/user?id=${encodeURIComponent(u.id)}`);
-      cur = { id: i.id, name: i.name };
-      $('pfName').textContent = i.name;
-      $('pfIntro').textContent = i.intro || `ID ${i.id}`;
+      cur = { id: i.id, name: i.name, image: i.image };
+      $('pfName').textContent = i.name; $('pfTitle').textContent = i.name;
+      $('pfIntro').textContent = i.intro || '';
       setAvatar($('pfAvatar'), img(i.image), i.name);
-      $('pfPoints').textContent = fmt(i.points);
-      $('pfFollowers').textContent = fmt(i.followers);
-      $('pfFollowing').textContent = fmt(i.following);
+      $('pfPoints').textContent = fmt(i.points); $('pfFollowers').textContent = fmt(i.followers); $('pfFollowing').textContent = fmt(i.following);
+      paintHeart();
     } catch (e) { $('pfIntro').textContent = e.message; }
-    listItems = []; listNext = 0; $('pfList').innerHTML = '';
     loadList(true);
   }
   async function loadList(reset) {
@@ -159,7 +202,6 @@
   function shown() {
     const w = $('pfFilter').value.trim();
     if (!w) return listItems;
-    // the same plain-text matching as the main search, done here on the loaded list
     const norm = (s) => String(s || '').normalize('NFKC').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
     const words = norm(w).split(/\s+/);
     return listItems.filter((u) => words.every((x) => norm(u.name).includes(x)));
@@ -167,7 +209,7 @@
   function renderList() {
     const box = $('pfList'); box.innerHTML = '';
     const items = shown();
-    if (!items.length) box.innerHTML = `<div class="empty">${listItems.length ? 'No match in the loaded list.' : 'Nobody here.'}</div>`;
+    if (!items.length) box.innerHTML = `<div class="empty">${listItems.length ? 'No match.' : 'Nobody here.'}</div>`;
     items.forEach((u) => box.appendChild(row(u, openProfile)));
   }
   $$('#pfKind .seg').forEach((b) => (b.onclick = () => { listKind = b.dataset.k; $$('#pfKind .seg').forEach((x) => x.classList.toggle('active', x === b)); moveThumb($('pfKind')); loadList(true); }));
@@ -176,14 +218,12 @@
   $('pfFollow').onclick = () => cur && run('follow', [cur]);
   $('pfUnfollow').onclick = () => cur && run('unfollow', [cur]);
   $('pfSwap').onclick = () => cur && run('followunfollow', [cur]);
-  $('pfListFollow').onclick = () => run('follow', shown(), `${listKind === 'followers' ? 'followers' : 'following'} of ${cur && cur.name}`);
+  $('pfListFollow').onclick = () => run('follow', shown(), 'this list');
   $('pfListUnfollow').onclick = () => run('unfollow', shown(), 'this list');
   $('pfListSwap').onclick = () => run('followunfollow', shown(), 'this list');
 
-  /* ---------- comments ---------- */
-  async function loadPresets() { try { const r = await api('/api/presets'); $('cmPresets').value = r.items.join('\n'); } catch {} updateCmHint(); }
-  function updateCmHint() {}
-  $('cmPresets').oninput = updateCmHint;
+  /* ---------- comments (its own page) ---------- */
+  async function loadPresets() { try { const r = await api('/api/presets'); if (!$('cmPresets').value) $('cmPresets').value = r.items.join('\n'); } catch {} }
   $('cmSearchForm').onsubmit = async (e) => {
     e.preventDefault();
     const q = $('cmSearchInput').value.trim(); if (!q) return;
@@ -209,28 +249,27 @@
     const c = makeCover(n.cover); if (c) box.appendChild(c);
     const meta = document.createElement('div'); meta.className = 'sel-meta';
     const t = document.createElement('div'); t.className = 'sel-title'; t.textContent = n.title; meta.appendChild(t); box.appendChild(meta);
-    $('cmClearReply').classList.add('hidden');
-    updateCmHint();
-    const list = $('cmList'); list.innerHTML = '<div class="empty">Loading comments…</div>';
+    $('cmClearReply').classList.add('hidden'); $('cmSend').textContent = 'Comment';
+    const list = $('cmList'); list.innerHTML = '<div class="empty">Loading…</div>';
     try {
       const r = await api(`/api/people/comments?contentId=${encodeURIComponent(n.id)}&episodeId=${encodeURIComponent(n.firstEpisodeId)}`);
       list.innerHTML = '';
       if (!r.items.length) list.innerHTML = '<div class="empty">No comments yet.</div>';
       r.items.forEach((cm) => {
         const el = document.createElement('div'); el.className = 'cm-row';
-        const txt = document.createElement('div'); const p = document.createElement('p'); p.textContent = cm.content; const sm = document.createElement('small'); sm.textContent = `${cm.user} · ${fmt(cm.likes)} likes · ${fmt(cm.replies)} replies`; txt.append(p, sm);
+        const txt = document.createElement('div'); const p = document.createElement('p'); p.textContent = cm.content; const sm = document.createElement('small'); sm.textContent = `${cm.user} · ${fmt(cm.likes)} · ${fmt(cm.replies)}`; txt.append(p, sm);
         const b = document.createElement('button'); b.className = 'btn sm'; b.type = 'button'; b.textContent = 'Reply';
-        b.onclick = () => { replyTo = cm; $('cmClearReply').classList.remove('hidden'); $('cmSend').textContent = 'Reply'; updateCmHint(); toast(`Replying to ${cm.user}`); };
+        b.onclick = () => { replyTo = cm; $('cmClearReply').classList.remove('hidden'); $('cmSend').textContent = 'Reply'; toast(`Replying to ${cm.user}`); };
         el.append(txt, b); list.appendChild(el);
       });
     } catch (e) { list.innerHTML = ''; }
   }
-  $('cmClearReply').onclick = () => { replyTo = null; $('cmClearReply').classList.add('hidden'); $('cmSend').textContent = 'Comment'; updateCmHint(); };
+  $('cmClearReply').onclick = () => { replyTo = null; $('cmClearReply').classList.add('hidden'); $('cmSend').textContent = 'Comment'; };
   $('cmSend').onclick = async () => {
     showMsg($('cmErr'), '');
     if (!cmBook) return showMsg($('cmErr'), 'Pick a book first.');
     const texts = $('cmPresets').value.split('\n').map((x) => x.trim()).filter(Boolean);
-    if (!texts.length) return showMsg($('cmErr'), 'Write at least one preset comment.');
+    if (!texts.length) return showMsg($('cmErr'), 'Write at least one comment.');
     if (!confirm(`${fmt(workers())} workers will ${replyTo ? 'reply' : 'comment'} on “${cmBook.title}”. Start?`)) return;
     try {
       await post('/api/presets', { items: texts, replace: true });
@@ -239,17 +278,17 @@
     } catch (e) { showMsg($('cmErr'), e.message); }
   };
 
-  /* ---------- live status ---------- */
+  /* ---------- live bar (shown on every Follow page while something runs) ---------- */
   function render(s) {
     const pct = s.actionsTotal ? Math.round((s.actionsDone / s.actionsTotal) * 100) : 0;
+    $('fwLive').classList.toggle('hidden', !(s.running || s.kind));
     $('scBar').style.width = `${pct}%`;
-    $('scBadge').textContent = s.running ? 'Running' : { done: 'Done', stopped: 'Stopped', error: 'Error' }[s.phase] || 'Idle';
-    const what = { follow: 'Following', unfollow: 'Unfollowing', followunfollow: 'Follow then unfollow', comment: 'Commenting' }[s.kind] || '';
-    $('scText').textContent = s.kind ? `${what}${s.label ? `: ${s.label}` : ''} · ${fmt(s.actionsDone)} of ${fmt(s.actionsTotal)} · ${fmt(s.accountsDone)}/${fmt(s.accountsTotal)} workers` : '';
+    const what = { follow: 'Following', unfollow: 'Unfollowing', followunfollow: 'Follow, unfollow', comment: 'Commenting' }[s.kind] || '';
+    $('scText').textContent = s.kind ? `${what}${s.label ? ` · ${s.label}` : ''} · ${fmt(s.actionsDone)}/${fmt(s.actionsTotal)}` : '';
     $('scOk').textContent = fmt(s.ok); $('scAlready').textContent = fmt(s.already); $('scFail').textContent = fmt(s.failed);
     $('scStop').classList.toggle('hidden', !s.running);
     const r = $('scReasons'); r.innerHTML = '';
-    (s.reasons || []).slice(0, 5).forEach((x) => { const d = document.createElement('div'); d.className = 'reason'; d.textContent = `${x.count} × ${x.label}`; r.appendChild(d); });
+    (s.reasons || []).slice(0, 3).forEach((x) => { const d = document.createElement('div'); d.className = 'reason'; d.textContent = `${x.count} × ${x.label}`; r.appendChild(d); });
   }
   async function poll() {
     clearTimeout(timer);
@@ -259,5 +298,9 @@
   }
   $('scStop').onclick = async () => { await post('/api/social/stop'); poll(); };
 
-  window.loadFollow = function () { requestAnimationFrame(() => { moveThumb($('pplScope')); moveThumb($('pfKind')); }); loadPresets(); poll(); $('pfWorkers').textContent = `${fmt(workers())} workers`; if (typeof loadAccounts === 'function') loadAccounts().then(whoUpdate); };
+  window.loadFollow = function () {
+    stack = ['fwRoot']; show('fwRoot');
+    poll();
+    if (typeof loadAccounts === 'function') loadAccounts();
+  };
 })();

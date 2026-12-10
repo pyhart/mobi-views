@@ -291,98 +291,92 @@
         </div>
       </section>
 
-      <!-- FOLLOW -->
+      <!-- FOLLOW: one page at a time (search -> profile, favourites, comment) -->
       <section id="tab-follow" class="pane hidden">
-        <div class="hero"><h1>Follow</h1></div>
-        <div class="cols">
-          <div class="stack-lg">
-            <article class="card">
-              <div class="card-head"><h2>Workers</h2><span id="whoChip" class="chip">All workers</span></div>
-              <label class="field"><span>How many workers</span><input id="whoCount" type="number" min="1" inputmode="numeric" placeholder="All"></label>
-            </article>
+        <div id="fwLive" class="fw-live hidden">
+          <div class="fw-live-top"><span id="scText"></span><button id="scStop" class="ibtn" type="button" title="Stop" aria-label="Stop"><svg class="ic" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button></div>
+          <div class="track"><div id="scBar" class="fill"></div></div>
+          <div class="fw-live-nums"><span title="Done"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-check"/></svg><b id="scOk">0</b></span><span title="Already"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-link-on"/></svg><b id="scAlready">0</b></span><span title="Failed"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-alert"/></svg><b id="scFail">0</b></span><span id="scBadge" class="hidden"></span></div>
+          <div id="scReasons" class="reasons"></div>
+        </div>
 
-            <article class="card">
-              <div class="card-head"><h2>Find people</h2></div>
-              <form id="pplForm" class="search">
-                <svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-search-line"/></svg>
-                <input id="pplQ" type="search" enterkeyhint="search" placeholder="Search" autocomplete="off">
-                <button class="btn primary sm" type="submit">Search</button>
-              </form>
-              <div class="segmented icons" id="pplScope">
-                <button class="seg active" data-sc="all" type="button" title="Everyone" aria-label="Everyone"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-all"/></svg></button>
-                <button class="seg" data-sc="authors" type="button" title="Authors" aria-label="Authors"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-author"/></svg></button>
-                <button class="seg" data-sc="members" type="button" title="Group members" aria-label="Group members"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-users-line"/></svg></button>
-                <span class="seg-thumb"></span>
-              </div>
-              <p id="pplNote" class="foot hidden"></p>
-              <div id="pplResults" class="results"></div>
-              <div id="pplBar" class="actions hidden">
-                <button id="pplFollowAll" class="btn sm primary" type="button">Follow all</button>
-                <button id="pplSwapAll" class="btn sm icon" type="button" title="Follow, then unfollow, one after another" aria-label="Follow then unfollow all results"><svg class="ico-swap" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg></button>
-                <button id="pplUnfollowAll" class="btn sm" type="button">Unfollow all</button>
-              </div>
-            </article>
+        <div class="fw-page" id="fwRoot">
+          <div class="fw-bar"><h1>Follow</h1>
+            <button id="fwFavBtn" class="ibtn big" type="button" title="Favourites" aria-label="Favourites"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-heart-line"/></svg></button>
+            <button id="fwCmBtn" class="ibtn big" type="button" title="Comment on a book" aria-label="Comment on a book"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-comment"/></svg></button>
           </div>
+          <form id="pplForm" class="search">
+            <svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-search-line"/></svg>
+            <input id="pplQ" type="search" enterkeyhint="search" placeholder="Search" autocomplete="off">
+            <button class="btn primary sm" type="submit">Search</button>
+          </form>
+          <div class="segmented icons" id="pplScope">
+            <button class="seg active" data-sc="all" type="button" title="Everyone" aria-label="Everyone"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-all"/></svg></button>
+            <button class="seg" data-sc="authors" type="button" title="Authors" aria-label="Authors"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-author"/></svg></button>
+            <button class="seg" data-sc="members" type="button" title="Group members" aria-label="Group members"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-users-line"/></svg></button>
+            <span class="seg-thumb"></span>
+          </div>
+          <p id="pplNote" class="foot hidden"></p>
+          <div id="pplResults" class="results tall"></div>
+          <div id="pplBar" class="fw-actions hidden">
+            <button id="pplFollowAll" class="btn sm primary" type="button">Follow all</button>
+            <button id="pplSwapAll" class="btn sm icon" type="button" title="Follow, then unfollow" aria-label="Follow then unfollow"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-switch"/></svg></button>
+            <button id="pplUnfollowAll" class="btn sm" type="button">Unfollow all</button>
+          </div>
+        </div>
 
-          <div class="stack-lg">
-            <article class="card hidden" id="pfCard">
-              <div class="card-head"><h2>Profile</h2><span id="pfWorkers" class="chip">0 workers</span></div>
-              <div class="ppl-head"><span id="pfAvatar" class="avatar big"></span><div class="ppl-meta"><b id="pfName"></b><small id="pfIntro"></small></div></div>
-              <div class="stats">
-                <div class="stat"><span>Points</span><strong id="pfPoints">0</strong></div>
-                <div class="stat"><span>Followers</span><strong id="pfFollowers">0</strong></div>
-                <div class="stat"><span>Following</span><strong id="pfFollowing">0</strong></div>
-              </div>
-              <div class="actions">
-                <button id="pfFollow" class="btn primary" type="button">Follow</button>
-                <button id="pfSwap" class="btn icon" type="button" title="Follow, then unfollow" aria-label="Follow then unfollow"><svg class="ico-swap" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg></button>
-                <button id="pfUnfollow" class="btn" type="button">Unfollow</button>
-              </div>
-              <div class="segmented" id="pfKind">
-                <button class="seg active" data-k="followers" type="button">Followers</button>
-                <button class="seg" data-k="follows" type="button">Following</button>
-                <span class="seg-thumb"></span>
-              </div>
-              <label class="search flat"><input id="pfFilter" type="search" placeholder="Search in this list" autocomplete="off"></label>
-              <div id="pfList" class="results"></div>
-              <div class="actions">
-                <button id="pfMore" class="btn sm" type="button">More</button>
-                <button id="pfListFollow" class="btn sm primary" type="button">Follow all</button>
-                <button id="pfListSwap" class="btn sm icon" type="button" title="Follow, then unfollow" aria-label="Follow then unfollow all shown"><svg class="ico-swap" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg></button>
-                <button id="pfListUnfollow" class="btn sm" type="button">Unfollow all</button>
-              </div>
-            </article>
+        <div class="fw-page hidden" id="fwProfile">
+          <div class="fw-bar"><button class="set-back fw-back" type="button" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="pfTitle">Profile</h2>
+            <button id="pfHeart" class="ibtn big" type="button" title="Favourite" aria-label="Favourite"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-heart-line"/></svg></button>
+          </div>
+          <div class="ppl-head"><span id="pfAvatar" class="avatar big"></span><div class="ppl-meta"><b id="pfName"></b><small id="pfIntro"></small></div></div>
+          <div class="stats three">
+            <div class="stat"><span>Points</span><strong id="pfPoints">0</strong></div>
+            <div class="stat"><span>Followers</span><strong id="pfFollowers">0</strong></div>
+            <div class="stat"><span>Following</span><strong id="pfFollowing">0</strong></div>
+          </div>
+          <div class="fw-actions">
+            <button id="pfFollow" class="btn primary" type="button">Follow</button>
+            <button id="pfSwap" class="btn icon" type="button" title="Follow, then unfollow" aria-label="Follow then unfollow"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-switch"/></svg></button>
+            <button id="pfUnfollow" class="btn" type="button">Unfollow</button>
+            <label class="wk" title="How many workers"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-users-line"/></svg><input id="whoCount" type="number" min="1" inputmode="numeric" placeholder="All" aria-label="How many workers"></label>
+          </div>
+          <div class="segmented" id="pfKind">
+            <button class="seg active" data-k="followers" type="button">Followers</button>
+            <button class="seg" data-k="follows" type="button">Following</button>
+            <span class="seg-thumb"></span>
+          </div>
+          <label class="search flat"><input id="pfFilter" type="search" placeholder="Search" autocomplete="off"></label>
+          <div id="pfList" class="results tall"></div>
+          <div class="fw-actions">
+            <button id="pfMore" class="btn sm" type="button">More</button>
+            <button id="pfListFollow" class="btn sm primary" type="button">Follow all</button>
+            <button id="pfListSwap" class="btn sm icon" type="button" title="Follow, then unfollow" aria-label="Follow then unfollow"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-switch"/></svg></button>
+            <button id="pfListUnfollow" class="btn sm" type="button">Unfollow all</button>
+          </div>
+        </div>
 
-            <article class="card">
-              <div class="card-head"><h2>Comment on a book</h2></div>
-              <form id="cmSearchForm" class="search">
-                <svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-search-line"/></svg>
-                <input id="cmSearchInput" type="search" enterkeyhint="search" placeholder="Search a title" autocomplete="off">
-                <button class="btn primary sm" type="submit">Search</button>
-              </form>
-              <div id="cmSelected" class="selected hidden"></div>
-              <div id="cmResults" class="results"></div>
-              <label class="field"><span>Preset comments</span><textarea id="cmPresets" rows="5" placeholder="Great chapter!&#10;Waiting for the next one&#10;This story is so good"></textarea></label>
-              <div id="cmList" class="results"></div>
-              <p id="cmErr" class="note err hidden"></p>
-              <div class="actions">
-                <button id="cmSend" class="btn primary block" type="button">Comment</button>
-                <button id="cmClearReply" class="btn sm hidden" type="button">Not a reply, post new comments</button>
-              </div>
-            </article>
+        <div class="fw-page hidden" id="fwFav">
+          <div class="fw-bar"><button class="set-back fw-back" type="button" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h2>Favourites</h2></div>
+          <div id="favList" class="results tall"></div>
+        </div>
 
-            <article class="card live">
-              <div class="card-head"><h2>Live</h2><span id="scBadge" class="status">Idle</span></div>
-              <div class="track"><div id="scBar" class="fill"></div></div>
-              <p id="scText" class="foot"></p>
-              <div class="stats">
-                <div class="stat"><span>Done</span><strong id="scOk">0</strong></div>
-                <div class="stat"><span>Already</span><strong id="scAlready">0</strong></div>
-                <div class="stat"><span>Failed</span><strong id="scFail">0</strong></div>
-              </div>
-              <div id="scReasons" class="reasons"></div>
-              <div class="actions"><button id="scStop" class="btn danger block hidden" type="button">Stop</button></div>
-            </article>
+        <div class="fw-page hidden" id="fwComment">
+          <div class="fw-bar"><button class="set-back fw-back" type="button" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h2>Comment</h2></div>
+          <form id="cmSearchForm" class="search">
+            <svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-search-line"/></svg>
+            <input id="cmSearchInput" type="search" enterkeyhint="search" placeholder="Search a title" autocomplete="off">
+            <button class="btn primary sm" type="submit">Search</button>
+          </form>
+          <div id="cmSelected" class="selected hidden"></div>
+          <div id="cmResults" class="results"></div>
+          <label class="field"><span>Preset comments</span><textarea id="cmPresets" rows="5" placeholder="Great chapter!&#10;Waiting for the next one&#10;This story is so good"></textarea></label>
+          <div id="cmList" class="results"></div>
+          <p id="cmErr" class="note err hidden"></p>
+          <div class="fw-actions">
+            <button id="cmSend" class="btn primary" type="button">Comment</button>
+            <button id="cmClearReply" class="btn hidden" type="button">New comments</button>
+            <label class="wk" title="How many workers"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-users-line"/></svg><input id="whoCount2" type="number" min="1" inputmode="numeric" placeholder="All" aria-label="How many workers"></label>
           </div>
         </div>
       </section>
