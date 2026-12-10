@@ -945,6 +945,7 @@ async function loadSettingsExtra() {
   isAdmin = Boolean(st.admin);
   const uc = document.querySelector('.set-card[data-page="users"]'); if (uc) uc.classList.toggle('hidden', !isAdmin);
   const wc = document.querySelector('.set-card[data-page="workers"]'); if (wc) wc.classList.toggle('hidden', !isAdmin);
+  const lc = document.querySelector('.set-card[data-page="logs"]'); if (lc) lc.classList.toggle('hidden', !isAdmin);
   if (isAdmin) loadUsers();
   if (licLocked) return;
   try { setInfo = await api('/api/accounts/create/info'); } catch { return; }
@@ -1065,6 +1066,37 @@ async function loadUsers() {
     r.append(nm, act); box.appendChild(r);
   });
 }
+let logKind = '';
+async function loadLogs() {
+  const box = $('lgList');
+  try {
+    const d = await api('/api/logs?limit=300' + (logKind ? '&kind=' + logKind : ''));
+    box.innerHTML = '';
+    if (!d.items.length) { box.innerHTML = '<p class="foot left" style="margin:12px">No failures saved' + (logKind ? ' for this type' : '') + '.</p>'; return; }
+    for (const x of d.items) {
+      const { t, kind, message, ...rest } = x;
+      const row = document.createElement('div'); row.className = 'log-row';
+      const head = document.createElement('div'); head.className = 'log-head';
+      const k = document.createElement('span'); k.className = 'log-kind'; k.textContent = kind;
+      const w = document.createElement('span'); w.className = 'log-time'; w.textContent = new Date(t).toLocaleString();
+      head.append(k, w);
+      const m = document.createElement('div'); m.className = 'log-msg'; m.textContent = message;
+      row.append(head, m);
+      const more = Object.entries(rest).map(([a2, b2]) => `${a2}: ${b2}`).join('  ·  ');
+      if (more) { const e = document.createElement('div'); e.className = 'log-more'; e.textContent = more; row.appendChild(e); }
+      box.appendChild(row);
+    }
+  } catch (e) { box.innerHTML = ''; const p = document.createElement('p'); p.className = 'note err'; p.textContent = e.message; box.appendChild(p); }
+}
+$$('#lgFilter .seg').forEach((b) => (b.onclick = () => { logKind = b.dataset.lk; $$('#lgFilter .seg').forEach((x) => x.classList.toggle('active', x === b)); moveThumb($('lgFilter')); loadLogs(); }));
+$('lgRefresh').onclick = loadLogs;
+$('lgExport').onclick = async () => {
+  try {
+    const r = await fetch('/api/logs/export'); if (!r.ok) throw new Error('Could not download.');
+    const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([await r.text()], { type: 'text/plain' })); link.download = 'logs.txt'; document.body.appendChild(link); link.click(); link.parentNode.removeChild(link);
+  } catch (e) { toast(e.message); }
+};
+$('lgClear').onclick = async () => { if (!confirm('Delete all saved logs?')) return; await post('/api/logs/clear'); loadLogs(); };
 $('wkExport').onclick = async () => {
   const m = $('wkMsg');
   try {
@@ -1680,6 +1712,7 @@ const SET_PAGES = [
   { id: 'newacct', title: 'New accounts', sub: 'Name prefix, domains, proxies, profile', titles: ['New accounts'] },
   { id: 'kuku', title: 'Mailbox account (kuku)', sub: 'The account that holds your mailboxes', titles: ['Mailbox account (kuku)'] },
   { id: 'login', title: 'App login', sub: 'Password and sign out', titles: ['App login'] },
+  { id: 'logs', title: 'Logs', sub: 'Every failure, saved', titles: ['Logs'] },
   { id: 'workers', title: 'Export and import', sub: 'Workers as email:password', titles: ['Workers'] },
   { id: 'users', title: 'Users', sub: 'Add people, change IDs (admin only)', titles: ['Users'] },
   { id: 'app', title: 'App', sub: 'Install on your device', titles: ['App'] }

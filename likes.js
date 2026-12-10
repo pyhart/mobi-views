@@ -96,6 +96,7 @@ async function runAccount(pool, entry, acct, contentId, ids) {
         entry.failed++; state.failed++;
         entry.reason = reasonOf(r);
         bump(entry.reason);
+        if (entry.failed === 1) require('./logs').add('likes', entry.reason, { email: entry.email });
         // A rejected session fails every page the same way: skip the rest of this account.
         if (/Session rejected/.test(entry.reason)) {
           const left = ids.length - ids.indexOf(id) - 1;

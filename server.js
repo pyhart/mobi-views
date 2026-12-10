@@ -2,6 +2,7 @@ const fs = require('fs');
 const zlib = require('zlib');
 const os = require('os');
 const path = require('path');
+const logs = require('./logs');
 const http = require('http');
 const mt = require('./mt');
 const { ViewRunner } = require('./runner');
@@ -249,6 +250,7 @@ function pushEvent(state) {
 runner.on('start', (s) => pushEvent(s));
 runner.on('done', (s) => {
   addHistory(s);
+  if (s.fail > 0) logs.add('views', `${s.fail} of ${s.done} views failed`, { ok: s.ok, retried: s.retried, proxies: s.proxies, blocked: s.blocked ? 'yes' : '' });
   if (broadcastTimer) {
     clearTimeout(broadcastTimer);
     broadcastTimer = null;
@@ -522,6 +524,7 @@ async function runBulk(count, base) {
       if (out.body.ok) { bulk.ok++; consec = 0; bulk.last = out.body.email; bulk.error = ''; }
       else {
         bulk.fail++; consec++; bulk.error = out.body.message || 'It failed.'; noteWhy(bulk.error);
+        if (out.body.message !== 'Stopped.') logs.add('create', bulk.error, { step: out.body.step, email: out.body.email, domain: domain, blocked: out.body.blocked ? 'yes' : '' });
         if (out.body.blocked) {                         // Mobi refused this domain: move to another one
           const next = await nextDomain();
           if (!next) { bulk.error = 'No domain is left that Mobi accepts.'; bulk.stop = true; break; }
@@ -989,6 +992,19 @@ const server = http.createServer(async (req, res) => {
       } catch (e) { return json(res, 400, { ok: false, message: e.message }); }
     }
 
+    if (url.pathname === '/api/logs' && req.method === 'GET') {
+      if (!auth.isAdmin(auth.who(req))) return json(res, 403, { error: 'Only the admin can read the logs.' });
+      return json(res, 200, logs.list({ kind: url.searchParams.get('kind') || '', limit: Number(url.searchParams.get('limit')) || 300 }));
+    }
+    if (url.pathname === '/api/logs/export' && req.method === 'GET') {
+      if (!auth.isAdmin(auth.who(req))) return json(res, 403, { error: 'Only the admin can read the logs.' });
+      res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'content-disposition': 'attachment; filename="logs.txt"', 'cache-control': 'no-store' });
+      return res.end(logs.text());
+    }
+    if (url.pathname === '/api/logs/clear' && req.method === 'POST') {
+      if (!auth.isAdmin(auth.who(req))) return json(res, 403, { error: 'Only the admin can clear the logs.' });
+      logs.clear(); return json(res, 200, { ok: true });
+    }
     if (url.pathname === '/api/accounts/create/bulk/status' && req.method === 'GET') {
       const b = bulk;
       const el = b.startedAt ? ((b.running ? Date.now() : b.endedAt) - b.startedAt) : 0;

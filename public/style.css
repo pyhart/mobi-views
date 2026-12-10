@@ -662,3 +662,11 @@ body, .card, .appbar, .side, .dock { transition: background-color .3s ease, bord
 
 .acct-row.has-det { cursor: pointer; }
 .acct-det { margin: -4px 0 6px 28px; padding: 8px 10px; font-size: 12px; line-height: 1.5; color: var(--muted, #6b7280); background: var(--soft, rgba(127,127,127,.08)); border-radius: 10px; word-break: break-word; }
+
+.log-list { max-height: 420px; overflow: auto; padding: 6px 12px; }
+.log-row { padding: 9px 0; border-bottom: 1px solid var(--line); }
+.log-row:last-child { border-bottom: 0; }
+.log-head { display: flex; gap: 8px; align-items: center; font-size: 11px; color: var(--muted, #6b7280); }
+.log-kind { text-transform: uppercase; letter-spacing: .06em; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--soft, rgba(127,127,127,.12)); color: var(--ink); }
+.log-msg { margin-top: 4px; font-size: 13px; line-height: 1.4; word-break: break-word; }
+.log-more { margin-top: 3px; font-size: 11.5px; color: var(--muted, #6b7280); word-break: break-all; }

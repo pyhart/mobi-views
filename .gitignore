@@ -29,3 +29,4 @@ cloud/.wrangler/
 cloud/relay/.wrangler/
 .lastproxy.json
 .bulkjob.json
+.logs.json

@@ -548,6 +548,23 @@
           </div>
         </div>
 
+        <div class="group-title">Logs</div>
+        <div class="group">
+          <div id="lgFilter" class="seg-group" role="tablist" style="margin:10px 12px 0">
+            <button class="seg active" data-lk="" type="button">All</button>
+            <button class="seg" data-lk="create" type="button">Create</button>
+            <button class="seg" data-lk="login" type="button">Login</button>
+            <button class="seg" data-lk="likes" type="button">Likes</button>
+            <button class="seg" data-lk="views" type="button">Views</button>
+          </div>
+          <div id="lgList" class="log-list"></div>
+          <div class="row-item proxy-actions">
+            <button id="lgRefresh" class="btn ghost sm" type="button">Refresh</button>
+            <button id="lgExport" class="btn ghost sm" type="button">Download</button>
+            <button id="lgClear" class="btn ghost sm danger-text" type="button">Clear</button>
+          </div>
+        </div>
+
         <div class="group-title">Workers</div>
         <div class="group">
           <button id="wkExport" class="row-item link-row" type="button"><span>Export workers</span><small>Email and password, one per line</small></button>

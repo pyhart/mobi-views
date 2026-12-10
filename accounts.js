@@ -170,6 +170,7 @@ async function loginOne(a) {
     device, token: '', status: 'failed', reason: c.reason, label: c.label,
     detail: String(last.message || '').slice(0, 160), at: Date.now()
   });
+  require('./logs').add('login', `${c.label || c.reason || 'Login failed'}`, { email: a.email, reason: c.reason, detail: a.detail });
 }
 
 async function lane() {
