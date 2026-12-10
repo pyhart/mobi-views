@@ -35,6 +35,7 @@ license.onValid(async () => {
 const likesLib = require('./likes');
 const mainLib = require('./main');
 const socialLib = require('./social');
+mainLib.setSessionProvider(() => loadSession());
 
 const PORT = Number(process.env.PORT || 8799);
 const SESSION_FILE = path.join(__dirname, '.session.json');

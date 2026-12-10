@@ -9,6 +9,14 @@ const cloud = require('./cloud');
 const FILE = path.join(__dirname, '.main.json');
 let main = null;
 try { main = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
+// The account you are signed in with is the main account, unless you set a different one.
+let sessionOf = () => null;
+function setSessionProvider(fn) { sessionOf = fn; }
+function fromSession() {
+  const s = sessionOf();
+  return s && s.token && !s.fromAccounts ? { email: s.email || '', token: s.token, uid: s.uid || '', device: s.device, nickname: s.nickname || '', password: '', session: true } : null;
+}
+const cur = () => (main && main.token ? main : fromSession());
 
 function save() {
   try { fs.writeFileSync(FILE, JSON.stringify(main || {}, null, 2)); } catch {}
@@ -22,7 +30,7 @@ async function syncFromCloud() {
   await cloud.pushNow('main', main && main.email ? [main] : [], () => 'main');
 }
 
-const emailOf = () => (main && main.email ? String(main.email).toLowerCase() : '');
+const emailOf = () => { const c = cur(); return c && c.email ? String(c.email).toLowerCase() : ''; };
 const isMain = (email) => Boolean(emailOf()) && String(email || '').trim().toLowerCase() === emailOf();
 
 async function login(email, password) {
@@ -43,7 +51,8 @@ function logout() { main = null; try { fs.unlinkSync(FILE); } catch {} cloud.pus
 
 // Run a Mobi call with the main account; if the session was rejected, sign in again once and retry.
 async function withToken(fn) {
-  if (!main || !main.token) throw new Error('Add the main account first (Follow page > Main account).');
+  const main = cur();
+  if (!main) throw new Error('Add the main account first.');
   let r = await fn(main.token, main.device);
   const rejected = (x) => x && x.status === 'error' && /token|login|auth|permission/i.test(String(x.message || ''));
   if (rejected(r) && main.password) {
@@ -59,8 +68,9 @@ function pick(d, keys) { for (const k of keys) if (d && d[k] !== undefined && d[
 
 // The account's own numbers, read from Mobi: name, picture, points, level, followers, following.
 async function status() {
-  if (!main || !main.token) return { has: false };
-  const out = { has: true, email: main.email, uid: main.uid, nickname: main.nickname || '', image: '', points: 0, level: '', followers: 0, following: 0, intro: '' };
+  const main = cur();
+  if (!main) return { has: false };
+  const out = { has: true, session: Boolean(main.session), email: main.email, uid: main.uid, nickname: main.nickname || '', image: '', points: 0, level: '', followers: 0, following: 0, intro: '' };
   try {
     const [pr, inf] = await Promise.all([
       withToken((tk, dev) => mt.profile(tk, undefined, dev)),
@@ -83,7 +93,8 @@ async function status() {
 }
 
 async function updateProfile({ nickname, image }) {
-  if (!main || !main.token) throw new Error('Add the main account first.');
+  const main = cur();
+  if (!main) throw new Error('Add the main account first.');
   const fields = {};
   if (image && image.length) {
     const up = await mt.uploadImage(main.token, image, { uid: main.uid, device: main.device });
@@ -195,4 +206,4 @@ async function comments(contentId, episodeId, page = 0) {
   return withToken((tk, dev) => mt.listComments(tk, contentId, episodeId, page)).then((r) => (Array.isArray(r) ? r : []));
 }
 
-module.exports = { comments, syncFromCloud, login, logout, status, updateProfile, isMain, emailOf, search, searchAuthors, userInfo, userList, buildMembers, membersStatus, plain };
+module.exports = { setSessionProvider, comments, syncFromCloud, login, logout, status, updateProfile, isMain, emailOf, search, searchAuthors, userInfo, userList, buildMembers, membersStatus, plain };

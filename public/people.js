@@ -35,7 +35,8 @@
     try { m = await api('/api/main'); } catch { return; }
     $('mnLogin').classList.toggle('hidden', m.has);
     $('mnBox').classList.toggle('hidden', !m.has);
-    $('mnBadge').textContent = m.has ? 'Ready' : 'Not added';
+    $('mnBadge').textContent = m.has ? (m.session ? 'Signed in' : 'Ready') : 'Not added';
+    $('mnOut').classList.toggle('hidden', Boolean(m.session));
     if (!m.has) return;
     setAvatar($('mnAvatar'), img(m.image), m.nickname);
     $('mnName').textContent = m.nickname || m.email;
@@ -49,7 +50,8 @@
   async function loadMembersInfo() {
     let g; try { g = await api('/api/people/members'); } catch { return; }
     $('mnPeople').textContent = fmt(g.people);
-    $('mnGroups').textContent = g.error ? `Group members: ${g.error}` : g.building ? g.progress : g.at ? `${fmt(g.people)} people in ${fmt(g.groups)} groups, read ${new Date(g.at).toLocaleTimeString()}.` : 'Group members are read the first time you search.';
+    const t = g.error ? `Group members: ${g.error}` : g.building ? g.progress : '';
+    $('mnGroups').textContent = t; $('mnGroups').classList.toggle('hidden', !t);
     if (g.building) setTimeout(loadMembersInfo, 1500);
   }
   $('mnSave').onclick = async () => {
@@ -104,7 +106,6 @@
   function whoUpdate() {
     const n = workers();
     $('whoChip').textContent = limit() ? `${fmt(n)} of ${fmt(total())}` : 'All workers';
-    $('whoHint').textContent = limit() ? `${fmt(n)} of your ${fmt(total())} logged-in workers will act.` : `All ${fmt(total())} logged-in workers will act.`;
     $('pfWorkers').textContent = `${fmt(n)} worker${n === 1 ? '' : 's'}`;
     updateCmHint();
   }
@@ -124,7 +125,8 @@
       results.forEach((u) => box.appendChild(row(u, openProfile, u.src === 'group' ? 'group' : 'author')));
       $('pplBar').classList.toggle('hidden', !results.length);
       const mem = r.members;
-      $('pplNote').textContent = mem && mem.building ? `Reading group members… ${mem.progress}` : `${fmt(results.length)} found. Plain text finds names written in fancy fonts too.`;
+      const nt = mem && mem.error ? mem.error : mem && mem.building ? `Reading group members… ${mem.progress}` : '';
+      $('pplNote').textContent = nt; $('pplNote').classList.toggle('hidden', !nt);
       if (mem && mem.building) setTimeout(doSearch, 2500);
     } catch (e) { box.innerHTML = ''; const d = document.createElement('div'); d.className = 'empty'; d.textContent = e.message; box.appendChild(d); }
   }
@@ -203,10 +205,7 @@
 
   /* ---------- comments ---------- */
   async function loadPresets() { try { const r = await api('/api/presets'); $('cmPresets').value = r.items.join('\n'); } catch {} updateCmHint(); }
-  function updateCmHint() {
-    const lines = $('cmPresets').value.split('\n').map((x) => x.trim()).filter(Boolean).length;
-    $('cmHint').textContent = !cmBook ? 'Pick a book first.' : `${fmt(workers())} workers will ${replyTo ? 'reply' : 'comment'} on “${cmBook.title}”, using ${fmt(lines)} preset${lines === 1 ? '' : 's'} in turn.`;
-  }
+  function updateCmHint() {}
   $('cmPresets').oninput = updateCmHint;
   $('cmSearchForm').onsubmit = async (e) => {
     e.preventDefault();
@@ -269,7 +268,7 @@
     $('scBar').style.width = `${pct}%`;
     $('scBadge').textContent = s.running ? 'Running' : { done: 'Done', stopped: 'Stopped', error: 'Error' }[s.phase] || 'Idle';
     const what = { follow: 'Following', unfollow: 'Unfollowing', followunfollow: 'Follow then unfollow', comment: 'Commenting' }[s.kind] || '';
-    $('scText').textContent = s.kind ? `${what}${s.label ? `: ${s.label}` : ''} · ${fmt(s.actionsDone)} of ${fmt(s.actionsTotal)} · ${fmt(s.accountsDone)}/${fmt(s.accountsTotal)} workers` : 'Nothing running.';
+    $('scText').textContent = s.kind ? `${what}${s.label ? `: ${s.label}` : ''} · ${fmt(s.actionsDone)} of ${fmt(s.actionsTotal)} · ${fmt(s.accountsDone)}/${fmt(s.accountsTotal)} workers` : '';
     $('scOk').textContent = fmt(s.ok); $('scAlready').textContent = fmt(s.already); $('scFail').textContent = fmt(s.failed);
     $('scStop').classList.toggle('hidden', !s.running);
     const r = $('scReasons'); r.innerHTML = '';
