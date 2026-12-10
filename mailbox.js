@@ -249,7 +249,16 @@ async function info() {
     const s = await call('/api/status', {}, 45000);
     if (s.status !== 200) throw new Error('instaddr refused the request (API key needed? set INSTADDR_KEY)');
     s.body = await syncKukuSession(s.body);
-    if (!s.body.loggedIn) { out.problem = 'kuku is not logged in. Log in once in the Chrome window (solve the captcha there). It is then kept for your other computers.'; return out; }
+    if (!s.body.loggedIn) {
+      const why = {
+        nochrome: 'This PC has no Chrome or Edge, and kuku refused the saved login. Install Chrome on this PC and restart the app: it opens by itself and passes the check.',
+        cloudflare: "kuku's protection (Cloudflare) blocked this network. Install Chrome on this PC and restart the app: it opens by itself and passes the check.",
+        expired: 'The saved kuku login has expired. Log in once in the Chrome window that opens; it is then kept for your other computers.',
+        login: 'Log in to kuku once in the Chrome window that opened; it is then kept for your other computers.'
+      }[s.body.reason];
+      out.problem = why || ('kuku is not connected' + (s.body.error ? ': ' + s.body.error : '.'));
+      return out;
+    }
     const who = await call('/api/account').catch(() => null);
     // Keep the logged-in kuku account's ID and password in your database too, so any computer can use it.
     if (who && who.status === 200 && who.body.id && who.body.password && passwordOf(who.body.id) !== who.body.password) { try { rememberMailbox(who.body.id, who.body.password); } catch {} }

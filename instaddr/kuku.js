@@ -37,6 +37,7 @@ async function chromeIsUp() {
   try { await fetch(`http://127.0.0.1:${Number(process.env.IA_DEBUG_PORT || 9333)}/json/list`, { signal: AbortSignal.timeout(1500) }); return true; } catch { return false; }
 }
 
+let lastBlock = false;   // the last saved-session check was blocked by Cloudflare
 async function getPage() {
   if (page && !page.closed) return page;
   // Chrome running: use it. Not running but a saved session exists: plain HTTP. Otherwise open Chrome so a person can log in.
@@ -47,7 +48,7 @@ async function getPage() {
       // A saved session can be out of date (the real login may live in the Chrome profile). If it no longer works and
       // Chrome is installed here, use Chrome, which still holds the login.
       let good = true;
-      try { good = (await w.fetch('/index._addrlist.php')).text.includes('[OK]'); } catch {}
+      try { const t = await w.fetch('/index._addrlist.php'); good = t.text.includes('[OK]'); lastBlock = !good && (t.status === 403 || /Just a moment|challenge/i.test(t.text)); } catch {}
       if (good || !require('./browser').chromeExe()) { page = w; return page; }
     }
   }
@@ -114,9 +115,11 @@ async function status() {
     const r = await get('index._addrlist.php');
     const ok = r.status === 200 && r.text.includes('[OK]');
     if (ok && !p.isWeb) exportSession().catch(() => {});
-    return { chrome: !p.isWeb, mode: p.isWeb ? 'session' : 'chrome', loggedIn: ok, url };
+    return { chrome: !p.isWeb, mode: p.isWeb ? 'session' : 'chrome', loggedIn: ok, url, reason: ok ? '' : (p.isWeb ? (lastBlock || r.status === 403 ? 'cloudflare' : 'expired') : 'login') };
   } catch (e) {
-    return { chrome: false, loggedIn: false, error: e.message };
+    const m = String(e.message || '');
+    const reason = /No Chrome|Chrome did not start/i.test(m) ? 'nochrome' : /Cloudflare/i.test(m) ? 'cloudflare' : 'error';
+    return { chrome: false, loggedIn: false, error: m, reason };
   }
 }
 

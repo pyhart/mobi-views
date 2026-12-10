@@ -715,3 +715,22 @@ body, .card, .appbar, .side, .dock { transition: background-color .3s ease, bord
 @keyframes sheetUp { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes dimIn { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .sheet, .sheet-dim { animation: none; } }
+
+/* buttons never break their words; a row of buttons wraps whole buttons instead */
+.btn, .seg, .linkbtn, .chip { white-space: nowrap; }
+.actions { flex-wrap: wrap; }
+.actions.icons { gap: 8px; }
+.ibtn.big { width: 44px; height: 44px; border-radius: 12px; background: var(--fill); color: var(--ink); }
+.ibtn.big.danger-text { color: var(--bad, #d93025); }
+.ibtn.big .ic { width: 20px; height: 20px; }
+.pf-menu .chev, .group .row-item .chev { width: 18px; height: 18px; flex: none; color: var(--ink-2); margin-left: auto; }
+/* six tabs fit on a narrow phone: the pill shrinks and the label never gets cut */
+@media (max-width: 480px) {
+  .bar { padding-inline: 2px; }
+  .bar-item { min-width: 0; font-size: 10.5px; gap: 3px; }
+  .bar-item > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar-pill { width: min(56px, 86%); }
+}
+.actions .btn { flex-shrink: 0; }
+.actions .btn.sm { flex: 1 1 auto; min-width: max-content; }
+.actions .btn.sm.icon, .actions .ibtn { flex: 0 0 auto; min-width: 0; }

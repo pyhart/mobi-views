@@ -63,7 +63,6 @@
   };
   async function mainOut() { if (!confirm('Log out of the main account? (It stays on Mobi, and you can log in with any account.)')) return; await post('/api/main/logout'); loadMain(); loadProfileMain(); }
   $('mnOut').onclick = mainOut;
-  $('mnOut').textContent = 'Log out';
 
   // ----- the same controls on the Profile page -----
   async function loadProfileMain() {
@@ -86,7 +85,6 @@
   $('pmEdit').onclick = () => { if (window.closeSheet) window.closeSheet(); showTab('follow'); setTimeout(() => $('mnEdit').classList.remove('hidden'), 50); };
   window.loadProfileMain = loadProfileMain;
   // Switching from the Follow page: show the login form again
-  $('mnEditBtn').insertAdjacentHTML('afterend', '<button id="mnSwitch" class="btn sm" type="button">Switch account</button>');
   $('mnSwitch').onclick = () => { $('mnLogin').classList.remove('hidden'); $('mnBox').classList.add('hidden'); $('mnSave').textContent = 'Use this main account'; };
   $('mnRefresh').onclick = async () => { await post('/api/people/members/refresh'); loadMembersInfo(); };
   $('mnEditBtn').onclick = () => $('mnEdit').classList.toggle('hidden');
@@ -242,12 +240,12 @@
         const el = document.createElement('div'); el.className = 'cm-row';
         const txt = document.createElement('div'); const p = document.createElement('p'); p.textContent = cm.content; const sm = document.createElement('small'); sm.textContent = `${cm.user} · ${fmt(cm.likes)} likes · ${fmt(cm.replies)} replies`; txt.append(p, sm);
         const b = document.createElement('button'); b.className = 'btn sm'; b.type = 'button'; b.textContent = 'Reply';
-        b.onclick = () => { replyTo = cm; $('cmClearReply').classList.remove('hidden'); $('cmSend').textContent = 'Reply with all workers'; updateCmHint(); toast(`Replying to ${cm.user}`); };
+        b.onclick = () => { replyTo = cm; $('cmClearReply').classList.remove('hidden'); $('cmSend').textContent = 'Reply'; updateCmHint(); toast(`Replying to ${cm.user}`); };
         el.append(txt, b); list.appendChild(el);
       });
     } catch (e) { list.innerHTML = ''; }
   }
-  $('cmClearReply').onclick = () => { replyTo = null; $('cmClearReply').classList.add('hidden'); $('cmSend').textContent = 'Comment with all workers'; updateCmHint(); };
+  $('cmClearReply').onclick = () => { replyTo = null; $('cmClearReply').classList.add('hidden'); $('cmSend').textContent = 'Comment'; updateCmHint(); };
   $('cmSend').onclick = async () => {
     showMsg($('cmErr'), '');
     if (!cmBook) return showMsg($('cmErr'), 'Pick a book first.');

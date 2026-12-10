@@ -313,10 +313,11 @@
                   <div class="stat"><span>People in groups</span><strong id="mnPeople">0</strong></div>
                 </div>
                 <p id="mnGroups" class="foot hidden"></p>
-                <div class="actions">
-                  <button id="mnRefresh" class="btn sm" type="button">Reload group members</button>
-                  <button id="mnEditBtn" class="btn sm" type="button">Edit name and picture</button>
-                  <button id="mnOut" class="btn sm danger" type="button">Remove</button>
+                <div class="actions icons">
+                  <button id="mnRefresh" class="ibtn big " type="button" title="Reload group members" aria-label="Reload group members"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-refresh"/></svg></button>
+                  <button id="mnEditBtn" class="ibtn big " type="button" title="Edit name and picture" aria-label="Edit name and picture"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-pencil"/></svg></button>
+                  <button id="mnSwitch" class="ibtn big " type="button" title="Switch account" aria-label="Switch account"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-switch"/></svg></button>
+                  <button id="mnOut" class="ibtn big danger-text" type="button" title="Log out" aria-label="Log out"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-logout"/></svg></button>
                 </div>
                 <div id="mnEdit" class="hidden">
                   <label class="field"><span>Name</span><input id="mnNick" type="text" maxlength="30"></label>
@@ -348,9 +349,9 @@
               <p id="pplNote" class="foot hidden"></p>
               <div id="pplResults" class="results"></div>
               <div id="pplBar" class="actions hidden">
-                <button id="pplFollowAll" class="btn sm primary" type="button">Follow all results</button>
+                <button id="pplFollowAll" class="btn sm primary" type="button">Follow all</button>
                 <button id="pplSwapAll" class="btn sm icon" type="button" title="Follow, then unfollow, one after another" aria-label="Follow then unfollow all results"><svg class="ico-swap" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg></button>
-                <button id="pplUnfollowAll" class="btn sm" type="button">Unfollow all results</button>
+                <button id="pplUnfollowAll" class="btn sm" type="button">Unfollow all</button>
               </div>
             </article>
           </div>
@@ -365,9 +366,9 @@
                 <div class="stat"><span>Following</span><strong id="pfFollowing">0</strong></div>
               </div>
               <div class="actions">
-                <button id="pfFollow" class="btn primary" type="button">All workers follow</button>
+                <button id="pfFollow" class="btn primary" type="button">Follow</button>
                 <button id="pfSwap" class="btn icon" type="button" title="Follow, then unfollow" aria-label="Follow then unfollow"><svg class="ico-swap" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg></button>
-                <button id="pfUnfollow" class="btn" type="button">All workers unfollow</button>
+                <button id="pfUnfollow" class="btn" type="button">Unfollow</button>
               </div>
               <div class="segmented" id="pfKind">
                 <button class="seg active" data-k="followers" type="button">Followers</button>
@@ -377,10 +378,10 @@
               <label class="search flat"><input id="pfFilter" type="search" placeholder="Search in this list" autocomplete="off"></label>
               <div id="pfList" class="results"></div>
               <div class="actions">
-                <button id="pfMore" class="btn sm" type="button">Load more</button>
-                <button id="pfListFollow" class="btn sm primary" type="button">Follow all shown</button>
+                <button id="pfMore" class="btn sm" type="button">More</button>
+                <button id="pfListFollow" class="btn sm primary" type="button">Follow all</button>
                 <button id="pfListSwap" class="btn sm icon" type="button" title="Follow, then unfollow" aria-label="Follow then unfollow all shown"><svg class="ico-swap" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg></button>
-                <button id="pfListUnfollow" class="btn sm" type="button">Unfollow all shown</button>
+                <button id="pfListUnfollow" class="btn sm" type="button">Unfollow all</button>
               </div>
             </article>
 
@@ -397,7 +398,7 @@
               <div id="cmList" class="results"></div>
               <p id="cmErr" class="note err hidden"></p>
               <div class="actions">
-                <button id="cmSend" class="btn primary block" type="button">Comment with all workers</button>
+                <button id="cmSend" class="btn primary block" type="button">Comment</button>
                 <button id="cmClearReply" class="btn sm hidden" type="button">Not a reply, post new comments</button>
               </div>
             </article>
@@ -502,7 +503,7 @@
             </div>
           </div>
           <div id="pfBox" class="pf-box hidden">
-            <div class="pf-head"><b>Edit profile</b><span id="pfEmail" class="chip">-</span></div>
+            <div class="pf-head"><b>Profile</b><span id="pfEmail" class="chip">-</span></div>
             <div class="pf-row">
               <img id="pfPreview" class="pf-pic" alt="" hidden>
               <div class="pf-fields">
@@ -743,7 +744,7 @@
           <div id="shMain" data-title="Main account">
             <div class="row-item"><span>Email</span><b id="pmMail" class="mono">-</b></div>
             <button id="pmSwitch" class="row-item link-row" type="button"><span>Switch account</span></button>
-            <button id="pmEdit" class="row-item link-row" type="button"><span>Edit name and picture</span></button>
+            <button id="pmEdit" class="row-item link-row" type="button"><span>Name and picture</span><svg class="ic chev" aria-hidden="true"><use href="/assets/icons.svg#i-pencil"/></svg></button>
             <button id="pmOut" class="row-item link-row danger-text" type="button"><span>Log out of the main account</span></button>
             <div id="pmForm" class="hidden">
               <label class="field"><span>Email</span><input id="pmEmail" type="email" autocomplete="off" placeholder="main@example.com"></label>
