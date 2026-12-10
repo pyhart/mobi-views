@@ -362,6 +362,7 @@ async function createOne(body, ctl) {
   }
   let step = 'mailbox';
   let agent, usedProxyKey = '';
+  let madeEmail = '', signedUp = false;
   try {
     let email;
     if (name) {
@@ -383,6 +384,7 @@ async function createOne(body, ctl) {
       });
       name = made;
     }
+    madeEmail = email;
     mailbox.saveSettings({ last: domain });
     step = 'otp';
     const device = mt.randomDevice();                                 // always a brand-new phone (id, model, region, network)
@@ -447,6 +449,7 @@ async function createOne(body, ctl) {
     step = 'register';
     const reg = await mt.register(email, password, code, sent.device || device, agent); // 5. create the account
     if (!reg.ok) return json(res, 400, { ok: false, step, email, message: `Mobi rejected the signup: ${reg.message || 'unknown reason'}` });
+    signedUp = true;
     const acct = await accountsLib.addCreated({ email, password, token: reg.token, uid: reg.uid, device: reg.device || sent.device || device, made: { domain: email.split('@')[1], proxy: usedProxyKey ? usedProxyKey.replace(/^.*@/, '') : 'direct' } });
     // Give it a name and a picture so it does not stay "Anonymous" (best effort: never fails the signup).
     let profileNote = '';
@@ -465,6 +468,7 @@ async function createOne(body, ctl) {
   } finally {
     if (agent) agent.destroy();
     if (usedProxyKey) proxyBusy.delete(usedProxyKey);
+    if (madeEmail) { mailbox.release(); if (!signedUp) mailbox.removeAddress(madeEmail).catch(() => {}); }   // a failed signup leaves no mailbox behind
     if (!ctl) creatingAccount = false;
   }
 }

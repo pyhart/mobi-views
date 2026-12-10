@@ -112,11 +112,12 @@ async function api(req, res, url) {
         if (b.mode === 'manual') break;
       }
     }
-    return send(res, created.length ? 200 : 400, { created, errors, taken });
+    return send(res, created.length ? 200 : 400, { created, errors, taken, limit: errors.some((m) => /exceeded the maximum permitted number|maximum number of (e-?mail )?addresses/i.test(m)) });
   }
 
   if (p === '/api/addresses' && req.method === 'DELETE') {
     const b = await readBody(req);
+    if (Array.isArray(b.addresses) && b.addresses.length) return send(res, 200, await kuku.deleteByAddress(b.addresses));
     const ids = Array.isArray(b.ids) ? b.ids : [];
     if (!ids.length) return send(res, 400, { error: 'ids is required' });
     return send(res, 200, await kuku.deleteAddresses(ids));

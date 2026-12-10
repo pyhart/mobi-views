@@ -199,9 +199,29 @@ async function createAddress({ mode = 'auto', user = '', domain = '' } = {}) {
     r = await get('index.php', { action, by_system: 1, recaptcha_token: '' });
   }
   const t = r.text.trim();
-  if (!t.startsWith('OK:')) throw new Error(unhtml(t.replace(/^NG:/, '')) || 'Could not create the address');
+  if (!t.startsWith('OK:')) {
+    const e = new Error(unhtml(t.replace(/^NG:/, '')) || 'Could not create the address');
+    e.limit = /exceeded the maximum permitted number|maximum number of (e-?mail )?addresses/i.test(e.message);
+    throw e;
+  }
   const address = t.slice(3).split(',,')[0].trim();
   return { address, mode };
+}
+
+// Delete by address (a failed signup's mailbox): the newest addresses are on the first pages of the list.
+async function deleteByAddress(addrs) {
+  const want = new Set(addrs.map((a) => String(a).trim().toLowerCase()));
+  const ids = [];
+  const p = await getPage();
+  for (let pg = 0; pg < 3 && ids.length < want.size; pg++) {
+    const t = (await p.fetch('/index._addrlist.php?page=' + pg)).text;
+    for (const m of t.matchAll(/id="area_mail_([a-f0-9]{16,})"[\s\S]*?<span id="area_mailaddr_\1">([^<]+)<\/span>/g)) {
+      if (want.has(m[2].trim().toLowerCase())) ids.push(m[1]);
+    }
+  }
+  if (!ids.length) return { ok: true, deleted: 0 };
+  const r = await deleteAddresses(ids);
+  return { ok: r.ok, deleted: ids.length };
 }
 
 async function deleteAddresses(ids) {
@@ -278,4 +298,4 @@ async function readMail(id, key) {
   };
 }
 
-module.exports = { exportSession, importSession, status, account, login, logout, domains, listAddresses, createAddress, deleteAddresses, listMails, readMail, getPage };
+module.exports = { deleteByAddress, exportSession, importSession, status, account, login, logout, domains, listAddresses, createAddress, deleteAddresses, listMails, readMail, getPage };

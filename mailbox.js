@@ -242,16 +242,68 @@ async function info() {
 }
 
 // Create name@domain. Throws with the site's own message when the name is taken.
-async function createAddress(user, domain) {
+async function rawCreate(user, domain) {
   if (useMailtm()) return tmCreate(user, domain);
   const r = await call('/api/addresses', { method: 'POST', body: JSON.stringify({ mode: 'manual', user, domain }) }, 30000);
   const a = r.body.created && r.body.created[0];
   if (!a) {
     const e = new Error((r.body.errors && r.body.errors[0]) || r.body.error || 'Could not create the address');
     e.taken = Boolean(r.body.taken);
+    e.limit = Boolean(r.body.limit);
     throw e;
   }
   return a.address;
+}
+
+// kuku stops an account at a maximum number of addresses. When that happens, move to a fresh kuku account (the
+// site's own "log out" hands back a new account), save its ID and password, and carry on. Old accounts can be merged later on kuku.
+let openSignups = 0;       // addresses made and not yet released: the switch waits for them, their codes arrive in the old account
+let rotating = null;
+const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+function release() { openSignups = Math.max(0, openSignups - 1); }
+
+async function rotateAccount() {
+  if (rotating) return rotating;
+  rotating = (async () => {
+    for (let i = 0; i < 150 && openSignups > 0; i++) await sleepMs(1000);
+    const cur = await account();
+    if (!cur.id) throw new Error('kuku account switch: could not read the current account.');
+    if (!cur.password && !passwordOf(cur.id)) throw new Error('kuku account switch: the password of the current account is unknown, so it was not switched (you would lose access to it).');
+    rememberMailbox(cur.id, cur.password || passwordOf(cur.id));
+    if (!passwordOf(cur.id)) throw new Error('kuku account switch: could not save the current account, so it was not switched.');
+    const out = await call('/api/logout', { method: 'POST' }, 40000);
+    if (out.status !== 200) throw new Error('kuku account switch: ' + (out.body.error || 'log out failed'));
+    const nx = await account();
+    if (!nx.id || nx.id === cur.id || !nx.password) throw new Error('kuku account switch: the new account could not be read.');
+    rememberMailbox(nx.id, nx.password);
+    saveSettings({ box: nx.id });
+    try { require('./logs').add('kuku', `kuku account full (${cur.id}); switched to a new account ${nx.id}`, {}); } catch {}
+    try {   // share the new session with your other computers
+      const ex = await call('/api/session/export');
+      if (ex.status === 200 && ex.body.cookies) { cloud.markReady('kukusession'); await cloud.pushNow('kukusession', [ex.body], () => 'main'); }
+    } catch {}
+    return nx;
+  })().finally(() => { rotating = null; });
+  return rotating;
+}
+
+async function createAddress(user, domain) {
+  if (rotating) await rotating.catch(() => {});
+  let a;
+  try { a = await rawCreate(user, domain); }
+  catch (e) {
+    if (!e.limit || useMailtm()) throw e;
+    try { await rotateAccount(); } catch (r) { throw new Error(`${e.message} (${r.message})`); }
+    a = await rawCreate(user, domain);
+  }
+  openSignups++;
+  return a;
+}
+
+// Delete a mailbox that did not become an account, so it does not use up kuku's address limit.
+async function removeAddress(address) {
+  if (useMailtm()) return;
+  await call('/api/addresses', { method: 'DELETE', body: JSON.stringify({ addresses: [address] }) }, 30000);
 }
 
 // Start waiting before the mail is sent; resolves with the code. Await it after sending.
@@ -282,4 +334,4 @@ async function logout() {
   if (r.status !== 200) throw new Error(r.body.error || 'Could not log out');
   return r.body;
 }
-module.exports = { markBlocked, ensureInstaddr, account, saveSettings, info, createAddress, waitOtp, setPassword, config, login, logout, listMailboxes, passwordOf, rememberMailbox, forgetMailbox, syncFromCloud };
+module.exports = { release, removeAddress, rotateAccount, markBlocked, ensureInstaddr, account, saveSettings, info, createAddress, waitOtp, setPassword, config, login, logout, listMailboxes, passwordOf, rememberMailbox, forgetMailbox, syncFromCloud };
