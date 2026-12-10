@@ -42,7 +42,14 @@ async function getPage() {
   // Chrome running: use it. Not running but a saved session exists: plain HTTP. Otherwise open Chrome so a person can log in.
   if (!(await chromeIsUp())) {
     const s = readSession();
-    if (s && process.env.IA_MODE !== 'chrome') { page = new WebPage(s); return page; }
+    if (s && process.env.IA_MODE !== 'chrome') {
+      const w = new WebPage(s);
+      // A saved session can be out of date (the real login may live in the Chrome profile). If it no longer works and
+      // Chrome is installed here, use Chrome, which still holds the login.
+      let good = true;
+      try { good = (await w.fetch('/index._addrlist.php')).text.includes('[OK]'); } catch {}
+      if (good || !require('./browser').chromeExe()) { page = w; return page; }
+    }
   }
   page = await Page.attach();
   return page;

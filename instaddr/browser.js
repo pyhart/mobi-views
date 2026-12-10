@@ -96,7 +96,8 @@ class Page {
   }
 }
 
-module.exports = { Page, launch, SITE, sleep };
+const chromeExe = () => CHROME_PATHS.find((p) => fs.existsSync(p)) || '';
+module.exports = { Page, launch, SITE, sleep, chromeExe };
 
 if (require.main === module) {
   launch().then(() => console.log(`Chrome is open on ${SITE}. Solve the captcha and log in there.`));

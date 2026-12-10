@@ -17,7 +17,7 @@ function killPort(port) {
     if (process.platform === 'win32') {
       const out = cp.execSync('netstat -ano -p tcp', { encoding: 'utf8' });
       const pids = new Set(out.split(/\r?\n/).filter((l) => new RegExp(`[:.]${port}\\s.*LISTENING`).test(l)).map((l) => l.trim().split(/\s+/).pop()));
-      pids.forEach((pid) => { if (/^\d+$/.test(pid) && Number(pid) !== process.pid) try { cp.execSync(`taskkill /F /T /PID ${pid}`, { stdio: 'ignore' }); } catch {} });
+      pids.forEach((pid) => { if (/^\d+$/.test(pid) && Number(pid) !== process.pid) try { cp.execSync(`taskkill /F /PID ${pid}`, { stdio: 'ignore' }); } catch {} });
     } else {
       try { cp.execSync(`fuser -k ${port}/tcp`, { stdio: 'ignore' }); } catch { cp.execSync(`kill $(lsof -t -i:${port} -sTCP:LISTEN)`, { stdio: 'ignore', shell: '/bin/sh' }); }
     }
