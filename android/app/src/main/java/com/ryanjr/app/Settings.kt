@@ -48,6 +48,7 @@ private fun LazyListScope.gap() = item { Spacer(Modifier.height(16.dp)) }
 private val menu = listOf(
     Triple("look", "Appearance and behaviour", Icons.Rounded.Palette),
     Triple("speed", "Performance", Icons.Rounded.Speed),
+    Triple("follow", "Follow", Icons.Rounded.PersonAdd),
     Triple("proxies", "Proxies", Icons.Rounded.VpnLock),
     Triple("license", "License", Icons.Rounded.Key),
     Triple("newacct", "New accounts", Icons.Rounded.PersonAdd),
@@ -75,6 +76,7 @@ fun SettingsPage(id: String, back: () -> Unit) {
     when (id) {
         "look" -> LookPage(back)
         "speed" -> SpeedPage(back)
+        "follow" -> FollowSettingsPage(back)
         "proxies" -> ProxiesPage(back)
         "license" -> LicensePage(back)
         "newacct" -> NewAcctPage(back)
@@ -514,6 +516,32 @@ fun UsersPage(back: () -> Unit) {
                 msg = ""
                 scope.launch { try { Api.post("/api/users/create", obj("id" to newId, "password" to newPw)); newId = ""; newPw = ""; load() } catch (e: ApiError) { msg = e.message ?: "" } }
             }, Modifier.fillMaxWidth(), enabled = newId.isNotBlank() && newPw.isNotBlank()) { Text("Add") }
+        }
+    }
+}
+
+/** Follow, unfollow and comment are done by all workers, or by just the one you pick here. */
+@Composable
+fun FollowSettingsPage(back: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var accounts by remember { mutableStateOf(listOf<JSONObject>()) }
+    LaunchedEffect(Unit) { try { accounts = Api.get("/api/accounts").arr("accounts").filter { it.optString("status") == "ok" } } catch (_: ApiError) {} }
+    val n = accounts.size + 1
+    Screen("Follow", back) {
+        item { SectionTitle("Who follows") }
+        item {
+            Seg(0, n, { Prefs.followWorker = ""; Prefs.save(scope) }) {
+                TitleSub("All workers", "${accounts.size} logged in")
+                RadioButton(Prefs.followWorker.isBlank(), { Prefs.followWorker = ""; Prefs.save(scope) })
+            }
+        }
+        items(accounts.size) { k ->
+            val a = accounts[k]; val em = a.optString("email").lowercase()
+            Seg(k + 1, n, { Prefs.followWorker = em; Prefs.save(scope) }) {
+                Avatar(null, a.optString("nickname").ifBlank { em }, 36.dp); Spacer(Modifier.width(12.dp))
+                TitleSub(a.optString("nickname").ifBlank { em }, em)
+                RadioButton(Prefs.followWorker == em, { Prefs.followWorker = em; Prefs.save(scope) })
+            }
         }
     }
 }

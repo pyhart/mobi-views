@@ -734,7 +734,8 @@ const server = http.createServer(async (req, res) => {
         retries: Math.min(10, Math.max(0, Math.floor(Number(b.retries) || 0))),
         defViews: Math.max(1, Math.floor(Number(b.defViews) || 100)),
         defProcs: Math.max(1, Math.floor(Number(b.defProcs) || 20)),
-        notify: Boolean(b.notify)
+        notify: Boolean(b.notify),
+        followWorker: String(b.followWorker || '').trim().toLowerCase().slice(0, 120)   // '' = all workers, otherwise that one worker's email
       };
       cloud.markReady('prefs');
       cloud.push('prefs', () => [p], () => 'main');
@@ -1168,8 +1169,12 @@ const server = http.createServer(async (req, res) => {
           if (!kind) return json(res, 400, { error: 'Unknown action' });
           let accts = workersOnly();
           if (!accts.length) return json(res, 400, { error: 'No logged-in worker accounts. Add accounts first.' });
-          const lim = Math.floor(Number(b.limit) || 0);
-          if (lim > 0) accts = accts.slice(0, lim);
+          // Follow, unfollow and comment use either every worker or the one worker chosen in Settings > Follow
+          const chosen = String(b.email || ((await cloud.pull('prefs'))[0] || {}).followWorker || '').trim().toLowerCase();
+          if (chosen) {
+            accts = accts.filter((a) => String(a.email || '').toLowerCase() === chosen);
+            if (!accts.length) return json(res, 400, { error: 'The worker chosen in Settings > Follow is not logged in. Pick another or choose all workers.' });
+          }
           const opts = { kind, accounts: accts, proxy: activeProxyPayload() };
           if (kind === 'comment') {
             const texts = (Array.isArray(b.texts) ? b.texts : []).map((x) => String(x).trim()).filter(Boolean);

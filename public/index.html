@@ -327,8 +327,7 @@
             <button id="pfHeart" class="ibtn big" type="button" title="Favourite" aria-label="Favourite"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-heart-line"/></svg></button>
           </div>
           <div class="ppl-head"><span id="pfAvatar" class="avatar big"></span><div class="ppl-meta"><b id="pfName"></b><small id="pfIntro"></small></div></div>
-          <div class="stats three">
-            <div class="stat"><span>Points</span><strong id="pfPoints">0</strong></div>
+          <div class="stats two">
             <button class="stat" id="pfOpenFollowers" type="button"><span>Followers</span><strong id="pfFollowers">0</strong></button>
             <button class="stat" id="pfOpenFollowing" type="button"><span>Following</span><strong id="pfFollowing">0</strong></button>
           </div>
@@ -336,7 +335,6 @@
             <button id="pfFollow" class="btn primary" type="button">Follow</button>
             <button id="pfSwap" class="btn icon" type="button" title="Follow, then unfollow" aria-label="Follow then unfollow"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-switch"/></svg></button>
             <button id="pfUnfollow" class="btn" type="button">Unfollow</button>
-            <label class="wk" title="How many workers"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-users-line"/></svg><input id="whoCount" type="number" min="1" inputmode="numeric" placeholder="All" aria-label="How many workers"></label>
           </div>
         </div>
 
@@ -370,7 +368,6 @@
           <div class="fw-actions">
             <button id="cmSend" class="btn primary" type="button">Comment</button>
             <button id="cmClearReply" class="btn hidden" type="button">New comments</button>
-            <label class="wk" title="How many workers"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-users-line"/></svg><input id="whoCount2" type="number" min="1" inputmode="numeric" placeholder="All" aria-label="How many workers"></label>
           </div>
         </div>
       </section>
@@ -517,6 +514,11 @@
           </div>
           <div class="row-item"><span>Default views</span><input id="defViews" class="inline-input" type="number" inputmode="numeric" min="1" value="100"></div>
           <div class="row-item"><span>Default concurrency</span><input id="defProcs" class="inline-input" type="number" inputmode="numeric" min="1" value="20"></div>
+        </div>
+
+        <div class="group-title">Follow</div>
+        <div class="group">
+          <div class="row-item"><span>Workers</span><select id="followWorker" class="inline-input"><option value="">All workers</option></select></div>
         </div>
 
         <div class="group-title">Behaviour</div>
@@ -707,7 +709,6 @@
               <div id="mnBox" class="hidden">
                 <div class="ppl-head"><span id="mnAvatar" class="avatar big"></span><div class="ppl-meta"><b id="mnName"></b><small id="mnMail"></small></div></div>
                 <div class="stats">
-                  <div class="stat"><span>Points</span><strong id="mnPoints">0</strong></div>
                   <div class="stat"><span>Followers</span><strong id="mnFollowers">0</strong></div>
                   <div class="stat"><span>Following</span><strong id="mnFollowing">0</strong></div>
                   <div class="stat"><span>People in groups</span><strong id="mnPeople">0</strong></div>
@@ -757,5 +758,9 @@
   <script src="/ryan.js"></script>
   <script src="/app.js"></script>
   <script src="/people.js"></script>
+  <div id="imgView" class="img-view hidden">
+    <div class="img-bar"><button id="imgClose" class="ibtn big" type="button" aria-label="Close"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button><button id="imgDl" class="ibtn big" type="button" aria-label="Download" title="Download"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg></button></div>
+    <img id="imgBig" alt="">
+  </div>
 </body>
 </html>

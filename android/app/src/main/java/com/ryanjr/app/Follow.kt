@@ -1,6 +1,9 @@
 package com.ryanjr.app
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -18,7 +21,8 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-private fun limit() = Shared.workers.toIntOrNull() ?: 0
+private fun limit() = 0
+private fun who() = if (Prefs.followWorker.isBlank()) "All workers" else "The worker ${Prefs.followWorker}"
 
 private suspend fun startSocial(kind: String, targets: List<JSONObject>) {
     Api.post("/api/social/start", obj("kind" to kind, "limit" to limit(), "targets" to JSONArray(targets.map { obj("id" to it.optString("id"), "name" to it.optString("name")) })))
@@ -32,7 +36,7 @@ fun rememberRunner(): (String, List<JSONObject>) -> Unit {
     var ask by remember { mutableStateOf<Pair<String, List<JSONObject>>?>(null) }
     fun go(k: String, t: List<JSONObject>) = scope.launch { try { startSocial(k, t) } catch (e: ApiError) { toast(ctx, e.message ?: "") } }
     ask?.let { (k, t) ->
-        Confirm("${if (limit() > 0) limit().toString() else "All"} workers will ${if (k == "followunfollow") "follow, then unfollow" else k} ${fmt(t.size)} people. Start?", { go(k, t); ask = null }, { ask = null })
+        Confirm("${who()} will ${if (k == "followunfollow") "follow, then unfollow" else k} ${fmt(t.size)} people. Start?", { go(k, t); ask = null }, { ask = null })
     }
     return { k, t -> if (t.isEmpty()) toast(ctx, "Nobody to do this for.") else if (t.size > 1) ask = k to t else go(k, t) }
 }
@@ -83,7 +87,6 @@ fun FollowScreen(open: (String, String) -> Unit, favs: () -> Unit, comment: () -
     var scopeKey by remember { mutableStateOf("all") }
     var results by remember { mutableStateOf(listOf<JSONObject>()) }
     var note by remember { mutableStateOf("") }
-    var wkDialog by remember { mutableStateOf(false) }
     NotifyOnFinish(live?.optBoolean("running") == true, "Follow run finished")
     fun search(): kotlinx.coroutines.Job = scope.launch {
         if (q.isBlank()) { results = emptyList(); return@launch }
@@ -95,14 +98,7 @@ fun FollowScreen(open: (String, String) -> Unit, favs: () -> Unit, comment: () -
             if (m?.optBoolean("building") == true) { kotlinx.coroutines.delay(2500); search() }
         } catch (e: ApiError) { results = emptyList(); note = e.message ?: "" }
     }
-    if (wkDialog) {
-        var v by remember { mutableStateOf(Shared.workers) }
-        AlertDialog(onDismissRequest = { wkDialog = false }, title = { Text("How many workers") },
-            text = { OutlinedTextField(v, { v = it.filter(Char::isDigit) }, singleLine = true, placeholder = { Text("All") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)) },
-            confirmButton = { TextButton({ Shared.workers = v; wkDialog = false }) { Text("OK") } })
-    }
     Screen("Follow", actions = {
-        IconButton({ wkDialog = true }) { Icon(Icons.Rounded.Groups, "Workers") }
         IconButton(favs) { Icon(Icons.Rounded.FavoriteBorder, "Favourites") }
         IconButton(comment) { Icon(Icons.Rounded.ChatBubbleOutline, "Comment") }
     }) {
@@ -132,6 +128,8 @@ fun ProfileScreen(id: String, name: String, back: () -> Unit, openList: (String)
     var info by remember { mutableStateOf<JSONObject?>(null) }
     var fav by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf("") }
+    var viewer by remember { mutableStateOf(false) }
+    if (viewer) PictureViewer(i0 = info, fallbackName = name) { viewer = false }
     LaunchedEffect(id) {
         try { info = Api.get("/api/people/user?id=${Api.enc(id)}") } catch (e: ApiError) { err = e.message ?: "" }
         try { fav = Api.get("/api/favorites").arr("items").any { it.optString("id") == id } } catch (_: ApiError) {}
@@ -148,13 +146,12 @@ fun ProfileScreen(id: String, name: String, back: () -> Unit, openList: (String)
         liveItem(live, scope)
         item {
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Avatar(i?.optString("image"), name, 72.dp)
+                Box(Modifier.clip(CircleShape).clickable { viewer = true }) { Avatar(i?.optString("image"), name, 72.dp) }
                 Spacer(Modifier.width(16.dp))
                 Column { Text(i?.optString("name")?.ifBlank { name } ?: name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis); if (i != null && i.optString("intro").isNotBlank()) Text(i.optString("intro"), style = MaterialTheme.typography.bodySmall, maxLines = 3) }
             }
             ErrorLine(err)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatTile("Points", i?.let { fmt(it.optLong("points")) } ?: "-", Modifier.weight(1f))
                 StatTile("Followers", i?.let { fmt(it.optLong("followers")) } ?: "-", Modifier.weight(1f)) { openList("followers") }
                 StatTile("Following", i?.let { fmt(it.optLong("following")) } ?: "-", Modifier.weight(1f)) { openList("follows") }
             }
@@ -233,7 +230,7 @@ fun CommentScreen(back: () -> Unit) {
         comments = emptyList(); replyTo = null
         if (p != null) try { comments = Api.get("/api/people/comments?contentId=${Api.enc(p.optString("id"))}&episodeId=${Api.enc(p.optString("firstEpisodeId"))}").arr("items") } catch (_: ApiError) {}
     }
-    if (confirm && p != null) Confirm("${if (limit() > 0) limit().toString() else "All"} workers will ${if (replyTo != null) "reply" else "comment"} on “${p.optString("title")}”. Start?", {
+    if (confirm && p != null) Confirm("${who()} will ${if (replyTo != null) "reply" else "comment"} on “${p.optString("title")}”. Start?", {
         confirm = false
         scope.launch {
             try {
@@ -268,6 +265,30 @@ fun CommentScreen(back: () -> Unit) {
                     }
                     TextButton({ replyTo = c; toast(ctx, "Replying to ${c.optString("user")}") }) { Text("Reply", maxLines = 1) }
                 }
+            }
+        }
+    }
+}
+
+/** The full picture of a person, with a button to save it to Pictures. */
+@Composable
+fun PictureViewer(i0: JSONObject?, fallbackName: String, close: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val url = (i0?.optString("image") ?: "").replace("http://", "https://")
+    androidx.compose.ui.window.Dialog(onDismissRequest = close, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(color = androidx.compose.ui.graphics.Color.Black, modifier = Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().systemBarsPadding()) {
+                if (url.isBlank()) Text("No picture", color = androidx.compose.ui.graphics.Color.White, modifier = Modifier.align(Alignment.Center))
+                else coil.compose.AsyncImage(url, null, Modifier.fillMaxSize().clickable(onClick = close), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                IconButton(close, Modifier.align(Alignment.TopStart).padding(8.dp)) { Icon(Icons.Rounded.Close, "Close", tint = androidx.compose.ui.graphics.Color.White) }
+                if (url.isNotBlank()) IconButton({
+                    try {
+                        val r = android.app.DownloadManager.Request(android.net.Uri.parse(url)).setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                            .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_PICTURES, "${(i0?.optString("name") ?: fallbackName).ifBlank { "picture" }}.jpg")
+                        ctx.getSystemService(android.app.DownloadManager::class.java).enqueue(r)
+                        toast(ctx, "Saving to Pictures")
+                    } catch (e: Exception) { toast(ctx, "Could not save the picture") }
+                }, Modifier.align(Alignment.TopEnd).padding(8.dp)) { Icon(Icons.Rounded.Download, "Download", tint = androidx.compose.ui.graphics.Color.White) }
             }
         }
     }

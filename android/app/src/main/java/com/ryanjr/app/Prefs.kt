@@ -15,6 +15,7 @@ object Prefs {
     var defViews by mutableStateOf("100")
     var defProcs by mutableStateOf("20")
     var notify by mutableStateOf(false)
+    var followWorker by mutableStateOf("")   // "" = all workers, otherwise that one worker's email
 
     fun init() {
         theme = Api.prefs.getString("theme", "auto") ?: "auto"
@@ -22,6 +23,7 @@ object Prefs {
         defViews = Api.prefs.getString("defViews", "100") ?: "100"
         defProcs = Api.prefs.getString("defProcs", "20") ?: "20"
         notify = Api.prefs.getBoolean("notify", false)
+        followWorker = Api.prefs.getString("followWorker", "") ?: ""
     }
 
     suspend fun sync() {
@@ -31,20 +33,21 @@ object Prefs {
             defViews = p.optInt("defViews", defViews.toIntOrNull() ?: 100).toString()
             defProcs = p.optInt("defProcs", defProcs.toIntOrNull() ?: 20).toString()
             notify = p.optBoolean("notify", notify)
+            followWorker = p.optString("followWorker", followWorker)
             saveLocal()
         } catch (_: ApiError) {}
     }
 
     private fun saveLocal() {
         Api.prefs.edit().putString("theme", theme).putInt("retries", retries).putString("defViews", defViews)
-            .putString("defProcs", defProcs).putBoolean("notify", notify).apply()
+            .putString("defProcs", defProcs).putBoolean("notify", notify).putString("followWorker", followWorker).apply()
     }
 
     fun save(scope: CoroutineScope) {
         saveLocal()
         scope.launch {
             try {
-                Api.post("/api/prefs", obj("prefs" to obj("retries" to retries, "defViews" to (defViews.toIntOrNull() ?: 100), "defProcs" to (defProcs.toIntOrNull() ?: 20), "notify" to notify)))
+                Api.post("/api/prefs", obj("prefs" to obj("retries" to retries, "defViews" to (defViews.toIntOrNull() ?: 100), "defProcs" to (defProcs.toIntOrNull() ?: 20), "notify" to notify, "followWorker" to followWorker)))
             } catch (_: ApiError) {}
         }
     }

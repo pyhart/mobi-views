@@ -3,9 +3,8 @@
   const img = (u) => (u ? String(u).replace(/^http:\/\//, 'https://') : '');
   const allWorkers = () => (typeof acctData !== 'undefined' && acctData && acctData.accounts ? acctData.accounts.filter((a) => a.status === 'ok' && !a.primary) : []);
   const total = () => (typeof acctData !== 'undefined' && acctData ? acctData.active : 0);
-  let wk = 0;                                   // how many workers act; 0 = all
-  const limit = () => (wk > 0 ? Math.min(wk, total()) : 0);
-  const workers = () => limit() || total();
+  const limit = () => 0;   // the worker (one or all) is chosen in Settings > Follow
+  const followWho = () => { const w = (typeof settings !== 'undefined' && settings.followWorker) || ''; return w ? `The worker ${w}` : `${fmt(total())} workers`; };
   let scope = 'all';
   let results = [];
   let cur = null;            // the person whose profile is open
@@ -48,7 +47,6 @@
     setAvatar($('mnAvatar'), img(m.image), m.nickname);
     $('mnName').textContent = m.nickname || m.email;
     $('mnMail').textContent = m.email;
-    $('mnPoints').textContent = fmt(m.points);
     $('mnFollowers').textContent = (m.followersIsMin ? '≥ ' : '') + fmt(m.followers);
     $('mnFollowing').textContent = fmt(m.following);
     if (!$('mnNick').value) $('mnNick').value = m.nickname || '';
@@ -109,11 +107,6 @@
   $('fwFavBtn').onclick = () => go('fwFav');
   $('fwCmBtn').onclick = () => go('fwComment');
 
-  /* ---------- how many workers ---------- */
-  function setWk(v) { const n = parseInt(v, 10); wk = n > 0 ? n : 0; ['whoCount', 'whoCount2'].forEach((id) => { if ($(id).value !== String(v) && document.activeElement !== $(id)) $(id).value = wk || ''; }); }
-  $('whoCount').oninput = (e) => setWk(e.target.value);
-  $('whoCount2').oninput = (e) => setWk(e.target.value);
-
   /* ---------- search ---------- */
   async function doSearch() {
     const q = $('pplQ').value.trim();
@@ -139,15 +132,28 @@
   /* ---------- run a follow job ---------- */
   async function run(kind, targets, label) {
     if (!targets.length) return toast('Nobody to do this for.');
-    if (!workers()) return toast('No logged-in worker accounts.');
+    if (!total()) return toast('No logged-in worker accounts.');
     const verb = { follow: 'follow', unfollow: 'unfollow', followunfollow: 'follow, then unfollow' }[kind];
-    if (targets.length > 1 && !confirm(`${fmt(workers())} workers will ${verb} ${fmt(targets.length)} people${label ? ` (${label})` : ''}. Start?`)) return;
+    if (targets.length > 1 && !confirm(`${followWho()} will ${verb} ${fmt(targets.length)} people${label ? ` (${label})` : ''}. Start?`)) return;
     try { await post('/api/social/start', { kind, limit: limit(), targets: targets.map((u) => ({ id: u.id, name: u.name })) }); poll(); }
     catch (e) { toast(e.message); }
   }
   $('pplFollowAll').onclick = () => run('follow', results, 'search results');
   $('pplUnfollowAll').onclick = () => run('unfollow', results, 'search results');
   $('pplSwapAll').onclick = () => run('followunfollow', results, 'search results');
+
+  /* ---------- picture viewer: full picture, can be saved ---------- */
+  let bigUrl = '';
+  function showBig() { if (!bigUrl) return; $('imgBig').src = bigUrl; $('imgView').classList.remove('hidden'); }
+  $('pfAvatar').onclick = () => { bigUrl = img((cur && cur.image) || ''); showBig(); };
+  $('imgClose').onclick = () => $('imgView').classList.add('hidden');
+  $('imgView').onclick = (e) => { if (e.target === $('imgView')) $('imgView').classList.add('hidden'); };
+  $('imgDl').onclick = async () => {
+    try {
+      const b = await (await fetch(bigUrl)).blob();
+      const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${(cur && cur.name) || 'picture'}.jpg`; document.body.appendChild(a); a.click(); a.remove();
+    } catch { window.open(bigUrl, '_blank'); }
+  };
 
   /* ---------- favourites ---------- */
   let favs = [];
@@ -176,7 +182,7 @@
     $('pfIntro').textContent = '';
     $('pfTitle').textContent = u.name || 'Profile';
     setAvatar($('pfAvatar'), img(u.image), u.name);
-    ['pfPoints', 'pfFollowers', 'pfFollowing'].forEach((id) => ($(id).textContent = '-'));
+    ['pfFollowers', 'pfFollowing'].forEach((id) => ($(id).textContent = '-'));
     listItems = []; listNext = 0; $('pfList').innerHTML = ''; $('pfFilter').value = '';
     go('fwProfile');
     if (!favs.length) { try { favs = (await api('/api/favorites')).items; } catch {} }
@@ -188,7 +194,7 @@
       $('pfName').textContent = i.name; $('pfTitle').textContent = i.name;
       $('pfIntro').textContent = i.intro || '';
       setAvatar($('pfAvatar'), img(i.image), i.name);
-      $('pfPoints').textContent = fmt(i.points); $('pfFollowers').textContent = fmt(i.followers); $('pfFollowing').textContent = fmt(i.following);
+      $('pfFollowers').textContent = fmt(i.followers); $('pfFollowing').textContent = fmt(i.following);
       paintHeart();
     } catch (e) { $('pfIntro').textContent = e.message; }
   }
@@ -281,7 +287,7 @@
     if (!cmBook) return showMsg($('cmErr'), 'Pick a book first.');
     const texts = $('cmPresets').value.split('\n').map((x) => x.trim()).filter(Boolean);
     if (!texts.length) return showMsg($('cmErr'), 'Write at least one comment.');
-    if (!confirm(`${fmt(workers())} workers will ${replyTo ? 'reply' : 'comment'} on “${cmBook.title}”. Start?`)) return;
+    if (!confirm(`${followWho()} will ${replyTo ? 'reply' : 'comment'} on “${cmBook.title}”. Start?`)) return;
     try {
       await post('/api/presets', { items: texts, replace: true });
       await post('/api/social/start', { kind: 'comment', limit: limit(), contentId: cmBook.id, episodeId: cmBook.firstEpisodeId, commentId: replyTo ? replyTo.id : '', texts, title: cmBook.title });

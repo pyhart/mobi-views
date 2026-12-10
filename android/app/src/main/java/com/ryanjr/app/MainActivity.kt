@@ -24,7 +24,7 @@ import androidx.navigation.navArgument
 import kotlinx.coroutines.launch
 
 /** Values shared by the Follow pages. */
-object Shared { var workers by mutableStateOf("") }
+object Shared
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

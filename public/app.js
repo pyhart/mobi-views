@@ -28,7 +28,7 @@ async function syncPrefs() {
   try {
     const p = (await api('/api/prefs')).prefs;
     if (!p) return;
-    for (const k of ['retries', 'defViews', 'defProcs', 'notify']) if (p[k] !== undefined) settings[k] = p[k];
+    for (const k of ['retries', 'defViews', 'defProcs', 'notify', 'followWorker']) if (p[k] !== undefined) settings[k] = p[k];
     localStorage.setItem('mv.settings', JSON.stringify(settings));
     $('retriesInput').value = settings.retries; $('retriesVal').textContent = settings.retries;
     $('defViews').value = settings.defViews; $('defProcs').value = settings.defProcs;
@@ -241,7 +241,7 @@ function showTab(name) {
   if (name === 'follow' && window.loadFollow) window.loadFollow();
   if (name === 'history') loadHistory();
   if (name === 'profile') { loadProfile(); loadHistory(); if (window.loadProfileMain) window.loadProfileMain(); }
-  if (name === 'settings') { loadProxy(); loadSettingsExtra(); requestAnimationFrame(refreshThumbs); }
+  if (name === 'settings') { fillFollowWorkers(); loadProxy(); loadSettingsExtra(); requestAnimationFrame(refreshThumbs); }
 }
 $$('[data-tab]').forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
 $$('[data-go]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); showTab(b.dataset.go); }));
@@ -1754,6 +1754,7 @@ $('pfSave').onclick = async () => {
 const SET_PAGES = [
   { id: 'look', title: 'Appearance and behaviour', sub: 'Theme, notifications', titles: ['Appearance', 'Behaviour'] },
   { id: 'speed', title: 'Performance', sub: 'Retries, default views and concurrency', titles: ['Performance'] },
+  { id: 'follow', title: 'Follow', sub: 'One worker or all', titles: ['Follow'] },
   { id: 'proxies', title: 'Proxies', sub: 'Your list, testing and cleaning', titles: ['Proxies'] },
   { id: 'license', title: 'License', sub: 'Status, key and this computer', titles: ['License'] },
   { id: 'newacct', title: 'New accounts', sub: 'Name prefix, domains, proxies, profile', titles: ['New accounts'] },
@@ -1888,3 +1889,15 @@ $('dbForm').onsubmit = async (e) => {
   } catch (err) { showMsg(m, err.message); }
   finally { $('dbGo').disabled = false; $('dbGo').textContent = 'Connect'; }
 };
+
+/* Follow: pick one worker, or all of them */
+async function fillFollowWorkers() {
+  const sel = $('followWorker');
+  if (!acctData && typeof loadAccounts === 'function') { try { await loadAccounts(); } catch {} }
+  const list = (acctData && acctData.accounts ? acctData.accounts : []).filter((x) => x.status === 'ok');
+  sel.innerHTML = '<option value="">All workers</option>';
+  list.forEach((x) => { const o = document.createElement('option'); o.value = String(x.email).toLowerCase(); o.textContent = x.nickname ? `${x.nickname} · ${x.email}` : x.email; sel.appendChild(o); });
+  if (settings.followWorker && !list.some((x) => String(x.email).toLowerCase() === settings.followWorker)) { const o = document.createElement('option'); o.value = settings.followWorker; o.textContent = settings.followWorker; sel.appendChild(o); }
+  sel.value = settings.followWorker || '';
+}
+$('followWorker').onchange = () => { settings.followWorker = $('followWorker').value; saveSettings(); };

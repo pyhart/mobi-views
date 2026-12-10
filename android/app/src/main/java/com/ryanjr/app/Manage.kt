@@ -311,9 +311,9 @@ fun MeScreen(back: () -> Unit) {
                     Spacer(Modifier.width(12.dp))
                     Column { Text(m.optString("nickname").ifBlank { m.optString("email") }, style = MaterialTheme.typography.titleMedium); Text(m.optString("email"), style = MaterialTheme.typography.bodySmall) }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { StatTile("Points", fmt(m.optLong("points")), Modifier.weight(1f)); StatTile("Followers", fmt(m.optLong("followers")), Modifier.weight(1f)) }
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { StatTile("Following", fmt(m.optLong("following")), Modifier.weight(1f)); StatTile("In groups", fmt(people), Modifier.weight(1f)) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatTile("Followers", fmt(m.optLong("followers")), Modifier.weight(1f)); StatTile("Following", fmt(m.optLong("following")), Modifier.weight(1f)); StatTile("In groups", fmt(people), Modifier.weight(1f))
+                }
                 Spacer(Modifier.height(12.dp))
             }
             item { IconRow(0, 5, Icons.Rounded.Refresh, "Reload group members") { scope.launch { try { Api.post("/api/people/members/refresh"); toast(ctx, "Reading group members") } catch (_: ApiError) {} } } }
