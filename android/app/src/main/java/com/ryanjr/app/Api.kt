@@ -63,7 +63,7 @@ object Api {
         signedIn = prefs.getBoolean("signedIn", false)
     }
 
-    fun setBase(v: String) {
+    fun changeBase(v: String) {
         base = v.trim().trimEnd('/').let { if (it.startsWith("http")) it else "https://$it" }
         prefs.edit().putString("base", base).apply()
     }

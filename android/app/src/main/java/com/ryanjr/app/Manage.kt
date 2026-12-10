@@ -108,7 +108,7 @@ fun SettingsScreen(me: () -> Unit, logs: () -> Unit) {
     LaunchedEffect(Unit) { try { proxy = Api.get("/api/proxy") } catch (_: ApiError) {} }
     if (srv) { var v by remember { mutableStateOf(Api.base) }
         AlertDialog(onDismissRequest = { srv = false }, title = { Text("Server") }, text = { OutlinedTextField(v, { v = it }, singleLine = true) },
-            confirmButton = { TextButton({ Api.setBase(v); srv = false }) { Text("Save") } }) }
+            confirmButton = { TextButton({ Api.changeBase(v); srv = false }) { Text("Save") } }) }
     if (out) Confirm("Sign out?", { out = false; scope.launch { Api.logout() } }, { out = false })
     Screen("Settings") {
         item { Seg(0, 2, me) { Icon(Icons.Rounded.AccountCircle, null); Spacer(Modifier.width(16.dp)); TitleSub("Profile", Api.user) } }

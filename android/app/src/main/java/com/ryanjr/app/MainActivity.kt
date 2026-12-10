@@ -104,7 +104,7 @@ fun Login() {
         Spacer(Modifier.height(16.dp))
         Button({
             busy = true; err = ""
-            scope.launch { try { Api.setBase(server); Api.login(id, pass) } catch (e: ApiError) { err = e.message ?: "Failed" }; busy = false }
+            scope.launch { try { Api.changeBase(server); Api.login(id, pass) } catch (e: ApiError) { err = e.message ?: "Failed" }; busy = false }
         }, Modifier.fillMaxWidth(), enabled = !busy && id.isNotBlank() && pass.isNotBlank()) { Text("Sign in") }
     }
 }
