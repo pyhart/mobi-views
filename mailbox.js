@@ -11,10 +11,31 @@ const CFG = path.join(__dirname, '.create.json'); // holds the shared password; 
 
 // npm start brings instaddr up too. It lives in the instaddr folder inside this project
 // and is not running yet. It keeps running on its own, so Chrome and the kuku login stay put.
+function killPort(port) {
+  const cp = require('child_process');
+  try {
+    if (process.platform === 'win32') {
+      const out = cp.execSync('netstat -ano -p tcp', { encoding: 'utf8' });
+      const pids = new Set(out.split(/\r?\n/).filter((l) => new RegExp(`[:.]${port}\\s.*LISTENING`).test(l)).map((l) => l.trim().split(/\s+/).pop()));
+      pids.forEach((pid) => { if (/^\d+$/.test(pid) && Number(pid) !== process.pid) try { cp.execSync(`taskkill /F /T /PID ${pid}`, { stdio: 'ignore' }); } catch {} });
+    } else {
+      try { cp.execSync(`fuser -k ${port}/tcp`, { stdio: 'ignore' }); } catch { cp.execSync(`kill $(lsof -t -i:${port} -sTCP:LISTEN)`, { stdio: 'ignore', shell: '/bin/sh' }); }
+    }
+  } catch {}
+}
+
 async function ensureInstaddr() {
   if (useMailtm()) return 'not-needed';
   if (!/^https?:\/\/(127\.0\.0\.1|localhost)/.test(BASE)) return 'remote';
-  try { const r = await fetch(BASE + '/api/status', { signal: AbortSignal.timeout(2000) }); if (r.status) return 'running'; } catch {}
+  try {
+    const r = await fetch(BASE + '/api/status', { signal: AbortSignal.timeout(2000) });
+    if (r.status) {
+      let v = 0; try { v = (await r.json()).version || 0; } catch {}
+      if (v >= 2) return 'running';
+      killPort(new URL(BASE).port || 80);   // an older instaddr was left running after an update: restart it so it has the new code
+      await new Promise((ok) => setTimeout(ok, 1500));
+    }
+  } catch {}
   // the copy inside this project first, then one next to it, or wherever INSTADDR_DIR points
   const dir = [process.env.INSTADDR_DIR, path.join(__dirname, 'instaddr'), path.join(__dirname, '..', 'instaddr')].find((d) => d && fs.existsSync(path.join(d, 'server.js')));
   if (!dir) return 'missing';
@@ -249,7 +270,7 @@ async function rawCreate(user, domain) {
   if (!a) {
     const e = new Error((r.body.errors && r.body.errors[0]) || r.body.error || 'Could not create the address');
     e.taken = Boolean(r.body.taken);
-    e.limit = Boolean(r.body.limit);
+    e.limit = Boolean(r.body.limit) || /exceeded the maximum permitted number|maximum number of (e-?mail )?addresses/i.test(e.message);
     throw e;
   }
   return a.address;

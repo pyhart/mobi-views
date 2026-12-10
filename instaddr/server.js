@@ -60,7 +60,7 @@ async function api(req, res, url) {
   if (!sameMachine(req)) return send(res, 403, { error: 'Blocked: cross-site request' });
   if (!authorized(req)) return send(res, 401, { error: 'Missing or wrong API key' });
 
-  if (p === '/api/status' && req.method === 'GET') return send(res, 200, await kuku.status());
+  if (p === '/api/status' && req.method === 'GET') return send(res, 200, { ...(await kuku.status()), version: 2 });
   if (p === '/api/session/export' && req.method === 'GET') { const s = await kuku.exportSession(true); return send(res, s ? 200 : 404, s || { error: 'No logged-in kuku session yet. Log in once in the Chrome window.' }); }
   if (p === '/api/session/import' && req.method === 'POST') { try { kuku.importSession(await readBody(req)); return send(res, 200, { ok: true }); } catch (e) { return send(res, 400, { error: e.message }); } }
   if (p === '/api/account' && req.method === 'GET') return send(res, 200, await kuku.account());
