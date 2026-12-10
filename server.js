@@ -354,8 +354,10 @@ async function createOne(body, ctl) {
     mailbox.setPassword(pw);
   }
   const password = mailbox.config().password;
-  if (creatingAccount) return json(res, 409, { ok: false, step: 'busy', message: 'One account is already being created. Wait for it to finish.' });
-  creatingAccount = true;
+  if (!ctl) {
+    if (creatingAccount) return json(res, 409, { ok: false, step: 'busy', message: 'One account is already being created. Wait for it to finish.' });
+    creatingAccount = true;
+  }
   let step = 'mailbox';
   let agent;
   try {
@@ -444,39 +446,49 @@ async function createOne(body, ctl) {
     return json(res, 400, { ok: false, step, message: e.message });
   } finally {
     if (agent) agent.destroy();
-    creatingAccount = false;
+    if (!ctl) creatingAccount = false;
   }
 }
 
-// Make many accounts one after another with a short pause between, until the wanted number is reached.
-let bulk = { running: false, stop: false, total: 0, ok: 0, fail: 0, attempts: 0, last: '', error: '', startedAt: 0, endedAt: 0 };
+// Make many accounts one after another, until the wanted number is reached. The job is saved to disk, so a restart of the app carries on with it.
+const BULK_FILE = path.join(__dirname, '.bulkjob.json');
+let bulk = { running: false, stop: false, total: 0, ok: 0, fail: 0, attempts: 0, last: '', error: '', why: {}, startedAt: 0, endedAt: 0 };
+function saveBulk() {
+  try { const { ctl, kill, ...b } = bulk; fs.writeFileSync(BULK_FILE, JSON.stringify(b)); } catch {}
+}
+const noteWhy = (msg) => { const k = String(msg || 'unknown').replace(/\s+/g, ' ').slice(0, 140); bulk.why[k] = (bulk.why[k] || 0) + 1; };
 async function runBulk(count, base) {
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  let domain = base.domain, streak = 0;
-  while (bulk.ok < count && bulk.attempts < (base.name ? 1 : count * 3) && !bulk.stop) {
+  let domain = base.domain, consec = 0;
+  const nextDomain = async () => {
+    const info = await mailbox.info().catch(() => null);
+    const c = mailbox.config();
+    return info && (info.domains || []).find((d) => d !== domain && !(c.off || []).includes(d) && !(c.blocked || []).includes(d));
+  };
+  saveBulk();
+  while (bulk.ok < count && bulk.attempts < (base.name ? bulk.attempts + 1 : count * 3) && !bulk.stop) {
     bulk.attempts++;
-    const cur = createOne({ name: base.name, domain, password: base.password }, bulk.ctl).catch((e) => ({ body: { ok: false, message: e.message } }));
-    const out = await Promise.race([cur, bulk.ctl.wake.then(() => ({ body: { ok: false, message: 'Stopped.' } }))]);   // Stop ends the batch at once, even mid-signup
+    // Each attempt has its own switch, so a stuck one can be cut off (Stop, or 150 seconds) without blocking the next.
+    const att = { stopped: false }; att.wake = new Promise((r) => { att.fire = r; });
+    bulk.kill = () => { att.stopped = true; att.fire(); };
+    const cur = createOne({ name: base.name, domain, password: base.password }, att).catch((e) => ({ body: { ok: false, message: e.message } }));
+    let timer;
+    const timeout = new Promise((r) => { timer = setTimeout(() => { att.stopped = true; att.fire(); r({ body: { ok: false, message: 'Took longer than 150 seconds (Mobi or the mailbox did not answer).' } }); }, 150000); });
+    const out = await Promise.race([cur, att.wake.then(() => ({ body: { ok: false, message: 'Stopped.' } })), timeout]);
+    clearTimeout(timer);
     if (bulk.stop) break;
-    if (out.body.ok) { bulk.ok++; streak = 0; bulk.last = out.body.email; bulk.error = ''; }
+    if (out.body.ok) { bulk.ok++; consec = 0; bulk.last = out.body.email; bulk.error = ''; }
     else {
-      bulk.fail++; streak++; bulk.error = out.body.message || 'It failed.';
+      bulk.fail++; consec++; bulk.error = out.body.message || 'It failed.'; noteWhy(bulk.error);
       if (out.body.blocked) {                         // Mobi refused this domain: move to another one
-        const info = await mailbox.info().catch(() => null);
-        const c = mailbox.config();
-        const next = info && (info.domains || []).find((d) => d !== domain && !(c.off || []).includes(d) && !(c.blocked || []).includes(d));
+        const next = await nextDomain();
         if (!next) { bulk.error = 'No domain is left that Mobi accepts.'; break; }
-        domain = next; streak = 0; continue;
+        domain = next;
+      } else if (consec === 2 || consec === 4) {      // failing on one domain: try another one
+        const next = await nextDomain(); if (next) domain = next;
       }
-      if (out.body.step === 'busy') { await sleep(5000); continue; }
-      if (streak >= 2 && streak < 3) {                 // two failures in a row on one domain: try another one
-        const info = await mailbox.info().catch(() => null);
-        const c = mailbox.config();
-        const next = info && (info.domains || []).find((d) => d !== domain && !(c.off || []).includes(d) && !(c.blocked || []).includes(d));
-        if (next) { domain = next; continue; }
-      }
-      if (streak >= 4) { bulk.error = `Stopped after 4 failures in a row. ${bulk.error}`; break; }
+      if (consec >= 6) { bulk.error = `Stopped after 6 failures in a row. Last reason: ${bulk.error}`; break; }
     }
+    saveBulk();
   }
 }
 
@@ -931,9 +943,10 @@ const server = http.createServer(async (req, res) => {
       const b = bulk;
       const el = b.startedAt ? ((b.running ? Date.now() : b.endedAt) - b.startedAt) : 0;
       const eta = b.running && b.ok > 0 ? Math.round(((el / b.ok) * (b.total - b.ok)) / 1000) : 0;
-      return json(res, 200, { running: b.running, total: b.total, ok: b.ok, fail: b.fail, last: b.last, error: b.error, stopping: b.stop && b.running, elapsedSec: Math.round(el / 1000), etaSec: eta });
+      const why = Object.entries(b.why || {}).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([m, n]) => ({ message: m, count: n }));
+      return json(res, 200, { running: b.running, total: b.total, ok: b.ok, fail: b.fail, last: b.last, error: b.error, why, stopping: b.stop && b.running, elapsedSec: Math.round(el / 1000), etaSec: eta });
     }
-    if (url.pathname === '/api/accounts/create/bulk/stop' && req.method === 'POST') { if (bulk.running) { bulk.stop = true; if (bulk.ctl) { bulk.ctl.stopped = true; bulk.ctl.fire(); } } return json(res, 200, { ok: true }); }
+    if (url.pathname === '/api/accounts/create/bulk/stop' && req.method === 'POST') { if (bulk.running) { bulk.stop = true; if (bulk.kill) bulk.kill(); saveBulk(); } return json(res, 200, { ok: true }); }
     if (url.pathname === '/api/accounts/create/bulk' && req.method === 'POST') {
       const body = await readBody(req);
       const count = Math.max(1, Math.min(200, Math.floor(Number(body.count) || 0)));
@@ -942,9 +955,8 @@ const server = http.createServer(async (req, res) => {
       const domain = String(body.domain || mailbox.config().last || '').trim().toLowerCase();
       if (!domain) return json(res, 400, { error: 'Pick a domain.' });
       if (body.password) { const pw = String(body.password); if (pw.length < 6) return json(res, 400, { error: 'Password must be at least 6 characters.' }); mailbox.setPassword(pw); }
-      const ctl = { stopped: false }; ctl.wake = new Promise((r) => { ctl.fire = r; });
-      bulk = { ctl, running: true, stop: false, total: count, ok: 0, fail: 0, attempts: 0, last: '', error: '', startedAt: Date.now(), endedAt: 0 };
-      runBulk(count, { name: count === 1 ? String(body.name || '').trim().toLowerCase() : '', domain, password: mailbox.config().password }).catch((e) => { bulk.error = e.message; }).finally(() => { bulk.running = false; bulk.endedAt = Date.now(); });
+      bulk = { running: true, stop: false, total: count, ok: 0, fail: 0, attempts: 0, last: '', error: '', why: {}, domain, name: count === 1 ? String(body.name || '').trim().toLowerCase() : '', startedAt: Date.now(), endedAt: 0 };
+      runBulk(count, { name: count === 1 ? String(body.name || '').trim().toLowerCase() : '', domain, password: mailbox.config().password }).catch((e) => { bulk.error = e.message; }).finally(() => { bulk.running = false; bulk.endedAt = Date.now(); saveBulk(); });
       return json(res, 200, { started: true, total: count });
     }
     if (req.method === 'POST' && url.pathname === '/api/accounts/create') {
@@ -1116,7 +1128,18 @@ To restart it, close the other terminal window first, or stop it with:
   }
   throw e;
 });
+// A batch that was running when the app stopped carries on from where it was.
+function resumeBulkJob() {
+  try {
+    const j = JSON.parse(fs.readFileSync(BULK_FILE, 'utf8'));
+    if (!j.running || j.stop || !(j.total > j.ok)) return;
+    bulk = { ...j, running: true, stop: false, why: j.why || {} };
+    console.log(`  resuming account batch: ${bulk.ok} of ${bulk.total} done`);
+    runBulk(bulk.total, { name: bulk.name || '', domain: bulk.domain || mailbox.config().last, password: mailbox.config().password }).catch((e) => { bulk.error = e.message; }).finally(() => { bulk.running = false; bulk.endedAt = Date.now(); saveBulk(); });
+  } catch {}
+}
 server.listen(PORT, '0.0.0.0', () => {
+  setTimeout(resumeBulkJob, 8000);
   try { require('./relay').start({ port: PORT }); } catch (e) { console.error('relay:', e.message); }
   mailbox.ensureInstaddr().then((r) => { if (r === 'started') console.log('  instaddr started'); else if (r === 'missing') console.log('  instaddr folder not found: kuku account creation is off (see README)'); });
   const lines = [

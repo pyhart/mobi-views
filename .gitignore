@@ -28,3 +28,4 @@ cloud/dist/
 cloud/.wrangler/
 cloud/relay/.wrangler/
 .lastproxy.json
+.bulkjob.json

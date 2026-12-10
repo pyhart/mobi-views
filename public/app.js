@@ -1387,7 +1387,7 @@ function showBulk(j) {
   const pct = j.total ? Math.round((j.ok / j.total) * 100) : 0;
   box.querySelector('.pp-fill').style.width = pct + '%';
   const t = (s) => (s >= 60 ? Math.floor(s / 60) + 'm ' + (s % 60) + 's' : s + 's');
-  box.querySelector('.pp-text').textContent = `${j.ok} of ${j.total} created` + (j.fail ? ` · ${j.fail} failed` : '') + ` · ${t(j.elapsedSec || 0)}` + (j.running && j.etaSec ? ` · about ${t(j.etaSec)} left` : '') + (j.last ? ` · last: ${j.last}` : '');
+  box.querySelector('.pp-text').textContent = `${j.ok} of ${j.total} created` + (j.fail ? ` · ${j.fail} failed` : '') + ` · ${t(j.elapsedSec || 0)}` + (j.running && j.etaSec ? ` · about ${t(j.etaSec)} left` : '') + (j.last ? ` · last: ${j.last}` : '') + (j.why && j.why.length ? ` · why it fails: ${j.why.map((w) => w.message + ' (x' + w.count + ')').join(' | ')}` : '');
 }
 async function watchBulk() {
   const btn = $('mkGo'), el = $('mkMsg');
