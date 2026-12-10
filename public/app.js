@@ -860,9 +860,7 @@ function showLogin(state) {
   $('loginView').classList.remove('hidden');
   const setup = state.setup;
   $('lgTitle').textContent = setup ? 'Create your login' : 'Sign in';
-  $('lgSub').textContent = setup
-    ? (state.canSetup ? 'First time here. Choose an ID and a password for this app.' : 'The first login must be created on the computer that runs the app.')
-    : 'Use your Ryan Jr ID and password.';
+  { const t = setup && !state.canSetup ? 'The first login must be created on the computer that runs the app.' : ''; $('lgSub').textContent = t; $('lgSub').classList.toggle('hidden', !t); }
   $('lgGo').textContent = setup ? 'Create login' : 'Sign in';
   $('lgGo').disabled = setup && !state.canSetup;
   $('lgPw').autocomplete = setup ? 'new-password' : 'current-password';
@@ -1427,10 +1425,11 @@ let mkPassTimer = null;
 function mkSavePass() {
   const pw = $('mkPass').value.trim();
   const note = $('mkPassNote');
-  if (pw.length < 6) { note.textContent = 'At least 6 characters. Not saved yet.'; return; }
+  const say = (t) => { note.textContent = t || ''; note.classList.toggle('hidden', !t); };
+  if (pw.length < 6) { say('At least 6 characters.'); return; }
   post('/api/accounts/create/password', { password: pw })
-    .then((r) => { note.textContent = 'Saved. It stays after a refresh.'; $('mkPassList').innerHTML = (r.history || []).map((p) => `<option value="${p.replace(/"/g, '&quot;')}">`).join(''); })
-    .catch((e) => { note.textContent = e.message; });
+    .then((r) => { say(''); $('mkPassList').innerHTML = (r.history || []).map((p) => `<option value="${p.replace(/"/g, '&quot;')}">`).join(''); })
+    .catch((e) => { say(e.message); });
 }
 $('mkPass').oninput = () => { clearTimeout(mkPassTimer); mkPassTimer = setTimeout(mkSavePass, 500); };
 $('mkPass').onchange = mkSavePass;
@@ -1519,7 +1518,7 @@ function updateLikeHint() {
   else if (!likeNovel) t = `${fmt(n)} worker${n === 1 ? '' : 's'} ready. Pick a book.`;
   else if (likeMode === 'first') t = `${fmt(n)} like${n === 1 ? '' : 's'}: the first page of “${likeNovel.title}” from each account.`;
   else t = `Up to ${fmt(n * (pages || 1))} likes: ${pages ? fmt(pages) + ' pages' : 'every page'} × ${fmt(n)} account${n === 1 ? '' : 's'}.`;
-  $('likeHint').textContent = t;
+  $('likeHint') && ($('likeHint').textContent = '');
 }
 
 function renderLikeSelected() {
@@ -1600,7 +1599,7 @@ function renderLikes(s) {
   const bar = $('likeBar');
   bar.style.width = `${pct}%`;
   bar.classList.toggle('done', s.phase === 'done');
-  let text = 'Nothing running.';
+  let text = '';
   if (s.phase === 'collecting') text = 'Reading the book’s pages…';
   else if (s.phase === 'error') text = s.error || 'Failed';
   else if (s.phase !== 'idle') {

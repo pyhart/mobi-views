@@ -688,3 +688,6 @@ body, .card, .appbar, .side, .dock { transition: background-color .3s ease, bord
 .cm-row { flex-shrink: 0; padding: 8px 10px; border-radius: 12px; display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; }
 .cm-row p { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
 .cm-row small { color: var(--ink-2); }
+
+/* no helper text anywhere: only errors and live progress */
+#installHint, #mkDomainPick:empty, .opt { display: none; }

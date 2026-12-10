@@ -39,11 +39,11 @@
     <form id="loginAppForm" class="auth-card" autocomplete="on">
       <div class="logo logo-xl"></div>
       <h1 id="lgTitle">Sign in</h1>
-      <p id="lgSub" class="sub">Use your Ryan Jr ID and password.</p>
       <label class="field"><span>User ID</span>
         <input id="lgId" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="your id"></label>
       <label class="field"><span>Password</span>
         <div class="input-wrap"><input id="lgPw" type="password" autocomplete="current-password" placeholder="Password"><button class="eye eye-ic" type="button" data-eye="lgPw" aria-label="Show"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-eye"/></svg></button></div></label>
+      <p id="lgSub" class="sub hidden"></p>
       <p id="lgMsg" class="note err hidden"></p>
       <button id="lgGo" class="btn primary block" type="submit">Sign in</button>
     </form>
@@ -54,7 +54,7 @@
     <div class="auth-card">
       <div class="logo logo-xl"></div>
       <h1 id="authTitle">Welcome back</h1>
-      <p id="authSubtitle" class="sub">Sign in with your MangaToon account.</p>
+      <p id="authSubtitle" class="sub hidden"></p>
 
       <div class="segmented" role="tablist">
         <button id="modeCreds" class="seg active" type="button">Sign in</button>
@@ -166,7 +166,7 @@
                   <input id="manualEpisodeInput" type="text" inputmode="numeric" placeholder="e.g. 884700"></label>
               </div>
               <div id="selectedCard" class="selected hidden"></div>
-              <div id="resultsEmpty" class="empty">Search for a book to choose its starting episode.</div>
+              <div id="resultsEmpty" class="empty hidden"></div>
               <div id="resultsList" class="results"></div>
             </article>
 
@@ -246,7 +246,7 @@
                 <button class="btn primary sm" type="submit">Search</button>
               </form>
               <div id="likeSelected" class="selected hidden"></div>
-              <div id="likeResultsEmpty" class="empty">Search for a book to like.</div>
+              <div id="likeResultsEmpty" class="empty hidden"></div>
               <div id="likeResults" class="results"></div>
             </article>
 
@@ -260,7 +260,7 @@
                 <button class="seg" data-lmode="first" type="button">First page only</button>
                 <span class="seg-thumb"></span>
               </div>
-              <p id="likeHint" class="foot"></p>
+              <p id="likeHint" class="foot hidden"></p>
               <p id="likeError" class="note err hidden"></p>
               <div class="actions">
                 <button id="likeStart" class="btn primary block" type="button">Like with all accounts</button>
@@ -276,7 +276,7 @@
                 <span id="likeBadge" class="status">Idle</span>
               </div>
               <div class="track"><div id="likeBar" class="fill"></div></div>
-              <p id="likeProgressText" class="foot">Nothing running.</p>
+              <p id="likeProgressText" class="foot"></p>
               <div class="stats">
                 <div class="stat"><span>Liked</span><strong id="lkOk">0</strong></div>
                 <div class="stat"><span>Already</span><strong id="lkAlready">0</strong></div>
@@ -433,18 +433,18 @@
           <div class="stack-lg">
             <article class="card" id="mkCard" data-ap="create">
               <div class="card-head"><h2>Create account</h2><span id="mkBadge" class="status"></span><button id="mkStart" class="linkbtn hidden" type="button">Start</button></div>
-              <label class="field"><span>Mail name <em class="opt">optional</em></span>
+              <label class="field"><span>Mail name</span>
                 <input id="mkName" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Leave empty for the next number"></label>
               <div class="field"><span>Domain <em id="mkDomainPick" class="opt"></em></span>
                 <input id="mkDomain" type="hidden">
                 <div id="mkDomains" class="dom-grid"></div></div>
-              <label class="field"><span>Password <em class="opt">same for every new account</em></span>
+              <label class="field"><span>Password</span>
                 <div class="input-wrap"><input id="mkPass" type="password" autocomplete="off" spellcheck="false" list="mkPassList"><button class="eye eye-ic" type="button" data-eye="mkPass" aria-label="Show"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-eye"/></svg></button></div>
                 <datalist id="mkPassList"></datalist></label>
-              <small id="mkPassNote" class="foot left"></small>
-              <label class="field"><span>How many <em class="opt">one after another, slowly</em></span>
+              <small id="mkPassNote" class="note err hidden"></small>
+              <label class="field"><span>How many</span>
                 <input id="mkCount" type="number" min="1" max="200" value="1" inputmode="numeric"></label>
-              <label class="field"><span>At the same time <em class="opt">each one uses its own proxy and phone</em></span>
+              <label class="field"><span>At the same time</span>
                 <input id="mkPar" type="number" min="1" max="10" value="1" inputmode="numeric"></label>
               <div id="mkProg" class="proxy-prog hidden"><div class="pp-track"><div class="pp-fill"></div></div><small class="pp-text"></small></div>
               <span id="mkPreview" hidden></span><span id="mkBox" hidden></span>
@@ -519,7 +519,7 @@
             <span class="seg-thumb"></span>
           </div>
           <div id="acctList" class="acct-list"></div>
-          <div id="acctEmpty" class="empty">No accounts yet. Add some above.</div>
+          <div id="acctEmpty" class="empty hidden"></div>
         </article>
       </section>
 
@@ -695,8 +695,8 @@
 
         <div class="group-title">Workers</div>
         <div class="group">
-          <button id="wkExport" class="row-item link-row" type="button"><span>Export workers</span><small>Email and password, one per line</small></button>
-          <button id="wkImport" class="row-item link-row" type="button"><span>Import workers</span><small>Pick a .txt file with email:password lines</small></button>
+          <button id="wkExport" class="row-item link-row" type="button"><span>Export workers</span></button>
+          <button id="wkImport" class="row-item link-row" type="button"><span>Import workers</span></button>
           <input id="wkFile" type="file" accept=".txt,.csv,text/plain" class="hidden">
           <div class="row-item col"><p id="wkMsg" class="note hidden"></p></div>
         </div>
@@ -715,7 +715,7 @@
 
         <div class="group-title">App</div>
         <div class="group">
-          <button id="installBtn" class="row-item link-row" type="button"><span>Install Ryan Jr</span><small id="installHint">Add to your home screen</small></button>
+          <button id="installBtn" class="row-item link-row" type="button"><span>Install Ryan Jr</span><small id="installHint" class="hidden"></small></button>
           <div id="installInfo" class="row-item col hidden"><small id="installInfoText"></small></div>
         </div>
       </section>
@@ -738,7 +738,7 @@
           <div class="row-item"><span>Status</span><b id="profStatus" class="ok-text">Signed in</b></div>
         </div>
 
-        <div class="group-title">Main account <span id="pmState" class="muted"></span></div>
+        <div class="group-title">Main account </div>
         <div class="group">
           <div class="row-item"><span>Name</span><b id="pmName">-</b></div>
           <div class="row-item"><span>Email</span><b id="pmMail" class="mono">-</b></div>

@@ -68,7 +68,6 @@
   // ----- the same controls on the Profile page -----
   async function loadProfileMain() {
     let m; try { m = await api('/api/main'); } catch { return; }
-    $('pmState').textContent = m.has ? '' : '· not added';
     $('pmName').textContent = m.has ? (m.nickname || '-') : 'None';
     $('pmMail').textContent = m.has ? m.email : '-';
     $('pmOut').classList.toggle('hidden', !m.has);
