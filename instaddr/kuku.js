@@ -209,9 +209,20 @@ async function deleteAddresses(ids) {
   return { ok: r.status === 200 };
 }
 
+// Several signups wait for their own code at once: share one fetch of the inbox page for 1.5 seconds instead of one each.
+const listCache = new Map();
+function listRaw(pg) {
+  const c = listCache.get(pg);
+  if (c && Date.now() - c.at < 1500) return c.p;
+  const p = get('recv._ajax.php', { page: pg });
+  listCache.set(pg, { at: Date.now(), p });
+  p.catch(() => listCache.delete(pg));
+  return p;
+}
+
 // Mail list. The page reveals each mail through openMailData('num','key','params').
 async function listMails({ page: pg = 0, address = '' } = {}) {
-  const r = await get('recv._ajax.php', { page: pg });
+  const r = await listRaw(pg);
   if (!r.text.includes('[OK]')) throw new Error('Not logged in (open the Chrome window and log in)');
   const mails = [];
   const seen = new Set();
@@ -244,7 +255,12 @@ async function listMails({ page: pg = 0, address = '' } = {}) {
       received: pick('area_mail_date') || pick('area_mail_time')
     });
   }
-  const filtered = address ? mails.filter((x) => !x.to || x.to.toLowerCase().includes(address.toLowerCase())) : mails;
+  // Only mail sent to exactly this address (a mail whose recipient is unknown is kept, and checked by its text later).
+  const want = address.trim().toLowerCase();
+  const filtered = want ? mails.filter((x) => {
+    const to = (x.to || '').toLowerCase().match(/[a-z0-9._%+-]+@[a-z0-9.-]+/g);
+    return !to || to.includes(want);
+  }) : mails;
   return { page: pg, count: filtered.length, mails: filtered, hasMore: /REQUEST_MAXPAGE|area-maillist-pageing-message/.test(r.text) };
 }
 

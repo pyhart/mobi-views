@@ -167,6 +167,7 @@ async function api(req, res, url) {
         known.add(m.id);
         if (from && !(m.from + ' ' + m.subject).toLowerCase().includes(from)) continue;
         const c = await kuku.readMail(m.id, m.key);
+        if (address && !/[a-z0-9._%+-]+@[a-z0-9.-]+/i.test(m.to || '') && !c.text.toLowerCase().includes(address.trim().toLowerCase())) continue;   // unknown recipient: the text must name this address
         const codes = digits ? c.codes.filter((x) => x.length === digits) : c.codes;
         if (codes.length) return send(res, 200, { otp: codes[0], codes, from: m.from, subject: m.subject, id: m.id });
       }
