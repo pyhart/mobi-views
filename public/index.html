@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" id="themeColor" content="#f5f6f8">
   <meta name="color-scheme" id="colorScheme" content="light dark">
-  <script>try{var s=JSON.parse(localStorage.getItem('mv.settings')||'{}').theme||'auto',d=s==='dark'||(s==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);document.getElementById('themeColor').content=d?'#0a0c0f':'#f5f6f8';document.getElementById('colorScheme').content=d?'dark':'light';document.documentElement.style.colorScheme=d?'dark':'light'}catch(e){}</script>
+<script>try{var s=JSON.parse(localStorage.getItem('mv.settings')||'{}').theme||'auto',d=s==='dark'||(s==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);document.getElementById('themeColor').content=d?'#0a0c0f':'#f5f6f8';document.getElementById('colorScheme').content=d?'dark':'light';document.documentElement.style.colorScheme=d?'dark':'light'}catch(e){}</script>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Ryan Jr</title>
   <link rel="icon" type="image/png" href="/assets/favicon.png">
@@ -319,7 +319,6 @@
           <p id="pplNote" class="foot hidden"></p>
           <div id="pplBar" class="fw-tools hidden"><button id="pplFollowAll" class="ibtn" type="button" title="Follow all" aria-label="Follow all"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-follow-line"/></svg></button><button id="pplSwapAll" class="ibtn" type="button" title="Follow, then unfollow" aria-label="Follow then unfollow"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-switch"/></svg></button><button id="pplUnfollowAll" class="ibtn" type="button" title="Unfollow all" aria-label="Unfollow all"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-unfollow"/></svg></button></div>
           <div id="pplResults" class="results tall"></div>
-        </div>
         </div>
 
         <div class="fw-page hidden" id="fwProfile">
@@ -755,12 +754,12 @@
     </nav>
   </div>
 
-  <script src="/ryan.js"></script>
-  <script src="/app.js"></script>
-  <script src="/people.js"></script>
   <div id="imgView" class="img-view hidden">
     <div class="img-bar"><button id="imgClose" class="ibtn big" type="button" aria-label="Close"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button><button id="imgDl" class="ibtn big" type="button" aria-label="Download" title="Download"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg></button></div>
     <img id="imgBig" alt="">
   </div>
+  <script src="/ryan.js"></script>
+  <script src="/app.js"></script>
+  <script src="/people.js"></script>
 </body>
 </html>
