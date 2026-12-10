@@ -734,3 +734,5 @@ body, .card, .appbar, .side, .dock { transition: background-color .3s ease, bord
 .actions .btn { flex-shrink: 0; }
 .actions .btn.sm { flex: 1 1 auto; min-width: max-content; }
 .actions .btn.sm.icon, .actions .ibtn { flex: 0 0 auto; min-width: 0; }
+.segmented.icons .seg { display: grid; place-items: center; }
+.segmented.icons .seg .ic { width: 20px; height: 20px; }

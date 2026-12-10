@@ -297,38 +297,6 @@
         <div class="cols">
           <div class="stack-lg">
             <article class="card">
-              <div class="card-head"><h2>Main account</h2><span id="mnBadge" class="chip">Not added</span></div>
-              <div id="mnLogin" class="hidden">
-                <label class="field"><span>Email</span><input id="mnEmail" type="email" autocomplete="off" placeholder="main@example.com"></label>
-                <label class="field"><span>Password</span><input id="mnPass" type="password" autocomplete="off"></label>
-                <p id="mnErr" class="note err hidden"></p>
-                <div class="actions"><button id="mnSave" class="btn primary block" type="button">Add main account</button></div>
-              </div>
-              <div id="mnBox" class="hidden">
-                <div class="ppl-head"><span id="mnAvatar" class="avatar big"></span><div class="ppl-meta"><b id="mnName"></b><small id="mnMail"></small></div></div>
-                <div class="stats">
-                  <div class="stat"><span>Points</span><strong id="mnPoints">0</strong></div>
-                  <div class="stat"><span>Followers</span><strong id="mnFollowers">0</strong></div>
-                  <div class="stat"><span>Following</span><strong id="mnFollowing">0</strong></div>
-                  <div class="stat"><span>People in groups</span><strong id="mnPeople">0</strong></div>
-                </div>
-                <p id="mnGroups" class="foot hidden"></p>
-                <div class="actions icons">
-                  <button id="mnRefresh" class="ibtn big " type="button" title="Reload group members" aria-label="Reload group members"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-refresh"/></svg></button>
-                  <button id="mnEditBtn" class="ibtn big " type="button" title="Edit name and picture" aria-label="Edit name and picture"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-pencil"/></svg></button>
-                  <button id="mnSwitch" class="ibtn big " type="button" title="Switch account" aria-label="Switch account"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-switch"/></svg></button>
-                  <button id="mnOut" class="ibtn big danger-text" type="button" title="Log out" aria-label="Log out"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-logout"/></svg></button>
-                </div>
-                <div id="mnEdit" class="hidden">
-                  <label class="field"><span>Name</span><input id="mnNick" type="text" maxlength="30"></label>
-                  <label class="field"><span>Picture</span><input id="mnPic" type="file" accept="image/jpeg,image/png,image/webp"></label>
-                  <p id="mnEditErr" class="note err hidden"></p>
-                  <div class="actions"><button id="mnEditSave" class="btn primary block" type="button">Save to Mobi</button></div>
-                </div>
-              </div>
-            </article>
-
-            <article class="card">
               <div class="card-head"><h2>Workers</h2><span id="whoChip" class="chip">All workers</span></div>
               <label class="field"><span>How many workers</span><input id="whoCount" type="number" min="1" inputmode="numeric" placeholder="All"></label>
             </article>
@@ -337,13 +305,13 @@
               <div class="card-head"><h2>Find people</h2></div>
               <form id="pplForm" class="search">
                 <svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-search-line"/></svg>
-                <input id="pplQ" type="search" enterkeyhint="search" placeholder="Name of an author or a group member" autocomplete="off">
+                <input id="pplQ" type="search" enterkeyhint="search" placeholder="Search" autocomplete="off">
                 <button class="btn primary sm" type="submit">Search</button>
               </form>
-              <div class="segmented" id="pplScope">
-                <button class="seg active" data-sc="all" type="button">Everyone</button>
-                <button class="seg" data-sc="authors" type="button">Authors</button>
-                <button class="seg" data-sc="members" type="button">Group members</button>
+              <div class="segmented icons" id="pplScope">
+                <button class="seg active" data-sc="all" type="button" title="Everyone" aria-label="Everyone"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-all"/></svg></button>
+                <button class="seg" data-sc="authors" type="button" title="Authors" aria-label="Authors"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-author"/></svg></button>
+                <button class="seg" data-sc="members" type="button" title="Group members" aria-label="Group members"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-users-line"/></svg></button>
                 <span class="seg-thumb"></span>
               </div>
               <p id="pplNote" class="foot hidden"></p>
@@ -742,17 +710,35 @@
 
         <div id="sheetStore" class="hidden">
           <div id="shMain" data-title="Main account">
-            <div class="row-item"><span>Email</span><b id="pmMail" class="mono">-</b></div>
-            <button id="pmSwitch" class="row-item link-row" type="button"><span>Switch account</span></button>
-            <button id="pmEdit" class="row-item link-row" type="button"><span>Name and picture</span><svg class="ic chev" aria-hidden="true"><use href="/assets/icons.svg#i-pencil"/></svg></button>
-            <button id="pmOut" class="row-item link-row danger-text" type="button"><span>Log out of the main account</span></button>
-            <div id="pmForm" class="hidden">
-              <label class="field"><span>Email</span><input id="pmEmail" type="email" autocomplete="off" placeholder="main@example.com"></label>
-              <label class="field"><span>Password</span><input id="pmPass" type="password" autocomplete="off"></label>
-              <p id="pmErr" class="note err hidden"></p>
-              <div class="actions"><button id="pmSave" class="btn primary block" type="button">Log in</button><button id="pmCancel" class="btn block" type="button">Cancel</button></div>
-            </div>
-          </div>
+<div id="mnLogin" class="hidden">
+                <label class="field"><span>Email</span><input id="mnEmail" type="email" autocomplete="off" placeholder="main@example.com"></label>
+                <label class="field"><span>Password</span><input id="mnPass" type="password" autocomplete="off"></label>
+                <p id="mnErr" class="note err hidden"></p>
+                <div class="actions"><button id="mnSave" class="btn primary block" type="button">Add main account</button></div>
+              </div>
+              <div id="mnBox" class="hidden">
+                <div class="ppl-head"><span id="mnAvatar" class="avatar big"></span><div class="ppl-meta"><b id="mnName"></b><small id="mnMail"></small></div></div>
+                <div class="stats">
+                  <div class="stat"><span>Points</span><strong id="mnPoints">0</strong></div>
+                  <div class="stat"><span>Followers</span><strong id="mnFollowers">0</strong></div>
+                  <div class="stat"><span>Following</span><strong id="mnFollowing">0</strong></div>
+                  <div class="stat"><span>People in groups</span><strong id="mnPeople">0</strong></div>
+                </div>
+                <p id="mnGroups" class="foot hidden"></p>
+                <div class="actions icons">
+                  <button id="mnRefresh" class="ibtn big " type="button" title="Reload group members" aria-label="Reload group members"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-refresh"/></svg></button>
+                  <button id="mnEditBtn" class="ibtn big " type="button" title="Edit name and picture" aria-label="Edit name and picture"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-pencil"/></svg></button>
+                  <button id="mnSwitch" class="ibtn big " type="button" title="Switch account" aria-label="Switch account"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-switch"/></svg></button>
+                  <button id="mnOut" class="ibtn big danger-text" type="button" title="Log out" aria-label="Log out"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-logout"/></svg></button>
+                </div>
+                <div id="mnEdit" class="hidden">
+                  <label class="field"><span>Name</span><input id="mnNick" type="text" maxlength="30"></label>
+                  <label class="field"><span>Picture</span><input id="mnPic" type="file" accept="image/jpeg,image/png,image/webp"></label>
+                  <p id="mnEditErr" class="note err hidden"></p>
+                  <div class="actions"><button id="mnEditSave" class="btn primary block" type="button">Save to Mobi</button></div>
+                </div>
+              </div>
+                      </div>
           <div id="shSession" data-title="Session">
             <div class="row-item"><span>User ID</span><b id="profUid" class="mono">-</b></div>
             <div class="row-item"><span>Token</span><b id="profToken" class="mono">-</b><button id="profTokenEye" class="eye-inline eye-ic" type="button" aria-label="Show"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-eye"/></svg></button></div>

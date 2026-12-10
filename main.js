@@ -52,7 +52,7 @@ function logout() { main = null; try { fs.unlinkSync(FILE); } catch {} cloud.pus
 // Run a Mobi call with the main account; if the session was rejected, sign in again once and retry.
 async function withToken(fn) {
   const main = cur();
-  if (!main) throw new Error('Add the main account first.');
+  if (!main) throw new Error('Add the main account first (Profile > Main account).');
   let r = await fn(main.token, main.device);
   const rejected = (x) => x && x.status === 'error' && /token|login|auth|permission/i.test(String(x.message || ''));
   if (rejected(r) && main.password) {
@@ -94,7 +94,7 @@ async function status() {
 
 async function updateProfile({ nickname, image }) {
   const main = cur();
-  if (!main) throw new Error('Add the main account first.');
+  if (!main) throw new Error('Add the main account first (Profile > Main account).');
   const fields = {};
   if (image && image.length) {
     const up = await mt.uploadImage(main.token, image, { uid: main.uid, device: main.device });

@@ -35,7 +35,7 @@
     try { m = await api('/api/main'); } catch { return; }
     $('mnLogin').classList.toggle('hidden', m.has);
     $('mnBox').classList.toggle('hidden', !m.has);
-    $('mnBadge').textContent = m.has ? (m.session ? 'Signed in' : 'Ready') : 'Not added';
+    $('pmName').textContent = m.has ? (m.nickname || m.email || '-') : 'None';
     $('mnOut').classList.toggle('hidden', Boolean(m.session));
     if (!m.has) return;
     setAvatar($('mnAvatar'), img(m.image), m.nickname);
@@ -61,31 +61,11 @@
     catch (e) { showMsg($('mnErr'), e.message); }
     $('mnSave').disabled = false;
   };
-  async function mainOut() { if (!confirm('Log out of the main account? (It stays on Mobi, and you can log in with any account.)')) return; await post('/api/main/logout'); loadMain(); loadProfileMain(); }
+  async function mainOut() { if (!confirm('Log out of the main account? (It stays on Mobi, and you can log in with any account.)')) return; await post('/api/main/logout'); loadMain(); }
   $('mnOut').onclick = mainOut;
 
-  // ----- the same controls on the Profile page -----
-  async function loadProfileMain() {
-    let m; try { m = await api('/api/main'); } catch { return; }
-    $('pmName').textContent = m.has ? (m.nickname || '-') : 'None';
-    $('pmMail').textContent = m.has ? m.email : '-';
-    $('pmOut').classList.toggle('hidden', !m.has);
-    $('pmEdit').classList.toggle('hidden', !m.has);
-    $('pmSwitch').querySelector('span').textContent = m.has ? 'Log in with a different main account' : 'Log in a main account';
-  }
-  $('pmSwitch').onclick = () => { $('pmForm').classList.toggle('hidden'); $('pmEmail').focus(); };
-  $('pmCancel').onclick = () => { $('pmForm').classList.add('hidden'); showMsg($('pmErr'), ''); };
-  $('pmSave').onclick = async () => {
-    showMsg($('pmErr'), ''); $('pmSave').disabled = true;
-    try { await post('/api/main/login', { email: $('pmEmail').value, password: $('pmPass').value }); $('pmPass').value = ''; $('pmForm').classList.add('hidden'); toast('Main account changed'); loadProfileMain(); loadMain(); }
-    catch (e) { showMsg($('pmErr'), e.message); }
-    $('pmSave').disabled = false;
-  };
-  $('pmOut').onclick = async () => { await mainOut(); if (window.closeSheet) window.closeSheet(); };
-  $('pmEdit').onclick = () => { if (window.closeSheet) window.closeSheet(); showTab('follow'); setTimeout(() => $('mnEdit').classList.remove('hidden'), 50); };
-  window.loadProfileMain = loadProfileMain;
-  // Switching from the Follow page: show the login form again
-  $('mnSwitch').onclick = () => { $('mnLogin').classList.remove('hidden'); $('mnBox').classList.add('hidden'); $('mnSave').textContent = 'Use this main account'; };
+  window.loadProfileMain = loadMain;
+  $('mnSwitch').onclick = () => { $('mnLogin').classList.remove('hidden'); $('mnBox').classList.add('hidden'); $('mnSave').textContent = 'Use this account'; };
   $('mnRefresh').onclick = async () => { await post('/api/people/members/refresh'); loadMembersInfo(); };
   $('mnEditBtn').onclick = () => $('mnEdit').classList.toggle('hidden');
   $('mnEditSave').onclick = async () => {
@@ -279,5 +259,5 @@
   }
   $('scStop').onclick = async () => { await post('/api/social/stop'); poll(); };
 
-  window.loadFollow = function () { loadMain(); loadPresets(); poll(); $('pfWorkers').textContent = `${fmt(workers())} workers`; if (typeof loadAccounts === 'function') loadAccounts().then(whoUpdate); };
+  window.loadFollow = function () { requestAnimationFrame(() => { moveThumb($('pplScope')); moveThumb($('pfKind')); }); loadPresets(); poll(); $('pfWorkers').textContent = `${fmt(workers())} workers`; if (typeof loadAccounts === 'function') loadAccounts().then(whoUpdate); };
 })();
