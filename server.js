@@ -243,6 +243,10 @@ let broadcastTimer = null;
 // The signed-in session. With the license gate there is no separate Mobi sign-in any more:
 // when no session is saved, the first logged-in account from the Accounts tab is used.
 function loadSession() {
+  // One identity everywhere: the main account when there is one (its name and picture show in the profile and sidebar,
+  // and it does the searching), otherwise the account you signed in with.
+  const mn = mainLib.stored();
+  if (mn) return { token: mn.token, email: mn.email, nickname: mn.nickname || '', uid: mn.uid || '', udid: mn.device && mn.device._udid, device: mn.device, isMain: true };
   try {
     const s = JSON.parse(fs.readFileSync(SESSION_FILE, 'utf8'));
     if (s && s.token) return s;
@@ -848,7 +852,7 @@ const server = http.createServer(async (req, res) => {
         });
       }
       const d = p.data || {};
-      if (d.nickname && s.nickname !== d.nickname && !s.fromAccounts) { try { saveSession({ ...s, nickname: d.nickname }); } catch {} }
+      if (d.nickname && s.nickname !== d.nickname && !s.fromAccounts && !s.isMain) { try { saveSession({ ...s, nickname: d.nickname }); } catch {} }
       return json(res, 200, {
         nickname: d.nickname || s.nickname || '',
         email: d.email || s.email || '',

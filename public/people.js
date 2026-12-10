@@ -82,8 +82,8 @@
     catch (e) { showMsg($('pmErr'), e.message); }
     $('pmSave').disabled = false;
   };
-  $('pmOut').onclick = mainOut;
-  $('pmEdit').onclick = () => { showTab('follow'); setTimeout(() => $('mnEdit').classList.remove('hidden'), 50); };
+  $('pmOut').onclick = async () => { await mainOut(); if (window.closeSheet) window.closeSheet(); };
+  $('pmEdit').onclick = () => { if (window.closeSheet) window.closeSheet(); showTab('follow'); setTimeout(() => $('mnEdit').classList.remove('hidden'), 50); };
   window.loadProfileMain = loadProfileMain;
   // Switching from the Follow page: show the login form again
   $('mnEditBtn').insertAdjacentHTML('afterend', '<button id="mnSwitch" class="btn sm" type="button">Switch account</button>');

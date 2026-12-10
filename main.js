@@ -206,4 +206,4 @@ async function comments(contentId, episodeId, page = 0) {
   return withToken((tk, dev) => mt.listComments(tk, contentId, episodeId, page)).then((r) => (Array.isArray(r) ? r : []));
 }
 
-module.exports = { setSessionProvider, comments, syncFromCloud, login, logout, status, updateProfile, isMain, emailOf, search, searchAuthors, userInfo, userList, buildMembers, membersStatus, plain };
+module.exports = { stored: () => (main && main.token ? main : null), setSessionProvider, comments, syncFromCloud, login, logout, status, updateProfile, isMain, emailOf, search, searchAuthors, userInfo, userList, buildMembers, membersStatus, plain };

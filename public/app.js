@@ -348,15 +348,14 @@ $('loginForm').onsubmit = async (e) => {
   }
 };
 
-$('logoutBtn').onclick = async () => {
-  if (!confirm('Sign out of this device?')) return;
+async function doSignOut() {
   await post('/api/logout');
   if (sse) sse.close();
   selectedNovel = null;
   profile = null;
   renderSelected();
   await init();
-};
+}
 
 /* ---------------- profile / history ---------------- */
 function setSideUser(name, mail, avatar) {
@@ -386,7 +385,43 @@ $('profTokenEye').onclick = async () => {
   if (!tokenShown) { loadProfile(); return; }
   try { $('profToken').textContent = (await api('/api/session/token')).token || '-'; } catch (e) { toast(e.message); }
 };
-$('refreshProfile').onclick = async () => { await loadProfile(); toast('Profile refreshed'); };
+$('refreshProfile').onclick = async () => { await loadProfile(); toast('Refreshed'); };
+
+/* ---- bottom sheets: a panel slides up, closes with a swipe down or a tap outside ---- */
+let sheetNode = null, sheetHome = null;
+function openSheet(node, title) {
+  closeSheet();
+  sheetNode = node; sheetHome = node.parentNode;
+  $('sheetTitle').textContent = title || node.dataset.title || '';
+  $('sheetBody').appendChild(node);
+  $('sheetRoot').classList.remove('hidden');
+  $('sheet').scrollTop = 0;
+}
+window.closeSheet = closeSheet;
+function closeSheet() {
+  if (sheetNode && sheetHome) sheetHome.appendChild(sheetNode);
+  sheetNode = null; sheetHome = null;
+  $('sheetRoot').classList.add('hidden');
+  $('sheetBody').innerHTML = '';
+}
+$('sheetDim').onclick = closeSheet;
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('sheetRoot').classList.contains('hidden')) closeSheet(); });
+(function swipe() {
+  const g = $('sheetGrab'), sh = $('sheet'); let y0 = null;
+  g.addEventListener('pointerdown', (e) => { y0 = e.clientY; g.setPointerCapture(e.pointerId); sh.style.transition = 'none'; });
+  g.addEventListener('pointermove', (e) => { if (y0 !== null) sh.style.transform = `translateY(${Math.max(0, e.clientY - y0)}px)`; });
+  const end = (e) => { if (y0 === null) return; const d = e.clientY - y0; y0 = null; sh.style.transition = ''; sh.style.transform = ''; if (d > 90) closeSheet(); };
+  g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+})();
+$('pfOpenMain').onclick = () => openSheet($('shMain'));
+$('pfOpenSession').onclick = () => openSheet($('shSession'));
+$('logoutBtn').onclick = () => {
+  const box = document.createElement('div'); box.dataset.title = 'Sign out?';
+  box.innerHTML = '<div class="actions"><button class="btn danger block" type="button" id="soYes">Sign out</button><button class="btn block" type="button" id="soNo">Cancel</button></div>';
+  openSheet(box);
+  box.querySelector('#soNo').onclick = closeSheet;
+  box.querySelector('#soYes').onclick = () => { closeSheet(); doSignOut(); };
+};
 
 let historyItems = [];
 let historyBook = null;

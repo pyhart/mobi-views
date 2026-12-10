@@ -695,3 +695,23 @@ body, .card, .appbar, .side, .dock { transition: background-color .3s ease, bord
 #mkBadge { display: inline-flex; align-items: center; }
 #mkBadge.good { color: var(--good, #1f9d55); }
 #mkBadge.bad { color: var(--bad, #d93025); }
+
+/* ---------- profile and sheets ---------- */
+.pf-top { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 18px 0 14px; }
+.pf-top h2 { margin: 10px 0 0; font-size: 22px; }
+.pf-top .sub { margin: 0; }
+.pf-menu .pf-val { margin-left: auto; margin-right: 8px; font-weight: 500; color: var(--ink-2); max-width: 48%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-menu .chev { width: 18px; height: 18px; color: var(--ink-2); flex: none; }
+.pf-menu .row-item { display: flex; align-items: center; }
+.sheet-root { position: fixed; inset: 0; z-index: 90; display: flex; align-items: flex-end; justify-content: center; }
+.sheet-root.hidden { display: none; }
+.sheet-dim { position: absolute; inset: 0; background: rgba(0,0,0,.42); animation: dimIn .2s ease both; }
+.sheet { position: relative; width: 100%; max-width: 520px; max-height: 86vh; overflow-y: auto; background: var(--card, #fff); color: var(--ink); border-radius: 22px 22px 0 0; padding: 8px 16px calc(18px + env(safe-area-inset-bottom)); box-shadow: 0 -8px 40px rgba(0,0,0,.25); animation: sheetUp .28s cubic-bezier(.2,.8,.2,1) both; overscroll-behavior: contain; }
+.sheet h3 { margin: 4px 0 8px; font-size: 18px; text-align: center; }
+.sheet-grab { display: grid; place-items: center; padding: 6px 0 2px; touch-action: none; cursor: grab; }
+.sheet-grab i { width: 40px; height: 4px; border-radius: 4px; background: var(--fill-2, rgba(128,128,128,.4)); }
+.sheet .row-item, .sheet .field { margin-inline: 0; }
+@media (min-width: 700px) { .sheet-root { align-items: center; } .sheet { border-radius: 22px; } }
+@keyframes sheetUp { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes dimIn { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .sheet, .sheet-dim { animation: none; } }

@@ -102,6 +102,7 @@
   </section>
 
   <!-- ========== APP ========== -->
+  <div id="sheetRoot" class="sheet-root hidden"><div class="sheet-dim" id="sheetDim"></div><div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="sheet-grab" id="sheetGrab"><i></i></div><h3 id="sheetTitle"></h3><div id="sheetBody" class="sheet-body"></div></div></div>
   <div id="appView" class="app hidden">
     <aside class="side" id="side">
       <a class="side-brand" href="#dashboard" data-go="dashboard">
@@ -722,47 +723,40 @@
 
       <!-- PROFILE -->
       <section id="tab-profile" class="pane hidden">
-        <div class="hero"><h1>Profile</h1></div>
-        <article class="card profile">
+        <div class="pf-top">
           <span id="profAvatar" class="avatar xl"></span>
-          <div class="who">
-            <h2 id="profName">-</h2>
-            <p id="profEmail" class="sub">-</p>
-          </div>
-        </article>
-
-        <div class="group-title">Account</div>
-        <div class="group">
-          <div class="row-item"><span>User ID</span><b id="profUid" class="mono">-</b></div>
-          <div class="row-item"><span>Session token</span><b id="profToken" class="mono">-</b><button id="profTokenEye" class="eye-inline eye-ic" type="button" aria-label="Show"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-eye"/></svg></button></div>
-          <div class="row-item"><span>Status</span><b id="profStatus" class="ok-text">Signed in</b></div>
+          <h2 id="profName">-</h2>
+          <p id="profEmail" class="sub">-</p>
         </div>
-
-        <div class="group-title">Main account </div>
-        <div class="group">
-          <div class="row-item"><span>Name</span><b id="pmName">-</b></div>
-          <div class="row-item"><span>Email</span><b id="pmMail" class="mono">-</b></div>
-          <button id="pmSwitch" class="row-item link-row" type="button"><span>Log in with a different main account</span></button>
-          <button id="pmEdit" class="row-item link-row" type="button"><span>Edit its name and picture</span></button>
-          <button id="pmOut" class="row-item link-row danger-text" type="button"><span>Log out of the main account</span></button>
-        </div>
-        <div id="pmForm" class="card hidden" style="margin-top:12px">
-          <label class="field"><span>Email</span><input id="pmEmail" type="email" autocomplete="off" placeholder="main@example.com"></label>
-          <label class="field"><span>Password</span><input id="pmPass" type="password" autocomplete="off"></label>
-          <p id="pmErr" class="note err hidden"></p>
-          <div class="actions"><button id="pmSave" class="btn primary block" type="button">Log in</button><button id="pmCancel" class="btn block" type="button">Cancel</button></div>
-        </div>
-
-        <div class="group-title">Lifetime on this device</div>
         <div class="stats big">
           <div class="stat"><span>Runs</span><strong id="lifeRuns">0</strong></div>
           <div class="stat"><span>Delivered</span><strong id="lifeOk">0</strong></div>
-          <div class="stat"><span>Success rate</span><strong id="lifeRate">-</strong></div>
+          <div class="stat"><span>Success</span><strong id="lifeRate">-</strong></div>
+        </div>
+        <div class="group pf-menu">
+          <button id="pfOpenMain" class="row-item link-row" type="button"><span>Main account</span><b id="pmName" class="pf-val">-</b><svg class="ic chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+          <button id="pfOpenSession" class="row-item link-row" type="button"><span>Session</span><b id="profStatus" class="pf-val ok-text">Signed in</b><svg class="ic chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+          <button id="logoutBtn" class="row-item link-row danger-text" type="button"><span>Sign out</span></button>
         </div>
 
-        <div class="group" style="margin-top:22px">
-          <button id="refreshProfile" class="row-item link-row" type="button"><span>Refresh profile</span></button>
-          <button id="logoutBtn" class="row-item link-row danger-text" type="button"><span>Sign out</span></button>
+        <div id="sheetStore" class="hidden">
+          <div id="shMain" data-title="Main account">
+            <div class="row-item"><span>Email</span><b id="pmMail" class="mono">-</b></div>
+            <button id="pmSwitch" class="row-item link-row" type="button"><span>Switch account</span></button>
+            <button id="pmEdit" class="row-item link-row" type="button"><span>Edit name and picture</span></button>
+            <button id="pmOut" class="row-item link-row danger-text" type="button"><span>Log out of the main account</span></button>
+            <div id="pmForm" class="hidden">
+              <label class="field"><span>Email</span><input id="pmEmail" type="email" autocomplete="off" placeholder="main@example.com"></label>
+              <label class="field"><span>Password</span><input id="pmPass" type="password" autocomplete="off"></label>
+              <p id="pmErr" class="note err hidden"></p>
+              <div class="actions"><button id="pmSave" class="btn primary block" type="button">Log in</button><button id="pmCancel" class="btn block" type="button">Cancel</button></div>
+            </div>
+          </div>
+          <div id="shSession" data-title="Session">
+            <div class="row-item"><span>User ID</span><b id="profUid" class="mono">-</b></div>
+            <div class="row-item"><span>Token</span><b id="profToken" class="mono">-</b><button id="profTokenEye" class="eye-inline eye-ic" type="button" aria-label="Show"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#i-eye"/></svg></button></div>
+            <button id="refreshProfile" class="row-item link-row" type="button"><span>Refresh</span></button>
+          </div>
         </div>
       </section>
     </main>
