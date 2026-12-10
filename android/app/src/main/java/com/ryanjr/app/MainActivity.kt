@@ -1,0 +1,110 @@
+package com.ryanjr.app
+
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import kotlinx.coroutines.launch
+
+/** Values shared by the Follow pages. */
+object Shared { var workers by mutableStateOf("") }
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent { AppTheme { Surface(Modifier.fillMaxSize()) { if (Api.signedIn) Root() else Login() } } }
+    }
+}
+
+private data class Tab(val route: String, val label: String, val icon: ImageVector)
+private val tabs = listOf(
+    Tab("dashboard", "Views", Icons.Rounded.Dashboard), Tab("likes", "Likes", Icons.Rounded.Favorite),
+    Tab("follow", "Follow", Icons.Rounded.PersonAdd), Tab("accounts", "Accounts", Icons.Rounded.Groups),
+    Tab("history", "History", Icons.Rounded.History), Tab("settings", "Settings", Icons.Rounded.Settings),
+)
+
+@Composable
+fun Root() {
+    val nav = rememberNavController()
+    val entry by nav.currentBackStackEntryAsState()
+    val route = entry?.destination?.route ?: "dashboard"
+    val isTab = tabs.any { it.route == route }
+    Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        bottomBar = {
+            if (isTab) NavigationBar {
+                tabs.forEach { t ->
+                    NavigationBarItem(
+                        selected = route == t.route, label = { Text(t.label, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
+                        icon = { Icon(t.icon, t.label) },
+                        onClick = { nav.navigate(t.route) { popUpTo("dashboard") { saveState = true }; launchSingleTop = true; restoreState = true } },
+                    )
+                }
+            }
+        },
+    ) { pad ->
+        NavHost(nav, "dashboard", Modifier.padding(bottom = pad.calculateBottomPadding())) {
+            composable("dashboard") { ViewsScreen { nav.navigate("me") } }
+            composable("likes") { LikesScreen() }
+            composable("follow") { FollowScreen(open = { id, name -> nav.navigate("profile/${Uri.encode(id)}/${Uri.encode(name)}") }, favs = { nav.navigate("favs") }, comment = { nav.navigate("comment") }) }
+            composable("accounts") { AccountsScreen() }
+            composable("history") { HistoryScreen() }
+            composable("settings") { SettingsScreen(me = { nav.navigate("me") }, logs = { nav.navigate("logs") }) }
+            composable("me") { MeScreen { nav.popBackStack() } }
+            composable("logs") { LogsScreen { nav.popBackStack() } }
+            composable("favs") { FavsScreen({ nav.popBackStack() }) { id, name -> nav.navigate("profile/${Uri.encode(id)}/${Uri.encode(name)}") } }
+            composable("comment") { CommentScreen { nav.popBackStack() } }
+            composable("profile/{id}/{name}", listOf(navArgument("id") { type = NavType.StringType }, navArgument("name") { type = NavType.StringType })) { b ->
+                val id = b.arguments?.getString("id").orEmpty(); val name = b.arguments?.getString("name").orEmpty()
+                ProfileScreen(id, name, { nav.popBackStack() }, { k -> nav.navigate("list/${Uri.encode(id)}/$k/${Uri.encode(name)}") })
+            }
+            composable("list/{id}/{kind}/{name}") { b ->
+                val id = b.arguments?.getString("id").orEmpty(); val kind = b.arguments?.getString("kind").orEmpty(); val name = b.arguments?.getString("name").orEmpty()
+                PeopleListScreen(id, kind, name, { nav.popBackStack() }) { pid, pn -> nav.navigate("profile/${Uri.encode(pid)}/${Uri.encode(pn)}") }
+            }
+        }
+    }
+}
+
+@Composable
+fun Login() {
+    val scope = rememberCoroutineScope()
+    var server by remember { mutableStateOf(Api.base) }
+    var id by remember { mutableStateOf("") }
+    var pass by remember { mutableStateOf("") }
+    var err by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("Ryan Jr", style = MaterialTheme.typography.displaySmall)
+        Spacer(Modifier.height(24.dp))
+        OutlinedTextField(server, { server = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Server") })
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(id, { id = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("User ID") })
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation())
+        ErrorLine(err)
+        Spacer(Modifier.height(16.dp))
+        Button({
+            busy = true; err = ""
+            scope.launch { try { Api.setBase(server); Api.login(id, pass) } catch (e: ApiError) { err = e.message ?: "Failed" }; busy = false }
+        }, Modifier.fillMaxWidth(), enabled = !busy && id.isNotBlank() && pass.isNotBlank()) { Text("Sign in") }
+    }
+}

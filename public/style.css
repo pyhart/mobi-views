@@ -790,3 +790,7 @@ button.stat { text-align: left; border: 0; color: inherit; font: inherit; cursor
 .fw-tools .search { flex: 1 1 0; min-width: 0; width: auto; padding-inline: 12px; }
 .fw-tools .search input { min-width: 0; width: 100%; }
 .fw-page { min-width: 0; max-width: 100%; }
+
+/* Follow and Profile are app screens: no logo header, they have their own title bars */
+body.no-head header.nav { display: none; }
+body.no-head .fw-bar h1 { display: block; }

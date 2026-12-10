@@ -33,3 +33,7 @@ cloud/relay/.wrangler/
 .main.json
 .presets.json
 .favorites.json
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties

@@ -231,6 +231,7 @@ function showTab(name) {
   $$('.pane').forEach((p) => p.classList.toggle('hidden', p.id !== `tab-${name}`));
   $$('.side-item, .bar-item').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
   $('barTitle').textContent = TITLES[name] || 'Dashboard';
+  document.body.classList.toggle('no-head', name === 'follow' || name === 'profile');
   moveSideThumb();
   updateDock();
   if (location.hash !== `#${name}`) history.replaceState(null, '', `#${name}`);

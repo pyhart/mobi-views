@@ -1,0 +1,109 @@
+package com.ryanjr.app
+
+import android.app.Application
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+class ApiError(message: String, val status: Int = 0) : Exception(message)
+
+class App : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        Api.init(this)
+    }
+}
+
+/** Talks to the Ryan Jr server (directly or through the relay). Same routes the website uses. */
+object Api {
+    private lateinit var app: Application
+    private val prefs get() = app.getSharedPreferences("ryan", Context.MODE_PRIVATE)
+
+    var base by mutableStateOf("https://mobi-suite.pages.dev")
+    var signedIn by mutableStateOf(false)
+    var user by mutableStateOf("")
+
+    private val jarStore = HashMap<String, MutableList<Cookie>>()
+    private val jar = object : CookieJar {
+        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+            synchronized(jarStore) {
+                val l = jarStore.getOrPut(url.host) { mutableListOf() }
+                for (c in cookies) { l.removeAll { it.name == c.name }; if (c.expiresAt > System.currentTimeMillis()) l.add(c) }
+                prefs.edit().putStringSet("cookies:" + url.host, l.map { it.toString() }.toSet()).apply()
+            }
+        }
+        override fun loadForRequest(url: HttpUrl): List<Cookie> = synchronized(jarStore) {
+            val l = jarStore.getOrPut(url.host) {
+                (prefs.getStringSet("cookies:" + url.host, emptySet()) ?: emptySet()).mapNotNull { Cookie.parse(url, it) }.toMutableList()
+            }
+            l.filter { it.expiresAt > System.currentTimeMillis() }
+        }
+    }
+    private val client = OkHttpClient.Builder().cookieJar(jar)
+        .connectTimeout(20, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS).build()
+
+    fun init(a: Application) {
+        app = a
+        base = prefs.getString("base", base) ?: base
+        user = prefs.getString("user", "") ?: ""
+        signedIn = prefs.getBoolean("signedIn", false)
+    }
+
+    fun setBase(v: String) {
+        base = v.trim().trimEnd('/').let { if (it.startsWith("http")) it else "https://$it" }
+        prefs.edit().putString("base", base).apply()
+    }
+
+    private fun markSigned(v: Boolean, name: String = "") {
+        signedIn = v; user = name
+        prefs.edit().putBoolean("signedIn", v).putString("user", name).apply()
+    }
+
+    private suspend fun run(req: Request): JSONObject = withContext(Dispatchers.IO) {
+        try {
+            client.newCall(req).execute().use { r ->
+                val text = r.body?.string().orEmpty()
+                val j = try { JSONObject(text) } catch (e: Exception) { JSONObject() }
+                if (r.code == 401 && j.optBoolean("auth")) { markSigned(false); throw ApiError("Signed out", 401) }
+                if (!r.isSuccessful) throw ApiError(j.optString("error").ifBlank { j.optString("message") }.ifBlank { "Error ${r.code}" }, r.code)
+                j
+            }
+        } catch (e: ApiError) { throw e } catch (e: Exception) { throw ApiError("Cannot reach the app. Is it running?") }
+    }
+
+    suspend fun get(path: String): JSONObject = run(Request.Builder().url("$base$path").get().build())
+    suspend fun post(path: String, body: JSONObject = JSONObject()): JSONObject =
+        run(Request.Builder().url("$base$path").post(body.toString().toRequestBody("application/json".toMediaType())).build())
+
+    suspend fun login(id: String, password: String) {
+        post("/api/auth/login", JSONObject().put("id", id).put("password", password))
+        markSigned(true, id.trim())
+    }
+    suspend fun logout() { try { post("/api/auth/logout") } catch (_: Exception) {}; markSigned(false) }
+    fun enc(s: String): String = java.net.URLEncoder.encode(s, "UTF-8")
+}
+
+fun JSONObject.arr(k: String): List<JSONObject> {
+    val a: JSONArray = optJSONArray(k) ?: return emptyList()
+    return (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+}
+fun JSONObject.strs(k: String): List<String> {
+    val a: JSONArray = optJSONArray(k) ?: return emptyList()
+    return (0 until a.length()).map { a.optString(it) }
+}
+fun obj(vararg p: Pair<String, Any?>): JSONObject { val o = JSONObject(); p.forEach { o.put(it.first, it.second) }; return o }
+fun fmt(n: Number): String = java.text.NumberFormat.getIntegerInstance().format(n)
