@@ -691,3 +691,7 @@ body, .card, .appbar, .side, .dock { transition: background-color .3s ease, bord
 
 /* no helper text anywhere: only errors and live progress */
 #installHint, #mkDomainPick:empty, .opt { display: none; }
+.status .ico { width: 18px; height: 18px; display: block; }
+#mkBadge { display: inline-flex; align-items: center; }
+#mkBadge.good { color: var(--good, #1f9d55); }
+#mkBadge.bad { color: var(--bad, #d93025); }

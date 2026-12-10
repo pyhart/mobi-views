@@ -246,7 +246,7 @@ async function info() {
   }
   out.provider = 'kuku';
   try {
-    const s = await call('/api/status');
+    const s = await call('/api/status', {}, 45000);
     if (s.status !== 200) throw new Error('instaddr refused the request (API key needed? set INSTADDR_KEY)');
     s.body = await syncKukuSession(s.body);
     if (!s.body.loggedIn) { out.problem = 'kuku is not logged in. Log in once in the Chrome window (solve the captcha there). It is then kept for your other computers.'; return out; }
@@ -259,8 +259,11 @@ async function info() {
     out.ready = out.domains.length > 0;
     if (!out.ready) out.problem = 'instaddr returned no domains.';
   } catch (e) { out.problem = e.message; }
+  if (out.problem && out.problem !== lastProblem) { lastProblem = out.problem; console.log('  mail service: ' + out.problem); try { require('./logs').add('kuku', 'mail service not connected: ' + out.problem, {}); } catch {} }
+  if (!out.problem) lastProblem = '';
   return out;
 }
+let lastProblem = '';
 
 // Create name@domain. Throws with the site's own message when the name is taken.
 async function rawCreate(user, domain) {

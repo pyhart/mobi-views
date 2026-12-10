@@ -1313,6 +1313,13 @@ function mkRenderDomains(list, last) {
   });
   mkSetDomain(list.includes(cur) ? cur : (list.includes(last) ? last : list[0]));
 }
+// connected or not, as an icon (the reason is in the tooltip)
+function setConn(el, ok, why) {
+  el.innerHTML = `<svg class="ico" aria-hidden="true"><use href="/assets/icons.svg#i-link-${ok ? 'on' : 'off'}"/></svg>`;
+  el.classList.toggle('bad', !ok); el.classList.toggle('good', Boolean(ok));
+  el.title = ok ? 'Mail service connected' : `Mail service not connected${why ? ': ' + why : ''}`;
+  el.setAttribute('role', 'img');
+}
 async function loadCreateInfo() {
   const badge = $('mkBadge');
   try {
@@ -1321,8 +1328,7 @@ async function loadCreateInfo() {
     mkReady = i.ready;
     $('mkBox').textContent = i.box || 'not set';
     $('mkPassList').innerHTML = (i.history || []).map((p) => `<option value="${p.replace(/"/g, '&quot;')}">`).join('');
-    badge.textContent = i.ready ? '' : 'Not connected';
-    badge.classList.toggle('bad', !i.ready);
+    setConn(badge, i.ready, i.problem);
     $('mkStart').classList.toggle('hidden', i.ready);
     resumeBulk();
     $('mkGo').disabled = !i.ready;
@@ -1337,7 +1343,7 @@ async function loadCreateInfo() {
     }
     if (currentTab === 'settings') renderNewAcctSettings();
   } catch (e) {
-    badge.textContent = 'Not connected'; badge.classList.add('bad'); mkReady = false;
+    setConn(badge, false, e.message); mkReady = false;
     $('mkGo').disabled = true;
     $('mkStart').classList.remove('hidden');
     const el = $('mkMsg'); el.className = 'note err'; el.textContent = e.message;
@@ -1350,7 +1356,7 @@ async function renderMbCard(i) {
   const card = $('mbCard');
   if (!i || !i.account) {
     mbAcct = null; card.classList.add('hidden');
-    $('mbNow').textContent = i && i.ready === false && i.problem ? 'Not connected' : 'Not logged in';
+    $('mbNow').textContent = 'Not logged in';
     return;
   }
   $('mbNow').textContent = 'Logged in';
