@@ -260,7 +260,33 @@ async function rawCreate(user, domain) {
 let openSignups = 0;       // addresses made and not yet released: the switch waits for them, their codes arrive in the old account
 let rotating = null;
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
-function release() { openSignups = Math.max(0, openSignups - 1); }
+const inflight = new Set();    // addresses a running signup is using right now: never deleted by the clean-up
+function release(address) { openSignups = Math.max(0, openSignups - 1); if (address) inflight.delete(String(address).toLowerCase()); }
+
+// Which emails belong to real worker accounts (set by the server). Everything else on kuku is a leftover of a failed signup.
+let keepProvider = () => new Set();
+function setKeepProvider(fn) { keepProvider = fn; }
+let cleaning = null;
+async function cleanupOrphans() {
+  if (cleaning) return cleaning;
+  cleaning = (async () => {
+    const keep = await keepProvider();
+    if (!keep || !keep.size) return { deleted: 0, why: 'the worker list is not loaded, so nothing was deleted' };
+    const r = await call('/api/addresses?all=1', {}, 120000);
+    const all = (r.body.addresses || []);
+    const newest = new Set(all.slice(0, 30).map((a) => a.id));        // newest first: a signup on another computer may be running with one of these
+    const orphans = all.filter((a) => { const e = a.address.toLowerCase(); return !keep.has(e) && !inflight.has(e) && !newest.has(a.id); });
+    let deleted = 0;
+    for (let i = 0; i < orphans.length; i += 40) {
+      const ids = orphans.slice(i, i + 40).map((a) => a.id);
+      const d = await call('/api/addresses', { method: 'DELETE', body: JSON.stringify({ ids }) }, 60000);
+      if (d.status === 200) deleted += ids.length;
+    }
+    try { require('./logs').add('kuku', `address limit reached: checked ${all.length} addresses, deleted ${deleted} that belong to no worker account`, {}); } catch {}
+    return { deleted, total: all.length };
+  })().finally(() => { cleaning = null; });
+  return cleaning;
+}
 
 async function rotateAccount() {
   if (rotating) return rotating;
@@ -293,10 +319,20 @@ async function createAddress(user, domain) {
   try { a = await rawCreate(user, domain); }
   catch (e) {
     if (!e.limit || useMailtm()) throw e;
-    try { await rotateAccount(); } catch (r) { throw new Error(`${e.message} (${r.message})`); }
-    a = await rawCreate(user, domain);
+    // 1. kuku is full: delete the addresses that belong to no worker account, and try again.
+    let freed = 0;
+    try { freed = (await cleanupOrphans()).deleted || 0; } catch {}
+    if (freed > 0) {
+      try { a = await rawCreate(user, domain); } catch (e2) { if (!e2.limit) throw e2; }
+    }
+    // 2. nothing to delete (every address is a real worker): move to a fresh kuku account.
+    if (!a) {
+      try { await rotateAccount(); } catch (r) { throw new Error(`${e.message} (${r.message})`); }
+      a = await rawCreate(user, domain);
+    }
   }
   openSignups++;
+  inflight.add(String(a).toLowerCase());
   return a;
 }
 
@@ -334,4 +370,4 @@ async function logout() {
   if (r.status !== 200) throw new Error(r.body.error || 'Could not log out');
   return r.body;
 }
-module.exports = { release, removeAddress, rotateAccount, markBlocked, ensureInstaddr, account, saveSettings, info, createAddress, waitOtp, setPassword, config, login, logout, listMailboxes, passwordOf, rememberMailbox, forgetMailbox, syncFromCloud };
+module.exports = { setKeepProvider, cleanupOrphans, release, removeAddress, rotateAccount, markBlocked, ensureInstaddr, account, saveSettings, info, createAddress, waitOtp, setPassword, config, login, logout, listMailboxes, passwordOf, rememberMailbox, forgetMailbox, syncFromCloud };

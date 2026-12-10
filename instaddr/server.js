@@ -95,7 +95,7 @@ async function api(req, res, url) {
 
   if (p === '/api/domains' && req.method === 'GET') return send(res, 200, { domains: await kuku.domains() });
 
-  if (p === '/api/addresses' && req.method === 'GET') return send(res, 200, { addresses: await kuku.listAddresses() });
+  if (p === '/api/addresses' && req.method === 'GET') return send(res, 200, { addresses: q.get('all') === '1' ? await kuku.listAllAddresses() : await kuku.listAddresses() });
 
   if (p === '/api/addresses' && req.method === 'POST') {
     const b = await readBody(req);

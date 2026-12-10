@@ -13,6 +13,15 @@ const license = require('./license');
 const cloud = require('./cloud');
 const auth = require('./auth');
 let creatingAccount = false;
+// For the kuku clean-up: every email that belongs to a real worker account is kept.
+mailbox.setKeepProvider(async () => {      // local workers plus the ones stored in your database; if the database cannot be read, nothing is deleted
+  try {
+    if (!require('./license').current().id) return null;
+    const keep = new Set(accountsLib.view().map((a) => String(a.email || '').toLowerCase()).filter(Boolean));
+    for (const r of await require('./cloud').pull('account')) if (r && r.email) keep.add(String(r.email).toLowerCase());
+    return keep;
+  } catch { return null; }
+});
 
 // When the license becomes valid, pull your accounts and mailboxes from MongoDB and merge them in.
 license.onValid(async () => {
@@ -468,7 +477,7 @@ async function createOne(body, ctl) {
   } finally {
     if (agent) agent.destroy();
     if (usedProxyKey) proxyBusy.delete(usedProxyKey);
-    if (madeEmail) { mailbox.release(); if (!signedUp) mailbox.removeAddress(madeEmail).catch(() => {}); }   // a failed signup leaves no mailbox behind
+    if (madeEmail) { mailbox.release(madeEmail); if (!signedUp) mailbox.removeAddress(madeEmail).catch(() => {}); }   // a failed signup leaves no mailbox behind
     if (!ctl) creatingAccount = false;
   }
 }

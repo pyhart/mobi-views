@@ -181,6 +181,22 @@ async function listAddresses() {
   return out;
 }
 
+// Every address on the account (the site shows 50 per page, newest first).
+async function listAllAddresses() {
+  const p = await getPage();
+  const out = [], seen = new Set();
+  for (let pg = 0; pg < 80; pg++) {
+    const t = (await p.fetch('/index._addrlist.php?page=' + pg)).text;
+    let n = 0;
+    for (const m of t.matchAll(/id="area_mail_([a-f0-9]{16,})"[\s\S]*?<span id="area_mailaddr_\1">([^<]+)<\/span>/g)) {
+      if (seen.has(m[1])) continue;
+      seen.add(m[1]); out.push({ id: m[1], address: m[2].trim() }); n++;
+    }
+    if (!n) break;
+  }
+  return out;
+}
+
 async function createAddress({ mode = 'auto', user = '', domain = '' } = {}) {
   let r;
   if (mode === 'manual') {
@@ -298,4 +314,4 @@ async function readMail(id, key) {
   };
 }
 
-module.exports = { deleteByAddress, exportSession, importSession, status, account, login, logout, domains, listAddresses, createAddress, deleteAddresses, listMails, readMail, getPage };
+module.exports = { listAllAddresses, deleteByAddress, exportSession, importSession, status, account, login, logout, domains, listAddresses, createAddress, deleteAddresses, listMails, readMail, getPage };
