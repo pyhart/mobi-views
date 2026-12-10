@@ -359,22 +359,27 @@ async function createOne(body, ctl) {
     creatingAccount = true;
   }
   let step = 'mailbox';
-  let agent;
+  let agent, usedProxyKey = '';
   try {
     let email;
     if (name) {
       email = await mailbox.createAddress(name, domain);              // 1. make the address the user typed
     } else {
       // No name typed: prefix + next number, skipping any that are already taken.
-      const c = mailbox.config();
-      let n = c.next;
-      for (let tries = 0; tries < 40 && !email; tries++, n++) {
-        try { email = await mailbox.createAddress(`${c.prefix}${n}`, domain); }
-        catch (e) { if (!e.taken) throw e; }
-      }
-      if (!email) throw new Error('Could not find a free name after 40 tries. Change the prefix in Settings.');
-      mailbox.saveSettings({ next: n });                              // n was incremented once more by the loop
-      name = `${c.prefix}${n - 1}`;
+      let made = '';
+      email = await lockRun(async () => {
+        const c = mailbox.config();
+        let n = c.next, em = '';
+        for (let tries = 0; tries < 40 && !em; tries++, n++) {
+          try { em = await mailbox.createAddress(`${c.prefix}${n}`, domain); }
+          catch (e) { if (!e.taken) throw e; }
+        }
+        if (!em) throw new Error('Could not find a free name after 40 tries. Change the prefix in Settings.');
+        mailbox.saveSettings({ next: n });                            // n was incremented once more by the loop
+        made = `${c.prefix}${n - 1}`;
+        return em;
+      });
+      name = made;
     }
     mailbox.saveSettings({ last: domain });
     step = 'otp';
@@ -382,32 +387,42 @@ async function createOne(body, ctl) {
     // Sign up from a proxy too, so accounts do not all share your IP. Same proxy for the code and the signup.
     // A dead proxy must not stop the signup: try a few, then go direct if "fallback to direct" is on.
     const pc = loadProxyConfig();
-    const all = (mailbox.config().proxy !== false && pc.proxies.length) ? pc.proxies.filter((p) => !coolingDown(proxyLib.keyOf(p))).sort(() => Math.random() - 0.5).slice(0, 8) : [];
+    const useProxy = mailbox.config().proxy !== false && pc.proxies.length;
+    const free = () => pc.proxies.filter((p) => { const k = proxyLib.keyOf(p); return !coolingDown(k) && !proxyBusy.has(k); });
     if (ctl && ctl.stopped) throw new Error('Stopped.');
     const waiting = mailbox.waitOtp(email);                           // 2. start listening first
     waiting.catch(() => {});
-    // First the proxy that worked last time (no testing). Only if that fails, test a few and pick one that reaches Mobi.
     let sent = null, lastErr = null;
-    if (!all.length && mailbox.config().proxy !== false && pc.proxies.length && pc.fallbackDirect === false) throw new Error('Every proxy is cooling down after Mobi rate-limited it (about 15 minutes). Wait a bit and try again.');
-    if (all.length) {
+    const limited = (r) => r && !r.ok && /try again|later|too many|frequent/i.test(r.message || '');
+    // Reserve a proxy for this signup alone, send the code through it, and keep it until the signup ends.
+    const tryProxy = async (p) => {
+      const k = proxyLib.keyOf(p);
+      if (proxyBusy.has(k) || coolingDown(k)) return false;
+      proxyBusy.add(k);
+      const a = new proxyLib.ProxyAgent({ ...p });
+      try {
+        const r = await mt.sendCode(email, device, a);
+        if (limited(r)) { lastErr = new Error('Mobi rate-limited this proxy'); coolDown(k); proxyBusy.delete(k); a.destroy(); return false; }
+        sent = r; agent = a; usedProxyKey = k; setLastGoodProxy(k); return true;
+      } catch (e) { lastErr = e; proxyBusy.delete(k); a.destroy(); return false; }
+    };
+    if (useProxy) {
+      // Wait a little if every working proxy is busy with another signup.
+      for (let w = 0; w < 25 && !free().length && pc.proxies.some((p) => proxyBusy.has(proxyLib.keyOf(p))); w++) { if (ctl && ctl.stopped) throw new Error('Stopped.'); await new Promise((r) => setTimeout(r, 1000)); }
       const mem = lastGoodProxy();
-      const mine = mem && !coolingDown(mem) && pc.proxies.find((p) => proxyLib.keyOf(p) === mem);
-      const limited = (r) => r && !r.ok && /try again|later|too many|frequent/i.test(r.message || '');
-      if (mine) {
-        const a = new proxyLib.ProxyAgent({ ...mine });
-        try { const r = await mt.sendCode(email, device, a); if (limited(r)) { lastErr = new Error('Mobi rate-limited this proxy'); coolDown(mem); } else { sent = r; agent = a; } } catch (e) { lastErr = e; }
-      }
+      const mine = mem && free().find((p) => proxyLib.keyOf(p) === mem);
+      if (mine) await tryProxy(mine);                                  // first the one that worked last time, no testing
       if (!sent) {
-        const tested = await Promise.all(all.filter((p) => !mine || proxyLib.keyOf(p) !== mem).map(async (p) => { const r = await proxyLib.testProxy({ ...p }, 4000).catch(() => ({ ok: false })); return { p, ok: r.ok, ms: r.ms || 99999 }; }));
+        const cand = free().sort(() => Math.random() - 0.5).slice(0, 8);
+        const tested = await Promise.all(cand.map(async (p) => {
+          const k = proxyLib.keyOf(p), c = proxyOkCache.get(k);
+          if (c && Date.now() - c.at < 300000) return { p, ok: c.ok, ms: c.ms };
+          const r = await proxyLib.testProxy({ ...p }, 4000).catch(() => ({ ok: false }));
+          proxyOkCache.set(k, { ok: Boolean(r.ok), ms: r.ms || 99999, at: Date.now() });
+          return { p, ok: r.ok, ms: r.ms || 99999 };
+        }));
         const good = tested.filter((x) => x.ok).sort((x, y) => x.ms - y.ms).slice(0, 5);
-        for (const g of good) {
-          const a = new proxyLib.ProxyAgent({ ...g.p });
-          try {
-            const r = await mt.sendCode(email, device, a);
-            if (limited(r)) { lastErr = new Error('Mobi rate-limited this proxy'); coolDown(proxyLib.keyOf(g.p)); continue; }   // this IP is cooling down: next proxy
-            sent = r; agent = a; setLastGoodProxy(proxyLib.keyOf(g.p)); break;
-          } catch (e) { lastErr = e; }
-        }
+        for (const g of good) { if (await tryProxy(g.p)) break; }
       }
       if (!sent && pc.fallbackDirect === false) throw new Error(`None of the proxies could reach Mobi${lastErr ? ' (' + lastErr.message + ')' : ''}. Test and clean your proxies in Settings.`);
     }
@@ -429,7 +444,7 @@ async function createOne(body, ctl) {
     step = 'register';
     const reg = await mt.register(email, password, code, sent.device || device, agent); // 5. create the account
     if (!reg.ok) return json(res, 400, { ok: false, step, email, message: `Mobi rejected the signup: ${reg.message || 'unknown reason'}` });
-    const acct = await accountsLib.addCreated({ email, password, token: reg.token, uid: reg.uid, device: reg.device || sent.device || device });
+    const acct = await accountsLib.addCreated({ email, password, token: reg.token, uid: reg.uid, device: reg.device || sent.device || device, made: { domain: email.split('@')[1], proxy: usedProxyKey ? usedProxyKey.replace(/^.*@/, '') : 'direct' } });
     // Give it a name and a picture so it does not stay "Anonymous" (best effort: never fails the signup).
     let profileNote = '';
     if (mailbox.config().randomProfile !== false) {
@@ -446,6 +461,7 @@ async function createOne(body, ctl) {
     return json(res, 400, { ok: false, step, message: e.message });
   } finally {
     if (agent) agent.destroy();
+    if (usedProxyKey) proxyBusy.delete(usedProxyKey);
     if (!ctl) creatingAccount = false;
   }
 }
@@ -458,43 +474,63 @@ function saveBulk() {
 }
 const noteWhy = (msg) => { const k = String(msg || 'unknown').replace(/\s+/g, ' ').slice(0, 140); bulk.why[k] = (bulk.why[k] || 0) + 1; };
 async function runBulk(count, base) {
-  let domain = base.domain, consec = 0;
+  let domain = base.domain, consec = 0, inflight = 0;
+  const kills = new Set();
+  bulk.kill = () => { for (const k of kills) k(); };
   const nextDomain = async () => {
     const info = await mailbox.info().catch(() => null);
     const c = mailbox.config();
     return info && (info.domains || []).find((d) => d !== domain && !(c.off || []).includes(d) && !(c.blocked || []).includes(d));
   };
+  // How many at once: as asked, but never more than the proxies that are free (each signup gets its own IP).
+  const pc = loadProxyConfig();
+  const wantProxy = mailbox.config().proxy !== false && pc.proxies.length;
+  const usable = wantProxy ? pc.proxies.filter((p) => !coolingDown(proxyLib.keyOf(p))).length : 0;
+  let par = Math.max(1, Math.min(10, base.parallel || 1, count));
+  if (wantProxy && pc.fallbackDirect === false) par = Math.max(1, Math.min(par, usable));
+  bulk.parallel = par;
   saveBulk();
-  while (bulk.ok < count && bulk.attempts < (base.name ? bulk.attempts + 1 : count * 3) && !bulk.stop) {
-    bulk.attempts++;
-    // Each attempt has its own switch, so a stuck one can be cut off (Stop, or 150 seconds) without blocking the next.
-    const att = { stopped: false }; att.wake = new Promise((r) => { att.fire = r; });
-    bulk.kill = () => { att.stopped = true; att.fire(); };
-    const cur = createOne({ name: base.name, domain, password: base.password }, att).catch((e) => ({ body: { ok: false, message: e.message } }));
-    let timer;
-    const timeout = new Promise((r) => { timer = setTimeout(() => { att.stopped = true; att.fire(); r({ body: { ok: false, message: 'Took longer than 150 seconds (Mobi or the mailbox did not answer).' } }); }, 150000); });
-    const out = await Promise.race([cur, att.wake.then(() => ({ body: { ok: false, message: 'Stopped.' } })), timeout]);
-    clearTimeout(timer);
-    if (bulk.stop) break;
-    if (out.body.ok) { bulk.ok++; consec = 0; bulk.last = out.body.email; bulk.error = ''; }
-    else {
-      bulk.fail++; consec++; bulk.error = out.body.message || 'It failed.'; noteWhy(bulk.error);
-      if (out.body.blocked) {                         // Mobi refused this domain: move to another one
-        const next = await nextDomain();
-        if (!next) { bulk.error = 'No domain is left that Mobi accepts.'; break; }
-        domain = next;
-      } else if (consec === 2 || consec === 4) {      // failing on one domain: try another one
-        const next = await nextDomain(); if (next) domain = next;
+  const limit = base.name ? bulk.attempts + 1 : count * 3 + par;
+  async function worker(idx) {
+    await new Promise((r) => setTimeout(r, idx * 1500));              // start them a moment apart
+    while (!bulk.stop && bulk.ok + inflight < count && bulk.attempts < limit) {
+      bulk.attempts++; inflight++;
+      // Each attempt has its own switch, so a stuck one can be cut off (Stop, or 150 seconds) without blocking the others.
+      const att = { stopped: false }; att.wake = new Promise((r) => { att.fire = r; });
+      const kill = () => { att.stopped = true; att.fire(); };
+      kills.add(kill);
+      const cur = createOne({ name: base.name, domain, password: base.password }, att).catch((e) => ({ body: { ok: false, message: e.message } }));
+      let timer;
+      const timeout = new Promise((r) => { timer = setTimeout(() => { kill(); r({ body: { ok: false, message: 'Took longer than 150 seconds (Mobi or the mailbox did not answer).' } }); }, 150000); });
+      const out = await Promise.race([cur, att.wake.then(() => ({ body: { ok: false, message: 'Stopped.' } })), timeout]);
+      clearTimeout(timer); kills.delete(kill); inflight--;
+      if (bulk.stop) break;
+      if (out.body.ok) { bulk.ok++; consec = 0; bulk.last = out.body.email; bulk.error = ''; }
+      else {
+        bulk.fail++; consec++; bulk.error = out.body.message || 'It failed.'; noteWhy(bulk.error);
+        if (out.body.blocked) {                         // Mobi refused this domain: move to another one
+          const next = await nextDomain();
+          if (!next) { bulk.error = 'No domain is left that Mobi accepts.'; bulk.stop = true; break; }
+          domain = next;
+        } else if (consec === 2 || consec === 4) {      // failing on one domain: try another one
+          const next = await nextDomain(); if (next) domain = next;
+        }
+        if (consec >= 6 + par) { bulk.error = `Stopped after ${consec} failures in a row. Last reason: ${bulk.error}`; bulk.stop = true; break; }
       }
-      if (consec >= 6) { bulk.error = `Stopped after 6 failures in a row. Last reason: ${bulk.error}`; break; }
+      saveBulk();
     }
-    saveBulk();
   }
+  await Promise.all(Array.from({ length: par }, (_, i) => worker(i)));
+  if (bulk.error && /^(Stopped after|No domain)/.test(bulk.error)) { /* keep the reason on screen */ }
 }
 
 // The proxy that last got a signup through, remembered so it is used first next time (no testing).
 const LAST_PROXY_FILE = path.join(__dirname, '.lastproxy.json');
 // Proxies Mobi rate-limited for signups: skipped for signups only until the time passes. They stay in the list and keep working for views and likes.
+const proxyBusy = new Set();                 // proxies being used by a signup right now: parallel signups never share one
+const proxyOkCache = new Map();              // proxy -> { ok, ms, at }: a test is trusted for 5 minutes
+let nameChain = Promise.resolve();           // names are handed out one at a time, so parallel signups never pick the same number
+const lockRun = (fn) => { const p = nameChain.then(fn, fn); nameChain = p.catch(() => {}); return p; };
 const signupCooldown = new Map();
 const coolingDown = (k) => (signupCooldown.get(k) || 0) > Date.now();
 const coolDown = (k) => signupCooldown.set(k, Date.now() + 15 * 60 * 1000);
@@ -944,7 +980,7 @@ const server = http.createServer(async (req, res) => {
       const el = b.startedAt ? ((b.running ? Date.now() : b.endedAt) - b.startedAt) : 0;
       const eta = b.running && b.ok > 0 ? Math.round(((el / b.ok) * (b.total - b.ok)) / 1000) : 0;
       const why = Object.entries(b.why || {}).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([m, n]) => ({ message: m, count: n }));
-      return json(res, 200, { running: b.running, total: b.total, ok: b.ok, fail: b.fail, last: b.last, error: b.error, why, stopping: b.stop && b.running, elapsedSec: Math.round(el / 1000), etaSec: eta });
+      return json(res, 200, { running: b.running, parallel: b.parallel || 1, total: b.total, ok: b.ok, fail: b.fail, last: b.last, error: b.error, why, stopping: b.stop && b.running, elapsedSec: Math.round(el / 1000), etaSec: eta });
     }
     if (url.pathname === '/api/accounts/create/bulk/stop' && req.method === 'POST') { if (bulk.running) { bulk.stop = true; if (bulk.kill) bulk.kill(); saveBulk(); } return json(res, 200, { ok: true }); }
     if (url.pathname === '/api/accounts/create/bulk' && req.method === 'POST') {
@@ -955,8 +991,8 @@ const server = http.createServer(async (req, res) => {
       const domain = String(body.domain || mailbox.config().last || '').trim().toLowerCase();
       if (!domain) return json(res, 400, { error: 'Pick a domain.' });
       if (body.password) { const pw = String(body.password); if (pw.length < 6) return json(res, 400, { error: 'Password must be at least 6 characters.' }); mailbox.setPassword(pw); }
-      bulk = { running: true, stop: false, total: count, ok: 0, fail: 0, attempts: 0, last: '', error: '', why: {}, domain, name: count === 1 ? String(body.name || '').trim().toLowerCase() : '', startedAt: Date.now(), endedAt: 0 };
-      runBulk(count, { name: count === 1 ? String(body.name || '').trim().toLowerCase() : '', domain, password: mailbox.config().password }).catch((e) => { bulk.error = e.message; }).finally(() => { bulk.running = false; bulk.endedAt = Date.now(); saveBulk(); });
+      bulk = { running: true, stop: false, parallel: Math.floor(Number(body.parallel) || 1), total: count, ok: 0, fail: 0, attempts: 0, last: '', error: '', why: {}, domain, name: count === 1 ? String(body.name || '').trim().toLowerCase() : '', startedAt: Date.now(), endedAt: 0 };
+      runBulk(count, { name: count === 1 ? String(body.name || '').trim().toLowerCase() : '', domain, parallel: Math.floor(Number(body.parallel) || 1), password: mailbox.config().password }).catch((e) => { bulk.error = e.message; }).finally(() => { bulk.running = false; bulk.endedAt = Date.now(); saveBulk(); });
       return json(res, 200, { started: true, total: count });
     }
     if (req.method === 'POST' && url.pathname === '/api/accounts/create') {
@@ -1135,7 +1171,7 @@ function resumeBulkJob() {
     if (!j.running || j.stop || !(j.total > j.ok)) return;
     bulk = { ...j, running: true, stop: false, why: j.why || {} };
     console.log(`  resuming account batch: ${bulk.ok} of ${bulk.total} done`);
-    runBulk(bulk.total, { name: bulk.name || '', domain: bulk.domain || mailbox.config().last, password: mailbox.config().password }).catch((e) => { bulk.error = e.message; }).finally(() => { bulk.running = false; bulk.endedAt = Date.now(); saveBulk(); });
+    runBulk(bulk.total, { name: bulk.name || '', parallel: bulk.parallel || 1, domain: bulk.domain || mailbox.config().last, password: mailbox.config().password }).catch((e) => { bulk.error = e.message; }).finally(() => { bulk.running = false; bulk.endedAt = Date.now(); saveBulk(); });
   } catch {}
 }
 server.listen(PORT, '0.0.0.0', () => {

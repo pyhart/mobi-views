@@ -236,7 +236,19 @@ function addMany(list) {
 }
 
 // Saves an account that was just registered here (already has a token), as a ready worker.
-async function addCreated({ email, password, token, uid, device }) {
+// A short, safe summary of the phone and place an account was created from (no tokens, no passwords).
+function madeFrom(device, extra, at) {
+  const d = device || {};
+  const loc = String(d._locale || ''), cc = loc.split('_')[1] || '';
+  return {
+    at: at || 0, country: cc, locale: loc, language: d._language || '', tz: d._tz === undefined ? '' : String(d._tz),
+    network: d._network || '', brand: d._brand || '', model: d._model || '', android: d._ov || '', screen: d._resolution || '',
+    ram: d._ram ? Math.round(Number(d._ram) / 1000000) : 0, udid: d._udid || '',
+    proxy: (extra && extra.proxy) || '', domain: (extra && extra.domain) || ''
+  };
+}
+
+async function addCreated({ email, password, token, uid, device, made }) {
   let nickname = '';
   try {
     const p = await mt.profile(token, undefined, device);
@@ -247,7 +259,8 @@ async function addCreated({ email, password, token, uid, device }) {
   if (!a) { a = { email }; accounts.push(a); }
   Object.assign(a, {
     password, token, uid: uid || '', nickname, device,
-    status: 'ok', reason: '', label: '', detail: '', at: Date.now(), created: true
+    status: 'ok', reason: '', label: '', detail: '', at: Date.now(), created: true,
+    made: madeFrom(device, made, Date.now())
   });
   save();
   return a;
@@ -323,7 +336,8 @@ function view() {
     status: a.status || 'pending',
     label: a.label || '',
     detail: a.detail || '',
-    hasPassword: Boolean(a.password)
+    hasPassword: Boolean(a.password),
+    made: a.made || (a.device ? madeFrom(a.device, null, a.at) : null)
   }));
 }
 

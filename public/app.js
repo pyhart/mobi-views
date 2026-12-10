@@ -1133,6 +1133,18 @@ function acctInfo(a) {
   return 'waiting';
 }
 
+function madeText(m) {
+  let country = m.country;
+  try { if (country) country = `${new Intl.DisplayNames(['en'], { type: 'region' }).of(country)} (${m.locale})`; } catch {}
+  const tz = m.tz === '' ? '' : `UTC${Number(m.tz) >= 0 ? '+' : ''}${m.tz}`;
+  const when = m.at ? new Date(m.at).toLocaleString() : '';
+  return [
+    m.model ? `Phone: ${m.brand} ${m.model}${m.android ? ', Android ' + m.android : ''}${m.screen ? ', ' + m.screen : ''}${m.ram ? ', ' + m.ram + ' GB' : ''}` : '',
+    country ? `Country: ${country}` : '', tz ? `Time zone: ${tz}` : '', m.network ? `Network: ${m.network}` : '',
+    m.udid ? `Device ID: ${m.udid}` : '', m.proxy ? `Proxy: ${m.proxy}` : '', m.domain ? `Mail: ${m.domain}` : '', when ? `Created: ${when}` : ''
+  ].filter(Boolean).join('  ·  ');
+}
+
 function renderAccounts() {
   const d = acctData;
   if (!d) return;
@@ -1192,6 +1204,11 @@ function renderAccounts() {
       row.appendChild(rm);
     }
     list.appendChild(row);
+    if (a.made) {                                               // tap an account to see which phone and place it was made from
+      const det = document.createElement('div'); det.className = 'acct-det hidden'; det.textContent = madeText(a.made);
+      row.classList.add('has-det'); row.addEventListener('click', (e) => { if (!e.target.closest('button')) det.classList.toggle('hidden'); });
+      list.appendChild(det);
+    }
   }
   updateLikeHint();
 }
@@ -1387,7 +1404,7 @@ function showBulk(j) {
   const pct = j.total ? Math.round((j.ok / j.total) * 100) : 0;
   box.querySelector('.pp-fill').style.width = pct + '%';
   const t = (s) => (s >= 60 ? Math.floor(s / 60) + 'm ' + (s % 60) + 's' : s + 's');
-  box.querySelector('.pp-text').textContent = `${j.ok} of ${j.total} created` + (j.fail ? ` · ${j.fail} failed` : '') + ` · ${t(j.elapsedSec || 0)}` + (j.running && j.etaSec ? ` · about ${t(j.etaSec)} left` : '') + (j.last ? ` · last: ${j.last}` : '') + (j.why && j.why.length ? ` · why it fails: ${j.why.map((w) => w.message + ' (x' + w.count + ')').join(' | ')}` : '');
+  box.querySelector('.pp-text').textContent = `${j.ok} of ${j.total} created` + (j.parallel > 1 ? ` (${j.parallel} at a time)` : '') + (j.fail ? ` · ${j.fail} failed` : '') + ` · ${t(j.elapsedSec || 0)}` + (j.running && j.etaSec ? ` · about ${t(j.etaSec)} left` : '') + (j.last ? ` · last: ${j.last}` : '') + (j.why && j.why.length ? ` · why it fails: ${j.why.map((w) => w.message + ' (x' + w.count + ')').join(' | ')}` : '');
 }
 async function watchBulk() {
   const btn = $('mkGo'), el = $('mkMsg');
@@ -1418,7 +1435,8 @@ $('mkGo').onclick = async () => {
   const btn = $('mkGo');
   // Every signup (one or many) runs as a batch on the computer, so any device on the same account sees the same progress and can press Stop.
   try {
-    await post('/api/accounts/create/bulk', { count, name: count === 1 ? name : '', domain: $('mkDomain').value, password: $('mkPass').value.trim() });
+    const parallel = Math.max(1, Math.min(10, Math.floor(Number($('mkPar').value) || 1)));
+    await post('/api/accounts/create/bulk', { count, parallel, name: count === 1 ? name : '', domain: $('mkDomain').value, password: $('mkPass').value.trim() });
     el.className = 'note'; showMsg(el, count === 1 ? `Creating ${$('mkPreview').textContent} and waiting for Mobi's code…` : `Creating ${count} accounts, one after another…`);
     $('mkName').value = '';
     watchBulk();

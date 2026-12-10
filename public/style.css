@@ -659,3 +659,6 @@ body, .card, .appbar, .side, .dock { transition: background-color .3s ease, bord
 .pp-track { height: 8px; border-radius: 99px; background: var(--fill); overflow: hidden; }
 .pp-fill { height: 100%; width: 0; border-radius: 99px; background: var(--ink); transition: width .5s var(--ease, ease); }
 .pp-text { color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+
+.acct-row.has-det { cursor: pointer; }
+.acct-det { margin: -4px 0 6px 28px; padding: 8px 10px; font-size: 12px; line-height: 1.5; color: var(--muted, #6b7280); background: var(--soft, rgba(127,127,127,.08)); border-radius: 10px; word-break: break-word; }
