@@ -1186,7 +1186,7 @@ let gb = null, gbTimer = null, gbBusy = false, gbGroups = [];
 function gbStop() { if (gbTimer) { clearInterval(gbTimer); gbTimer = null; } }
 async function loadGrabber() {
   gbStop();
-  try { gbGroups = (await api('/api/groups')).joined || []; } catch {}
+  try { gbGroups = ((await api('/api/grabber/groups')).items || []); } catch {}
   await gbRefresh();
   gbTimer = setInterval(() => { if (currentTab !== 'grabber') return gbStop(); gbRefresh(); }, 2000);
 }
@@ -1200,6 +1200,7 @@ function gbDraw() {
   $('gbOn').checked = !!gb.enabled; $('gbOld').checked = !!gb.old; $('gbOldOnly').checked = !!gb.oldOnly;
   if (gb.safe && !gbBusy) { const s = gb.safe; $('gbSafe').checked = !!s.on; $('gbSafeBox').hidden = !s.on; if (document.activeElement && !String(document.activeElement.id).startsWith('gbS')) { $('gbSdMin').value = s.delayMin; $('gbSdMax').value = s.delayMax; $('gbSBoxes').value = s.maxBoxes; $('gbSPts').value = s.maxPoints; $('gbSEvery').value = s.restEvery; $('gbSRest').value = s.restMin; $('gbSSkip').value = s.skip; } }
   document.querySelectorAll('#gbMode .seg').forEach((b) => b.classList.toggle('active', b.dataset.mode === (gb.mode || 'last')));
+document.querySelectorAll('#gbScope .seg').forEach((b) => b.classList.toggle('active', b.dataset.scope === (gb.scope || 'all')));
   const st = gb.stats || {};
   $('gbGrabbed').textContent = st.grabbed || 0; $('gbPoints').textContent = st.points || 0; $('gbMissed').textContent = st.missed || 0;
   $('gbSpeed').textContent = st.lastMs ? st.lastMs + ' ms' : '-';
@@ -1222,7 +1223,7 @@ function gbDraw() {
       l.append(t, sw); box.append(l);
     });
   } else box.querySelectorAll('input').forEach((i) => { i.checked = i.dataset.kind === 'worker' ? !noW.has(i.dataset.email) : sel.has(i.dataset.email); });
-  gbSkipDraw();
+  gbSkipDraw(); gbOnlyDraw();
   const log = $('gbLog'); log.innerHTML = '';
   (gb.log || []).slice(0, 25).forEach((e) => {
     const d = document.createElement('div'); d.className = 'row-item';
@@ -1245,6 +1246,24 @@ function gbSkipDraw() {
     l.append(t, i); box.append(l);
   });
 }
+function gbOnlyDraw() {
+  const on = new Set(gb.only || []); $('gbOnlyN').textContent = on.size; $('gbOnlyCard').hidden = gb.scope !== 'only';
+  const q = ($('gbOnlySearch').value || '').trim().toLowerCase(); const box = $('gbOnlyList');
+  const rows = gbGroups.filter((g) => !q || String(g.name).toLowerCase().includes(q));
+  if (box.contains(document.activeElement) && box.dataset.q === q && box.dataset.n === String(rows.length)) return;
+  box.dataset.q = q; box.dataset.n = String(rows.length); box.innerHTML = '';
+  rows.forEach((g) => {
+    const l = document.createElement('label'); l.className = 'row-item';
+    const t = document.createElement('span'); t.textContent = g.name;
+    const i = document.createElement('input'); i.type = 'checkbox'; i.className = 'switch'; i.dataset.id = g.id; i.checked = on.has(g.id); i.onchange = gbSave;
+    l.append(t, i); box.append(l);
+  });
+}
+function gbOnly() {
+  const known = new Set(gbGroups.map((g) => g.id));
+  const kept = ((gb && gb.only) || []).filter((id) => !known.has(id));
+  return [...kept, ...[...$('gbOnlyList').querySelectorAll('input:checked')].map((i) => i.dataset.id)];
+}
 function gbExclude() {
   const known = new Set(gbGroups.map((g) => g.id));
   const kept = ((gb && gb.exclude) || []).filter((id) => !known.has(id));
@@ -1254,7 +1273,7 @@ async function gbSave() {
   gbBusy = true;
   const accounts = [...$('gbAccts').querySelectorAll('input[data-kind=grab]:checked')].map((i) => i.dataset.email);
   const noWorker = [...$('gbAccts').querySelectorAll('input[data-kind=worker]:not(:checked)')].map((i) => i.dataset.email);
-  try { gb = Object.assign(gb || {}, await post('/api/grabber', { enabled: $('gbOn').checked, old: $('gbOld').checked, oldOnly: $('gbOldOnly').checked, safe: { on: $('gbSafe').checked, delayMin: $('gbSdMin').value, delayMax: $('gbSdMax').value, maxBoxes: $('gbSBoxes').value, maxPoints: $('gbSPts').value, restEvery: $('gbSEvery').value, restMin: $('gbSRest').value, skip: $('gbSSkip').value }, mode: (document.querySelector('#gbMode .seg.active') || {}).dataset?.mode || 'last', exclude: gbExclude(), accounts, noWorker })); }
+  try { gb = Object.assign(gb || {}, await post('/api/grabber', { enabled: $('gbOn').checked, old: $('gbOld').checked, oldOnly: $('gbOldOnly').checked, scope: (document.querySelector('#gbScope .seg.active') || {}).dataset?.scope || 'all', only: gbOnly(), safe: { on: $('gbSafe').checked, delayMin: $('gbSdMin').value, delayMax: $('gbSdMax').value, maxBoxes: $('gbSBoxes').value, maxPoints: $('gbSPts').value, restEvery: $('gbSEvery').value, restMin: $('gbSRest').value, skip: $('gbSSkip').value }, mode: (document.querySelector('#gbMode .seg.active') || {}).dataset?.mode || 'last', exclude: gbExclude(), accounts, noWorker })); }
   catch (e) { toast(e.message || 'Could not save'); }
   gbBusy = false; await gbRefresh();
 }
@@ -1267,6 +1286,8 @@ $('gbOld').onchange = gbSave;
 $('gbOldOnly').onchange = gbSave;
 ['gbSafe', 'gbSdMin', 'gbSdMax', 'gbSBoxes', 'gbSPts', 'gbSEvery', 'gbSRest', 'gbSSkip'].forEach((k) => { $(k).onchange = gbSave; });
 $('gbSkipSearch').oninput = () => { if (gb) gbSkipDraw(); };
+document.querySelectorAll('#gbScope .seg').forEach((b) => { b.onclick = () => { document.querySelectorAll('#gbScope .seg').forEach((x) => x.classList.toggle('active', x === b)); gbSave(); }; });
+$('gbOnlySearch').oninput = () => { if (gb) gbOnlyDraw(); };
 document.querySelectorAll('#gbMode .seg').forEach((b) => { b.onclick = () => { document.querySelectorAll('#gbMode .seg').forEach((x) => x.classList.toggle('active', x === b)); gbSave(); }; });
 $('gbSearch').oninput = () => { $('gbAccts').dataset.q = '#'; gbDraw(); };
 

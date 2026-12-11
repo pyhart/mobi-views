@@ -227,7 +227,7 @@ fun HistoryScreen() {
 
 /** Profile: the Mobi session this app uses, the main account (search only), and numbers from your runs. */
 @Composable
-fun MeScreen(back: () -> Unit) {
+fun MeScreen(back: () -> Unit, openList: (String) -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     var main by remember { mutableStateOf<JSONObject?>(null) }
@@ -235,6 +235,7 @@ fun MeScreen(back: () -> Unit) {
     var prof by remember { mutableStateOf<JSONObject?>(null) }
     var hist by remember { mutableStateOf(listOf<JSONObject>()) }
     var people by remember { mutableIntStateOf(0) }
+    var myInfo by remember { mutableStateOf<JSONObject?>(null) }
     var token by remember { mutableStateOf("") }
     var loginDlg by remember { mutableStateOf(false) }
     var sessDlg by remember { mutableStateOf(false) }
@@ -245,6 +246,7 @@ fun MeScreen(back: () -> Unit) {
         try { main = Api.get("/api/main") } catch (_: ApiError) {}
         try { people = Api.get("/api/people/members").optInt("people") } catch (_: ApiError) {}
         Me.refresh()
+        if (Me.uid.isNotBlank()) try { myInfo = Api.get("/api/people/user?id=" + Api.enc(Me.uid)) } catch (_: ApiError) {}
         try { hist = Api.get("/api/history").arr("items") } catch (_: ApiError) {}
     }
     LaunchedEffect(Unit) { load() }
@@ -289,6 +291,10 @@ fun MeScreen(back: () -> Unit) {
                     Text(if (!Me.loaded) "…" else if (sIn) Me.name.ifBlank { Me.email } else "Not signed in", style = MaterialTheme.typography.titleLarge)
                     if (sIn) Text(Me.email, style = MaterialTheme.typography.bodySmall)
                 }
+            }
+            if (sIn && Me.uid.isNotBlank()) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile("Followers", myInfo?.let { fmt(it.optLong("followers")) } ?: "-", Modifier.weight(1f)) { openList("followers") }
+                StatTile("Following", myInfo?.let { fmt(it.optLong("following")) } ?: "-", Modifier.weight(1f)) { openList("follows") }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatTile("Runs", fmt(runs), Modifier.weight(1f)); StatTile("Delivered", fmt(delivered), Modifier.weight(1f))

@@ -2,6 +2,8 @@ package com.ryanjr.app
 
 import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -99,8 +101,9 @@ fun Seg(i: Int, n: Int, onClick: (() -> Unit)? = null, content: @Composable RowS
         label = "segFill",
     )
     val haptic = LocalHapticFeedback.current
+    val press by animateFloatAsState(if (pressed && onClick != null) 0.978f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "segPress")
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(fill)
+        Modifier.fillMaxWidth().graphicsLayer { scaleX = press; scaleY = press }.clip(shape).background(fill)
             .then(if (onClick != null) Modifier.clickable(interactionSource = src, indication = null, onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() }) else Modifier)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically, content = content,

@@ -91,7 +91,7 @@ After 6 wrong passwords from one address, sign in is paused for 2 minutes.
 | What | Method | Route | Body |
 | --- | --- | --- | --- |
 | Status, settings, stats, log and the accounts you can pick | GET | `/api/grabber` | none |
-| Change settings (any of them) | POST | `/api/grabber` | `enabled`, `old`, `mode` (`last`, `first`, `middle`, `random`), `exclude` (list of group ids to skip), `accounts` (emails that grab), `noWorker` (emails that must not do views, likes or follows) |
+| Change settings (any of them) | POST | `/api/grabber` | `enabled`, `old`, `mode` (`last`, `first`, `middle`, `random`), `exclude` (list of group ids to skip), `scope` (`all`, `joined`, `only`) with `only` (group ids, used when scope is `only`), `oldOnly`, `safe` (object: `on`, `delayMin`, `delayMax`, `maxBoxes`, `maxPoints`, `restEvery`, `restMin`, `skip`; off by default), `accounts` (emails that grab), `noWorker` (emails that must not do views, likes or follows) |
 
 ## Groups and chats
 

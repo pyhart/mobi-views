@@ -568,6 +568,13 @@ fun GrabberPage(back: () -> Unit) {
     }
     var skipOpen by remember { mutableStateOf(false) }
     var safeOpen by remember { mutableStateOf(false) }
+    var onlyOpen by remember { mutableStateOf(false) }
+    var onlyQ by remember { mutableStateOf("") }
+    fun saveScope(sc: String, only: List<String>) = scope.launch {
+        busy = true
+        try { g = Api.post("/api/grabber", obj("scope" to sc, "only" to JSONArray(only))) } catch (_: ApiError) {}
+        busy = false
+    }
     val safe = g?.optJSONObject("safe")
     fun saveSafe(patch: JSONObject) = scope.launch {
         busy = true
@@ -576,7 +583,7 @@ fun GrabberPage(back: () -> Unit) {
     }
     var skipQ by remember { mutableStateOf("") }
     var groups by remember { mutableStateOf(listOf<JSONObject>()) }
-    LaunchedEffect(Unit) { try { groups = Api.get("/api/groups").arr("joined") } catch (_: ApiError) {} }
+    LaunchedEffect(Unit) { try { groups = Api.get("/api/grabber/groups").arr("items") } catch (_: ApiError) {} }
     val d = g
     val enabled = d?.optBoolean("enabled") ?: false
     val old = d?.optBoolean("old") ?: false
@@ -602,6 +609,30 @@ fun GrabberPage(back: () -> Unit) {
             },
             confirmButton = { TextButton({ val p = JSONObject(); names.forEach { (k, _) -> p.put(k, (vals[k] ?: "").toIntOrNull() ?: 0) }; saveSafe(p); safeOpen = false }) { Text("Save") } },
             dismissButton = { TextButton({ safeOpen = false }) { Text("Cancel") } },
+        )
+    }
+    if (onlyOpen) {
+        val only = d?.strs("only") ?: emptyList()
+        AlertDialog(
+            onDismissRequest = { onlyOpen = false },
+            confirmButton = { TextButton({ onlyOpen = false }) { Text("Done") } },
+            title = { Text("Chosen groups") },
+            text = {
+                Column {
+                    OutlinedTextField(onlyQ, { onlyQ = it }, Modifier.fillMaxWidth(), singleLine = true, leadingIcon = { Icon(Icons.Rounded.Search, null) }, placeholder = { Text("Search") })
+                    Spacer(Modifier.height(8.dp))
+                    androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                        val rows = groups.filter { onlyQ.isBlank() || it.optString("name").contains(onlyQ.trim(), true) }
+                        items(rows.size) { k ->
+                            val gr = rows[k]; val id = gr.optString("id"); val on = id in only
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(gr.optString("name"), Modifier.weight(1f), maxLines = 2, style = MaterialTheme.typography.bodyMedium)
+                                Switch(on, { v -> saveScope("only", if (v) only + id else only - id) })
+                            }
+                        }
+                    }
+                }
+            }
         )
     }
     if (skipOpen) {
@@ -652,6 +683,20 @@ fun GrabberPage(back: () -> Unit) {
                     if (mode == k) Button({}, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text(label, maxLines = 1) }
                     else FilledTonalButton({ save(enabled, old, chosen, noW, k) }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text(label, maxLines = 1) }
                 }
+            }
+        }
+        item {
+            val sc = d?.optString("scope")?.ifBlank { "all" } ?: "all"
+            val only = d?.strs("only") ?: emptyList()
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("all" to "All groups", "joined" to "Joined", "only" to "Chosen").forEach { (k, label) ->
+                    if (sc == k) Button({}, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text(label, maxLines = 1) }
+                    else FilledTonalButton({ saveScope(k, only) }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text(label, maxLines = 1) }
+                }
+            }
+            if (sc == "only") {
+                Spacer(Modifier.height(8.dp))
+                Seg(0, 1, { onlyOpen = true }) { TitleSub("Chosen groups"); Text("${only.size}", style = MaterialTheme.typography.titleMedium) }
             }
         }
         item {

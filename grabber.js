@@ -9,7 +9,7 @@ const FILE = path.join(__dirname, '.grabber.json');
 const enc = encodeURIComponent;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-let cfg = { enabled: false, accounts: [], noWorker: [], old: false, oldOnly: false, mode: 'last', exclude: [], head: 0,
+let cfg = { enabled: false, accounts: [], noWorker: [], old: false, oldOnly: false, mode: 'last', exclude: [], scope: 'all', only: [], head: 0,
   // Safe mode (off by default, so the fast behaviour is unchanged): human-like pauses, daily limits, rests, and slower background polling.
   safe: { on: false, delayMin: 1, delayMax: 4, maxBoxes: 40, maxPoints: 400, restEvery: 10, restMin: 10, skip: 10 }, used: { day: '', boxes: 0, points: 0, restUntil: 0 } };
 try { Object.assign(cfg, JSON.parse(fs.readFileSync(FILE, 'utf8'))); } catch {}
@@ -155,7 +155,7 @@ async function watchLoop(gen) {
           b.want = m === 'first' ? t : m === 'middle' ? Math.max(1, Math.ceil(t / 2)) : m === 'random' ? 1 + Math.floor(Math.random() * Math.max(1, t)) : 1;
         }
         if (left <= b.want) {
-          if (!(await allowed(id, b.born))) { stats.skipped++; pushLog({ id, info: 'skipped, group is on the skip list' }); handled.add(id); active.delete(id); return; }
+          if (!(await allowed(id, b.born))) { stats.skipped++; pushLog({ id, info: 'skipped, group not allowed by the grab settings' }); handled.add(id); active.delete(id); return; }
           await claim(id, cfg.mode === 'last' ? 'last slot' : cfg.mode + ' slot', seen); handled.add(id); active.delete(id); return;
         }
         const gap = left - b.want;
@@ -170,9 +170,12 @@ async function watchLoop(gen) {
 // new messages, and a box message carries the group id and the box number. The cursor (min_id) is the last message id, so each poll is tiny.
 const boxGroup = new Map();            // treasure_box_id -> conversation_id
 const feed = { ready: false, cursors: new Map(), boxes: 0 };
+// The live feed only lists groups the grabbing accounts have joined, so it is what tells us which group a box came from.
+const needFeed = () => cfg.exclude.length > 0 || cfg.scope === 'joined' || cfg.scope === 'only';
+
 async function feedLoop(gen) {
   while (gen === run) {
-    if (!cfg.exclude.length) { feed.ready = false; feed.cursors.clear(); await sleep(1500); continue; }
+    if (!needFeed()) { feed.ready = false; feed.cursors.clear(); await sleep(1500); continue; }
     const list = accts.slice(0, 4);
     await Promise.all(list.map(async (a) => {
       let more = true, guard = 0;
@@ -196,12 +199,17 @@ async function feedLoop(gen) {
 }
 // May this box be taken? False only when its group is on the skip list. A box from a group we cannot see is taken.
 async function allowed(id, born) {
-  if (!cfg.exclude.length) return true;
+  if (!needFeed()) return true;
+  const strict = cfg.scope === 'joined' || cfg.scope === 'only';      // unknown group = not one of ours = leave it
   const until = feed.ready ? (born || 0) + 450 : Date.now() + 25000;
   for (;;) {
     const c = boxGroup.get(String(id));
-    if (c) return !cfg.exclude.includes(c);
-    if (Date.now() >= until) return true;
+    if (c) {
+      if (cfg.exclude.includes(c)) return false;
+      if (cfg.scope === 'only') return cfg.only.includes(c);
+      return true;
+    }
+    if (Date.now() >= until) return !strict;
     await sleep(60);
   }
 }
@@ -248,6 +256,8 @@ function setConfig(b) {
   if (b.oldOnly !== undefined) cfg.oldOnly = Boolean(b.oldOnly);
   if (Array.isArray(b.exclude)) cfg.exclude = [...new Set(b.exclude.map((e) => String(e).trim()).filter(Boolean))];
   if (['last', 'first', 'middle', 'random'].includes(b.mode)) cfg.mode = b.mode;
+  if (['all', 'joined', 'only'].includes(b.scope)) cfg.scope = b.scope;
+  if (Array.isArray(b.only)) cfg.only = [...new Set(b.only.map((e) => String(e).trim()).filter(Boolean))];
   if (b.safe && typeof b.safe === 'object') {
     const n = (v, lo, hi, d) => { const x = Number(v); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d; };
     const o = { ...cfg.safe, ...b.safe }; const s = cfg.safe;
@@ -260,7 +270,7 @@ function setConfig(b) {
   return status();
 }
 const isNoWorker = (email) => cfg.noWorker.includes(String(email || '').trim().toLowerCase());
-const status = () => ({ enabled: cfg.enabled, accounts: cfg.accounts, noWorker: cfg.noWorker, old: cfg.old, oldOnly: cfg.oldOnly, mode: cfg.mode, safe: { ...cfg.safe, used: { ...usedToday() } }, exclude: cfg.exclude, feed: { ready: feed.ready, boxes: feed.boxes }, running: cfg.enabled && Date.now() - stats.beat < 20000, stats: { ...stats, beat: undefined }, log: log.slice(0, 40) });
+const status = () => ({ enabled: cfg.enabled, accounts: cfg.accounts, noWorker: cfg.noWorker, old: cfg.old, oldOnly: cfg.oldOnly, mode: cfg.mode, scope: cfg.scope, only: cfg.only, safe: { ...cfg.safe, used: { ...usedToday() } }, exclude: cfg.exclude, feed: { ready: feed.ready, boxes: feed.boxes }, running: cfg.enabled && Date.now() - stats.beat < 20000, stats: { ...stats, beat: undefined }, log: log.slice(0, 40) });
 const boot = () => { if (cfg.enabled) setTimeout(() => { if (!start()) { cfg.enabled = false; save(); } }, 6000); };
 
 module.exports = { isNoWorker, setAccountProvider, setConfig, status, boot };

@@ -5,6 +5,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -71,7 +76,13 @@ fun Root() {
             }
         },
     ) { pad ->
-        NavHost(nav, "dashboard", Modifier.padding(bottom = pad.calculateBottomPadding())) {
+        NavHost(
+            nav, "dashboard", Modifier.padding(bottom = pad.calculateBottomPadding()),
+            enterTransition = { fadeIn(tween(220)) + slideInHorizontally(tween(280)) { it / 14 } },
+            exitTransition = { fadeOut(tween(160)) },
+            popEnterTransition = { fadeIn(tween(220)) },
+            popExitTransition = { fadeOut(tween(180)) + slideOutHorizontally(tween(260)) { it / 14 } },
+        ) {
             composable("dashboard") { BooksScreen(open = { id, name -> nav.navigate("profile/${Uri.encode(id)}/${Uri.encode(name)}") }, favs = { nav.navigate("favs") }, comment = { nav.navigate("comment") }) }
             composable("chats") { GroupsPage(openProfile = { id, name -> nav.navigate("profile/${Uri.encode(id)}/${Uri.encode(name)}") }) }
             composable("accounts") { AccountsScreen { nav.navigate("create") } }
@@ -79,7 +90,7 @@ fun Root() {
             composable("history") { HistoryScreen() }
             composable("settings") { SettingsScreen(open = { nav.navigate("set/$it") }, me = { nav.navigate("me") }) }
             composable("set/{id}") { b -> SettingsPage(b.arguments?.getString("id").orEmpty()) { nav.popBackStack() } }
-            composable("me") { MeScreen { nav.popBackStack() } }
+            composable("me") { MeScreen({ nav.popBackStack() }) { k -> nav.navigate("list/${Uri.encode(Me.uid)}/$k/${Uri.encode(Me.name)}") } }
             composable("favs") { FavsScreen({ nav.popBackStack() }) { id, name -> nav.navigate("profile/${Uri.encode(id)}/${Uri.encode(name)}") } }
             composable("comment") { CommentScreen { nav.popBackStack() } }
             composable("profile/{id}/{name}", listOf(navArgument("id") { type = NavType.StringType }, navArgument("name") { type = NavType.StringType })) { b ->
