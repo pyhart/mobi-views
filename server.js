@@ -915,6 +915,7 @@ const server = http.createServer(async (req, res) => {
         uid: String(d.id || s.uid || ''),
         avatar: String(d.image_url || d.avatar_url || d.avatar || '').replace(/^http:\/\//, 'https://'),
         tokenMasked: maskToken(s.token),
+        points: Number(d.points || 0), coins: Number(d.coin_balance || 0),
         stale: false
       });
     }

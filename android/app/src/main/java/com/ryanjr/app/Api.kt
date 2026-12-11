@@ -140,6 +140,7 @@ object Me {
     var email by mutableStateOf("")
     var uid by mutableStateOf("")
     var avatar by mutableStateOf("")
+    var points by mutableStateOf(0)
     suspend fun refresh() {
         try {
             val s = Api.get("/api/session")
@@ -147,7 +148,7 @@ object Me {
         } catch (_: ApiError) {}
         if (signedIn) try {
             val p = Api.get("/api/profile")
-            name = p.optString("nickname").ifBlank { name }; avatar = p.optString("avatar"); email = p.optString("email").ifBlank { email }
+            name = p.optString("nickname").ifBlank { name }; avatar = p.optString("avatar"); points = p.optInt("points"); email = p.optString("email").ifBlank { email }
         } catch (_: ApiError) {}
         loaded = true
     }

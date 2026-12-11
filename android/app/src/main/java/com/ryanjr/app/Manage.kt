@@ -279,9 +279,6 @@ fun MeScreen(back: () -> Unit, openList: (String) -> Unit = {}) {
     val m = main
     val has = m?.optBoolean("has") == true
     val sIn = Me.signedIn
-    val runs = hist.size
-    val delivered = hist.sumOf { it.optLong("ok") }
-    val total = hist.sumOf { it.optLong("total") }
     Screen("Profile", back) {
         item {
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -292,13 +289,10 @@ fun MeScreen(back: () -> Unit, openList: (String) -> Unit = {}) {
                     if (sIn) Text(Me.email, style = MaterialTheme.typography.bodySmall)
                 }
             }
-            if (sIn && Me.uid.isNotBlank()) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatTile("Followers", myInfo?.let { fmt(it.optLong("followers")) } ?: "-", Modifier.weight(1f)) { openList("followers") }
-                StatTile("Following", myInfo?.let { fmt(it.optLong("following")) } ?: "-", Modifier.weight(1f)) { openList("follows") }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatTile("Runs", fmt(runs), Modifier.weight(1f)); StatTile("Delivered", fmt(delivered), Modifier.weight(1f))
-                StatTile("Success", if (total > 0) "${delivered * 100 / total}%" else "-", Modifier.weight(1f))
+            if (sIn) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile("Followers", myInfo?.let { fmt(it.optLong("followers")) } ?: "-", Modifier.weight(1f)) { if (Me.uid.isNotBlank()) openList("followers") }
+                StatTile("Following", myInfo?.let { fmt(it.optLong("following")) } ?: "-", Modifier.weight(1f)) { if (Me.uid.isNotBlank()) openList("follows") }
+                StatTile("Points", fmt(Me.points.toLong()), Modifier.weight(1f))
             }
             Spacer(Modifier.height(16.dp))
         }
