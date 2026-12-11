@@ -1,7 +1,13 @@
 package com.ryanjr.app
 
 import android.widget.Toast
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,7 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,13 +85,26 @@ fun segShape(i: Int, n: Int, outer: Dp = 20.dp, inner: Dp = 5.dp) = RoundedCorne
     bottomStart = if (i == n - 1) outer else inner, bottomEnd = if (i == n - 1) outer else inner,
 )
 
-/** One row of a rounded, grouped list (Metrolist's settings look). */
+/** One row of a rounded, grouped list (Metrolist's settings look): corners soften and the row darkens while pressed. */
 @Composable
 fun Seg(i: Int, n: Int, onClick: (() -> Unit)? = null, content: @Composable RowScope.() -> Unit) {
-    Surface(
-        shape = segShape(i, n), color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clip(segShape(i, n)).clickable(onClick = onClick) else Modifier),
-    ) { Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, content = content) }
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val corner = spring<Dp>(stiffness = Spring.StiffnessMediumLow)
+    val top by animateDpAsState(if (i == 0 || pressed) 20.dp else 5.dp, corner, label = "segTop")
+    val bottom by animateDpAsState(if (i == n - 1 || pressed) 20.dp else 5.dp, corner, label = "segBottom")
+    val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+    val fill by animateColorAsState(
+        if (pressed && onClick != null) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerHigh,
+        label = "segFill",
+    )
+    val haptic = LocalHapticFeedback.current
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(fill)
+            .then(if (onClick != null) Modifier.clickable(interactionSource = src, indication = null, onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() }) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, content = content,
+    )
 }
 
 @Composable
