@@ -43,8 +43,8 @@ class MainActivity : ComponentActivity() {
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
 private val tabs = listOf(
-    Tab("dashboard", "Views", Icons.Rounded.Dashboard), Tab("likes", "Likes", Icons.Rounded.Favorite),
-    Tab("follow", "Follow", Icons.Rounded.PersonAdd), Tab("accounts", "Accounts", Icons.Rounded.Groups),
+    Tab("dashboard", "Books", Icons.Rounded.Dashboard), Tab("chats", "Chats", Icons.Rounded.Forum),
+    Tab("accounts", "Accounts", Icons.Rounded.Groups),
     Tab("history", "History", Icons.Rounded.History), Tab("settings", "Settings", Icons.Rounded.Settings),
 )
 
@@ -71,9 +71,8 @@ fun Root() {
         },
     ) { pad ->
         NavHost(nav, "dashboard", Modifier.padding(bottom = pad.calculateBottomPadding())) {
-            composable("dashboard") { ViewsScreen() }
-            composable("likes") { LikesScreen() }
-            composable("follow") { FollowScreen(open = { id, name -> nav.navigate("profile/${Uri.encode(id)}/${Uri.encode(name)}") }, favs = { nav.navigate("favs") }, comment = { nav.navigate("comment") }) }
+            composable("dashboard") { BooksScreen(open = { id, name -> nav.navigate("profile/${Uri.encode(id)}/${Uri.encode(name)}") }, favs = { nav.navigate("favs") }, comment = { nav.navigate("comment") }) }
+            composable("chats") { GroupsPage { nav.navigate("dashboard") } }
             composable("accounts") { AccountsScreen { nav.navigate("create") } }
             composable("create") { CreateScreen { nav.popBackStack() } }
             composable("history") { HistoryScreen() }

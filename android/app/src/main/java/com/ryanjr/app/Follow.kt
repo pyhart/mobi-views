@@ -79,7 +79,7 @@ fun PersonRow(i: Int, n: Int, u: JSONObject, onOpen: () -> Unit, run: (String, L
 }
 
 @Composable
-fun FollowScreen(open: (String, String) -> Unit, favs: () -> Unit, comment: () -> Unit) {
+fun FollowScreen(open: (String, String) -> Unit, favs: () -> Unit, comment: () -> Unit, header: LazyListScope.() -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val live = SocialLive()
     val run = rememberRunner()
@@ -98,10 +98,11 @@ fun FollowScreen(open: (String, String) -> Unit, favs: () -> Unit, comment: () -
             if (m?.optBoolean("building") == true) { kotlinx.coroutines.delay(2500); search() }
         } catch (e: ApiError) { results = emptyList(); note = e.message ?: "" }
     }
-    Screen("Follow", actions = {
+    Screen("People", actions = {
         IconButton(favs) { Icon(Icons.Rounded.FavoriteBorder, "Favourites") }
         IconButton(comment) { Icon(Icons.Rounded.ChatBubbleOutline, "Comment") }
     }) {
+        header()
         liveItem(live, scope)
         item { SearchField(q, { q = it }, { search() }) }
         item {

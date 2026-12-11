@@ -9,7 +9,7 @@ const FILE = path.join(__dirname, '.grabber.json');
 const enc = encodeURIComponent;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-let cfg = { enabled: false, accounts: [], noWorker: [], old: false, head: 0 };
+let cfg = { enabled: false, accounts: [], noWorker: [], old: false, mode: 'last', head: 0 };
 try { Object.assign(cfg, JSON.parse(fs.readFileSync(FILE, 'utf8'))); } catch {}
 const save = () => { try { fs.writeFileSync(FILE, JSON.stringify(cfg)); } catch {} };
 
@@ -114,7 +114,7 @@ async function watchLoop(gen) {
     for (const [id, b] of active) {
       if (handled.has(id) || now - b.born > 15 * 60 * 1000) { active.delete(id); continue; }
       const left = b.total - b.opened;
-      if (b.total > 0 && left <= 2) fast++;
+      if (b.total > 0 && left <= (b.want === undefined ? 2 : b.want + 1)) fast++;
       if (now >= b.next) due.push(id);
     }
     stats.watching = active.size;
@@ -126,8 +126,14 @@ async function watchLoop(gen) {
         b.total = d.total; b.opened = d.opened;
         const left = d.total - d.opened;
         if (d.total > 0 && left <= 0) { handled.add(id); active.delete(id); return; }
-        if (left === 1) { await claim(id, 'last slot', seen); handled.add(id); active.delete(id); return; }
-        b.next = Date.now() + (left === 2 ? 120 : left <= 4 ? 600 : 2500);
+        // Which slot to take: last (1 left), first (as soon as it is seen), middle (half left), or a random one picked per box.
+        if (b.want === undefined) {
+          const m = cfg.mode, t = d.total;
+          b.want = m === 'first' ? t : m === 'middle' ? Math.max(1, Math.ceil(t / 2)) : m === 'random' ? 1 + Math.floor(Math.random() * Math.max(1, t)) : 1;
+        }
+        if (left <= b.want) { await claim(id, cfg.mode === 'last' ? 'last slot' : cfg.mode + ' slot', seen); handled.add(id); active.delete(id); return; }
+        const gap = left - b.want;
+        b.next = Date.now() + (gap <= 1 ? 120 : gap <= 3 ? 600 : 2500);
       } catch { stats.errors++; b.next = Date.now() + 1500; }
     }));
     await sleep(60);
@@ -173,13 +179,14 @@ function setConfig(b) {
   if (Array.isArray(b.accounts)) cfg.accounts = b.accounts.map((e) => String(e).trim().toLowerCase()).filter(Boolean);
   if (Array.isArray(b.noWorker)) cfg.noWorker = b.noWorker.map((e) => String(e).trim().toLowerCase()).filter(Boolean);
   if (b.old !== undefined) cfg.old = Boolean(b.old);
+  if (['last', 'first', 'middle', 'random'].includes(b.mode)) cfg.mode = b.mode;
   if (b.enabled !== undefined) cfg.enabled = Boolean(b.enabled);
   save();
   if (cfg.enabled) { if (!start()) cfg.enabled = false; save(); } else stop();
   return status();
 }
 const isNoWorker = (email) => cfg.noWorker.includes(String(email || '').trim().toLowerCase());
-const status = () => ({ enabled: cfg.enabled, accounts: cfg.accounts, noWorker: cfg.noWorker, old: cfg.old, running: cfg.enabled && Date.now() - stats.beat < 20000, stats: { ...stats, beat: undefined }, log: log.slice(0, 40) });
+const status = () => ({ enabled: cfg.enabled, accounts: cfg.accounts, noWorker: cfg.noWorker, old: cfg.old, mode: cfg.mode, running: cfg.enabled && Date.now() - stats.beat < 20000, stats: { ...stats, beat: undefined }, log: log.slice(0, 40) });
 const boot = () => { if (cfg.enabled) setTimeout(() => { if (!start()) { cfg.enabled = false; save(); } }, 6000); };
 
 module.exports = { isNoWorker, setAccountProvider, setConfig, status, boot };

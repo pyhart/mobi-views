@@ -561,9 +561,9 @@ fun GrabberPage(back: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     suspend fun load() { try { g = Api.get("/api/grabber") } catch (_: ApiError) {} }
     LaunchedEffect(Unit) { while (true) { if (!busy) load(); delay(2000) } }
-    fun save(enabled: Boolean, old: Boolean, accounts: List<String>, noWorker: List<String>) = scope.launch {
+    fun save(enabled: Boolean, old: Boolean, accounts: List<String>, noWorker: List<String>, mode: String = g?.optString("mode")?.ifBlank { "last" } ?: "last") = scope.launch {
         busy = true
-        try { g = Api.post("/api/grabber", obj("enabled" to enabled, "old" to old, "accounts" to JSONArray(accounts), "noWorker" to JSONArray(noWorker))) } catch (_: ApiError) {}
+        try { g = Api.post("/api/grabber", obj("enabled" to enabled, "old" to old, "mode" to mode, "accounts" to JSONArray(accounts), "noWorker" to JSONArray(noWorker))) } catch (_: ApiError) {}
         busy = false
     }
     val d = g
@@ -578,6 +578,15 @@ fun GrabberPage(back: () -> Unit) {
     Screen("Grabber", back) {
         item { SwitchRow(0, 2, "Grabber", enabled) { on -> if (on && chosen.isEmpty()) Unit else save(on, old, chosen, noW) } }
         item { SwitchRow(1, 2, "Also take old boxes", old) { save(enabled, it, chosen, noW) } }
+        item {
+            val mode = d?.optString("mode")?.ifBlank { "last" } ?: "last"
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("last" to "Last", "first" to "First", "middle" to "Middle", "random" to "Random").forEach { (k, label) ->
+                    if (mode == k) Button({}, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text(label, maxLines = 1) }
+                    else FilledTonalButton({ save(enabled, old, chosen, noW, k) }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text(label, maxLines = 1) }
+                }
+            }
+        }
         item {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatTile("Grabbed", "${st?.optInt("grabbed") ?: 0}", Modifier.weight(1f))

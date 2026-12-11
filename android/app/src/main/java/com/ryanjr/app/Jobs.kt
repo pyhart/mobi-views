@@ -61,78 +61,101 @@ fun PickedBook(b: JSONObject, onClear: () -> Unit) {
     }
 }
 
+/** The last few books used, kept on the phone, newest first. */
+object Recent {
+    fun list(): List<JSONObject> {
+        val a = try { org.json.JSONArray(Api.prefs.getString("recentBooks", "[]")) } catch (_: Exception) { org.json.JSONArray() }
+        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+    }
+    fun add(b: JSONObject) {
+        val keep = list().filter { it.optString("id") != b.optString("id") }.take(9)
+        val out = org.json.JSONArray(); out.put(novelOf(b)); keep.forEach { out.put(it) }
+        Api.prefs.edit().putString("recentBooks", out.toString()).apply()
+    }
+}
+
 @Composable
-fun ViewsScreen() {
+fun ModeToggle(people: Boolean, set: (Boolean) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        SegmentedButton(!people, { set(false) }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Books") }
+        SegmentedButton(people, { set(true) }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("People") }
+    }
+}
+
+/** Views and Likes in one place: pick a book, then choose what to do with it. People search (Follow) sits behind the same search. */
+@Composable
+fun BooksScreen(open: (String, String) -> Unit, favs: () -> Unit, comment: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val st by rememberPoll("/api/status", 1000)
+    val vs by rememberPoll("/api/status", 1000)
+    val ls by rememberPoll("/api/likes/status", 1000)
     val book = remember { BookSearch() }
+    var people by remember { mutableStateOf(false) }
+    var action by remember { mutableStateOf("views") }
     var views by remember { mutableStateOf(Prefs.defViews) }
     var procs by remember { mutableStateOf(Prefs.defProcs) }
+    var first by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf("") }
-    val s = st
-    val running = s?.optBoolean("running") == true
-    NotifyOnFinish(running, "Views finished")
-    Screen("Views") {
-        if (s != null && (running || s.optInt("total") > 0)) item {
-            LiveCard(s.optJSONObject("novel")?.optString("title").orEmpty().ifBlank { "Views" }, s.optInt("done"), s.optInt("total"), s.optInt("ok"), 0, s.optInt("fail"),
-                if (running) ({ scope.launch { try { Api.post("/api/stop") } catch (_: ApiError) {} } }) else null)
+    var recent by remember { mutableStateOf(Recent.list()) }
+    val v = vs; val l = ls
+    val vRun = v?.optBoolean("running") == true
+    val lRun = l?.optBoolean("running") == true
+    NotifyOnFinish(vRun, "Views finished")
+    NotifyOnFinish(lRun, "Likes finished")
+    if (people) { FollowScreen(open, favs, comment, header = { item { ModeToggle(true) { people = it }; Spacer(Modifier.height(8.dp)) } }); return }
+    Screen("Books") {
+        if (v != null && (vRun || v.optInt("total") > 0)) item {
+            LiveCard(v.optJSONObject("novel")?.optString("title").orEmpty().ifBlank { "Views" }, v.optInt("done"), v.optInt("total"), v.optInt("ok"), 0, v.optInt("fail"),
+                if (vRun) ({ scope.launch { try { Api.post("/api/stop") } catch (_: ApiError) {} } }) else null)
             Spacer(Modifier.height(10.dp))
         }
+        if (l != null && (lRun || l.optInt("actionsTotal") > 0)) item {
+            LiveCard(l.optJSONObject("novel")?.optString("title").orEmpty().ifBlank { "Likes" }, l.optInt("actionsDone"), l.optInt("actionsTotal"), l.optInt("liked"), l.optInt("already"), l.optInt("failed"),
+                if (lRun) ({ scope.launch { try { Api.post("/api/likes/stop") } catch (_: ApiError) {} } }) else null)
+            Spacer(Modifier.height(10.dp))
+        }
+        item { ModeToggle(false) { people = it }; Spacer(Modifier.height(8.dp)) }
         val p = book.picked
-        if (p == null) bookPicker(book, scope) else {
-            item { PickedBook(p) { book.picked = null } }
+        if (p == null) {
+            bookPicker(book, scope)
+            if (book.items.isEmpty() && book.q.isBlank() && recent.isNotEmpty()) {
+                item { SectionTitle("Recent") }
+                items(recent.size) { k ->
+                    val b = recent[k]
+                    Seg(k, recent.size, { book.picked = b }) { Cover(b.optString("cover"), 36.dp, 48.dp); Spacer(Modifier.width(12.dp)); Text(b.optString("title"), Modifier.weight(1f), maxLines = 2, style = MaterialTheme.typography.titleSmall) }
+                }
+            }
+        } else {
+            item { PickedBook(p) { book.picked = null; recent = Recent.list() } }
             item {
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(views, { views = it.filter(Char::isDigit) }, Modifier.weight(1f), singleLine = true, label = { Text("Views") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                    OutlinedTextField(procs, { procs = it.filter(Char::isDigit) }, Modifier.weight(1f), singleLine = true, label = { Text("Processes") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    SegmentedButton(action == "views", { action = "views" }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Views") }
+                    SegmentedButton(action == "likes", { action = "likes" }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Likes") }
+                }
+                Spacer(Modifier.height(8.dp))
+                if (action == "views") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(views, { views = it.filter(Char::isDigit) }, Modifier.weight(1f), singleLine = true, label = { Text("Views") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                        OutlinedTextField(procs, { procs = it.filter(Char::isDigit) }, Modifier.weight(1f), singleLine = true, label = { Text("Processes") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    }
+                } else {
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        SegmentedButton(!first, { first = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("All pages") }
+                        SegmentedButton(first, { first = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("First page") }
+                    }
                 }
                 ErrorLine(err)
                 Spacer(Modifier.height(8.dp))
                 Button({
                     err = ""
                     scope.launch {
-                        try { Api.post("/api/start", obj("episodeId" to p.optString("firstEpisodeId"), "totalViews" to (views.toIntOrNull() ?: 0), "processes" to (procs.toIntOrNull() ?: 1), "retries" to Prefs.retries, "novel" to novelOf(p))) }
-                        catch (e: ApiError) { err = e.message ?: "" }
+                        try {
+                            if (action == "views") Api.post("/api/start", obj("episodeId" to p.optString("firstEpisodeId"), "totalViews" to (views.toIntOrNull() ?: 0), "processes" to (procs.toIntOrNull() ?: 1), "retries" to Prefs.retries, "novel" to novelOf(p)))
+                            else Api.post("/api/likes/start", obj("novel" to novelOf(p), "mode" to if (first) "first" else "all"))
+                            Recent.add(p); recent = Recent.list()
+                        } catch (e: ApiError) { err = e.message ?: "" }
                     }
-                }, Modifier.fillMaxWidth(), enabled = !running && (views.toIntOrNull() ?: 0) > 0) { Text("Start") }
-            }
-        }
-    }
-}
-
-@Composable
-fun LikesScreen() {
-    val scope = rememberCoroutineScope()
-    val st by rememberPoll("/api/likes/status", 1000)
-    val book = remember { BookSearch() }
-    var first by remember { mutableStateOf(false) }
-    var err by remember { mutableStateOf("") }
-    val s = st
-    val running = s?.optBoolean("running") == true
-    NotifyOnFinish(running, "Likes finished")
-    Screen("Likes") {
-        if (s != null && (running || s.optInt("actionsTotal") > 0)) item {
-            LiveCard(s.optJSONObject("novel")?.optString("title").orEmpty().ifBlank { "Likes" }, s.optInt("actionsDone"), s.optInt("actionsTotal"), s.optInt("liked"), s.optInt("already"), s.optInt("failed"),
-                if (running) ({ scope.launch { try { Api.post("/api/likes/stop") } catch (_: ApiError) {} } }) else null)
-            Spacer(Modifier.height(10.dp))
-        }
-        val p = book.picked
-        if (p == null) bookPicker(book, scope) else {
-            item { PickedBook(p) { book.picked = null } }
-            item {
-                Spacer(Modifier.height(8.dp))
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    SegmentedButton(!first, { first = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("All pages") }
-                    SegmentedButton(first, { first = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("First page") }
-                }
-                ErrorLine(err)
-                Spacer(Modifier.height(8.dp))
-                Button({
-                    err = ""
-                    scope.launch { try { Api.post("/api/likes/start", obj("novel" to novelOf(p), "mode" to if (first) "first" else "all")) } catch (e: ApiError) { err = e.message ?: "" } }
-                }, Modifier.fillMaxWidth(), enabled = !running) { Text("Start") }
+                }, Modifier.fillMaxWidth(), enabled = if (action == "views") !vRun && (views.toIntOrNull() ?: 0) > 0 else !lRun) { Text("Start") }
             }
         }
     }
