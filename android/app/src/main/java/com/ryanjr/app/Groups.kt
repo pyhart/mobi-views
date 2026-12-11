@@ -3,6 +3,8 @@ package com.ryanjr.app
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.core.animateFloatAsState
@@ -419,7 +421,7 @@ private fun ChatPage(id: String, name: String, image: String, email: String, cho
         } catch (_: ApiError) {}
     }
     val byId = remember(mem) { mem.associateBy { it.optString("id") } }
-    val ownUid = (choices.firstOrNull { it.optString("email").equals(email, true) } ?: choices.firstOrNull())?.optString("uid").orEmpty()
+    val ownUid = data?.optString("me").orEmpty().ifBlank { (choices.firstOrNull { it.optString("email").equals(email, true) } ?: choices.firstOrNull())?.optString("uid").orEmpty() }
     val all = data?.arr("messages") ?: emptyList()
     val msgs = if (q.isBlank()) all else all.filter { it.optString("text").contains(q.trim(), true) }
     LaunchedEffect(msgs.size, q) { if (msgs.isNotEmpty() && q.isBlank()) list.scrollToItem(msgs.size - 1) }
@@ -488,12 +490,15 @@ private fun ChatPage(id: String, name: String, image: String, email: String, cho
             items(msgs.size) { k ->
                 val m = msgs[k]
                 val mine = ownUid.isNotBlank() && m.optString("from") == ownUid
+                val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                val bubble by animateColorAsState(if (mine) (if (dark) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primary) else MaterialTheme.colorScheme.surfaceContainerHighest, label = "bubble")
+                val onBubble = if (mine) (if (dark) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onPrimary) else MaterialTheme.colorScheme.onSurface
                 var drag by remember { mutableFloatStateOf(0f) }
                 val shift by animateFloatAsState(drag, label = "swipe")
                 Box(Modifier.fillMaxWidth()) {
                     if (shift > 24f) Icon(Icons.AutoMirrored.Rounded.Reply, null, Modifier.align(Alignment.CenterStart).padding(start = 6.dp), tint = MaterialTheme.colorScheme.primary)
                     Surface(
-                        shape = RoundedCornerShape(18.dp), color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(18.dp), color = bubble,
                         modifier = Modifier.align(if (mine) Alignment.CenterEnd else Alignment.CenterStart).widthIn(max = 300.dp).offset { IntOffset(shift.roundToInt(), 0) }.pointerInput(Unit) {
                             detectHorizontalDragGestures(
                                 onDragEnd = { if (drag > 110f) replyTo = m; drag = 0f },
@@ -517,9 +522,9 @@ private fun ChatPage(id: String, name: String, image: String, email: String, cho
                                 AsyncImage(m.optString("image").replace("http://", "https://"), null, Modifier.widthIn(max = 240.dp).heightIn(max = 280.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Fit)
                             } else {
                                 val body = when (m.optInt("type")) { 2 -> m.optString("text"); 7 -> "Gift box"; else -> m.optString("text").ifBlank { "Message" } }
-                                Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                                Text(body, style = MaterialTheme.typography.bodyMedium, color = onBubble)
                             }
-                            Text(SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(Date(m.optLong("at") * 1000)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(Date(m.optLong("at") * 1000)), style = MaterialTheme.typography.labelSmall, color = if (mine) onBubble.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

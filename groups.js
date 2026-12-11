@@ -126,7 +126,9 @@ async function history(id, email) {
   await Promise.race([feedAdvance(a), new Promise((r) => setTimeout(r, 30000))]).catch(() => {});
   const f = feeds.get(a.email);
   const ms = ((f && f.by.get(id)) || []).map(rowOf).sort((x, y) => x.id - y.id);
-  return { id, account: a.email, messages: ms.slice(-200), at: Date.now(), live: Boolean(f && f.at) };
+  let me = String(a.uid || '');
+  if (!me) { try { const p = await mt.profile(a.token, undefined, a.device); me = String((p && p.data && p.data.id) || ''); if (me) a.uid = me; } catch {} }
+  return { id, account: a.email, me, messages: ms.slice(-200), at: Date.now(), live: Boolean(f && f.at) };
 }
 
 // Who is in a group: id, name and picture, so chats can show the sender. Cached for 10 minutes.
