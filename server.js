@@ -752,6 +752,10 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ...g.status(), choices });
     }
     // Groups the skip list can pick from: the groups joined by the accounts that grab (the same accounts that read the live feed).
+    if (url.pathname === '/api/feeder' && (req.method === 'GET' || req.method === 'POST')) {
+      const f = require('./feeder');
+      return json(res, 200, req.method === 'POST' ? f.setConfig(await readBody(req)) : f.status());
+    }
     if (url.pathname === '/api/grabber/groups' && req.method === 'GET') {
       const st = require('./grabber').status(); const gp2 = require('./groups');
       const who = (st.accounts || []).slice(0, 4); const seen = new Map();
@@ -1381,6 +1385,7 @@ server.listen(PORT, '0.0.0.0', () => {
     };
     g.setAccountProvider(acctsFor);
     require('./groups').setAccountProvider(acctsFor);
+    require('./feeder').setAccountProvider(acctsFor);
     g.boot();
   } catch (e) { console.error('grabber:', e.message); }
   setTimeout(resumeBulkJob, 8000);
