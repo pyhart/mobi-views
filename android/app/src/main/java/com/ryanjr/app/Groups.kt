@@ -491,8 +491,8 @@ private fun ChatPage(id: String, name: String, image: String, email: String, cho
                 val m = msgs[k]
                 val mine = ownUid.isNotBlank() && m.optString("from") == ownUid
                 val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-                val bubble by animateColorAsState(if (mine) (if (dark) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primary) else MaterialTheme.colorScheme.surfaceContainerHighest, label = "bubble")
-                val onBubble = if (mine) (if (dark) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onPrimary) else MaterialTheme.colorScheme.onSurface
+                val bubble by animateColorAsState(if (mine) (if (dark) Color(0xFF6B1F26) else Color(0xFFC62828)) else MaterialTheme.colorScheme.surfaceContainerHighest, label = "bubble")
+                val onBubble = if (mine) (if (dark) Color(0xFFFFE3E3) else Color.White) else MaterialTheme.colorScheme.onSurface
                 var drag by remember { mutableFloatStateOf(0f) }
                 val shift by animateFloatAsState(drag, label = "swipe")
                 Box(Modifier.fillMaxWidth()) {
