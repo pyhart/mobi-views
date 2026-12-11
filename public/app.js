@@ -375,6 +375,8 @@ async function loadProfile() {
   $('profEmail').textContent = profile.email || '-';
   $('profUid').textContent = profile.uid || '-';
   $('profToken').textContent = profile.tokenMasked || '-';
+  $('profPoints').textContent = fmt(profile.points);
+  if (profile.uid) api('/api/people/user?id=' + encodeURIComponent(profile.uid)).then((i) => { $('profFollowers').textContent = fmt(i.followers); $('profFollowing').textContent = fmt(i.following); }).catch(() => {});
   $('profStatus').textContent = profile.stale ? 'Signed in (offline data)' : 'Signed in';
   setAvatar($('profAvatar'), profile.avatar, name);
   setAvatar($('navAvatar'), profile.avatar, name);
@@ -495,12 +497,6 @@ async function loadHistory() {
   try { historyItems = (await api('/api/history')).items || []; } catch { return; }
   if (historyBook !== null && !historyItems.some((h) => bookKey(h) === historyBook)) historyBook = null;
   renderHistory();
-  const views = historyItems.filter((h) => h.kind !== 'like');
-  const ok = views.reduce((a, h) => a + h.ok, 0);
-  const total = views.reduce((a, h) => a + h.total, 0);
-  $('lifeRuns').textContent = fmt(views.length);
-  $('lifeOk').textContent = fmt(ok);
-  $('lifeRate').textContent = total ? `${((ok / total) * 100).toFixed(1)}%` : '-';
 }
 $('historyBack').onclick = () => { historyBook = null; renderHistory(); };
 $('clearHistory').onclick = async () => {
@@ -2013,3 +2009,12 @@ async function fillFollowWorkers() {
   sel.value = settings.followWorker || '';
 }
 $('followWorker').onchange = () => { settings.followWorker = $('followWorker').value; saveSettings(); };
+
+// Own profile: tapping Followers or Following opens that list in the Follow tab.
+function openMyList(kind) {
+  if (!profile || !profile.uid) return;
+  const b = document.querySelector('[data-tab="follow"]'); if (b) b.click();
+  setTimeout(() => { if (window.openFollowList) window.openFollowList(profile.uid, profile.nickname || profile.email || '', kind); }, 80);
+}
+$('profFollowersTile').onclick = () => openMyList('followers');
+$('profFollowingTile').onclick = () => openMyList('follows');

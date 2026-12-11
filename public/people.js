@@ -315,6 +315,7 @@
   }
   $('scStop').onclick = async () => { await post('/api/social/stop'); poll(); };
 
+  window.openFollowList = async function (id, name, kind) { await openProfile({ id: String(id), name: name || '', image: '' }); openList(kind); };
   window.loadFollow = function () {
     stack = ['fwRoot']; show('fwRoot');
     poll();
