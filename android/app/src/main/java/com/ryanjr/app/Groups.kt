@@ -199,6 +199,7 @@ private fun GroupListPage(email: String, setEmail: (String) -> Unit, sync: Boole
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChatPage(id: String, name: String, email: String, sync: Boolean, back: () -> Unit) {
     val scope = rememberCoroutineScope()
