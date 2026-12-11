@@ -9,7 +9,7 @@ const FILE = path.join(__dirname, '.grabber.json');
 const enc = encodeURIComponent;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-let cfg = { enabled: false, accounts: [], noWorker: [], old: false, mode: 'last', exclude: [], head: 0 };
+let cfg = { enabled: false, accounts: [], noWorker: [], old: false, oldOnly: false, mode: 'last', exclude: [], head: 0 };
 try { Object.assign(cfg, JSON.parse(fs.readFileSync(FILE, 'utf8'))); } catch {}
 const save = () => { try { fs.writeFileSync(FILE, JSON.stringify(cfg)); } catch {} };
 
@@ -110,6 +110,7 @@ async function headLoop(gen) {
 async function watchLoop(gen) {
   while (gen === run) {
     stats.beat = Date.now(); const now = Date.now();
+    if (cfg.oldOnly) { active.clear(); await sleep(300); continue; }   // only old boxes: new ones are left alone
     const due = []; let fast = 0;
     for (const [id, b] of active) {
       if (handled.has(id) || now - b.born > 15 * 60 * 1000) { active.delete(id); continue; }
@@ -187,7 +188,7 @@ async function allowed(id, born) {
 async function oldLoop(gen) {
   let cursor = 0;
   while (gen === run) {
-    if (!cfg.old || !stats.head) { stats.oldLeft = 0; await sleep(2000); continue; }
+    if (!(cfg.old || cfg.oldOnly) || !stats.head) { stats.oldLeft = 0; await sleep(2000); continue; }
     if (cursor === 0 || cursor < stats.head - 20000) cursor = stats.head - 61;
     const batch = []; for (let i = 0; i < 8 && cursor > 0; i++) batch.push(cursor--);
     await Promise.all(batch.map(async (id) => {
@@ -222,6 +223,7 @@ function setConfig(b) {
   if (Array.isArray(b.accounts)) cfg.accounts = b.accounts.map((e) => String(e).trim().toLowerCase()).filter(Boolean);
   if (Array.isArray(b.noWorker)) cfg.noWorker = b.noWorker.map((e) => String(e).trim().toLowerCase()).filter(Boolean);
   if (b.old !== undefined) cfg.old = Boolean(b.old);
+  if (b.oldOnly !== undefined) cfg.oldOnly = Boolean(b.oldOnly);
   if (Array.isArray(b.exclude)) cfg.exclude = [...new Set(b.exclude.map((e) => String(e).trim()).filter(Boolean))];
   if (['last', 'first', 'middle', 'random'].includes(b.mode)) cfg.mode = b.mode;
   if (b.enabled !== undefined) cfg.enabled = Boolean(b.enabled);
@@ -230,7 +232,7 @@ function setConfig(b) {
   return status();
 }
 const isNoWorker = (email) => cfg.noWorker.includes(String(email || '').trim().toLowerCase());
-const status = () => ({ enabled: cfg.enabled, accounts: cfg.accounts, noWorker: cfg.noWorker, old: cfg.old, mode: cfg.mode, exclude: cfg.exclude, feed: { ready: feed.ready, boxes: feed.boxes }, running: cfg.enabled && Date.now() - stats.beat < 20000, stats: { ...stats, beat: undefined }, log: log.slice(0, 40) });
+const status = () => ({ enabled: cfg.enabled, accounts: cfg.accounts, noWorker: cfg.noWorker, old: cfg.old, oldOnly: cfg.oldOnly, mode: cfg.mode, exclude: cfg.exclude, feed: { ready: feed.ready, boxes: feed.boxes }, running: cfg.enabled && Date.now() - stats.beat < 20000, stats: { ...stats, beat: undefined }, log: log.slice(0, 40) });
 const boot = () => { if (cfg.enabled) setTimeout(() => { if (!start()) { cfg.enabled = false; save(); } }, 6000); };
 
 module.exports = { isNoWorker, setAccountProvider, setConfig, status, boot };

@@ -129,6 +129,22 @@ async function history(id, email) {
   return { id, account: a.email, messages: ms.slice(-200), at: Date.now(), live: Boolean(f && f.at) };
 }
 
+// Who is in a group: id, name and picture, so chats can show the sender. Cached for 10 minutes.
+async function members(id, email) {
+  const a = pick(email ? [email] : 'all'); if (!a) throw new Error('That account is not logged in.');
+  return fresh('mem:' + a.email + ':' + id, 10 * 60 * 1000, async () => {
+    const out = []; const seen = new Set();
+    for (let p = 0; p < 12; p++) {
+      const r = await call(a, '/api/feeds/getParticipants', { conversation_id: String(id), page: String(p) });
+      const rows = Array.isArray(r.data) ? r.data : [];
+      let added = 0;
+      rows.forEach((u) => { const uid = String(u.id || u.user_id || ''); if (uid && !seen.has(uid)) { seen.add(uid); added++; out.push({ id: uid, name: u.nickname || '', image: u.image_url || '' }); } });
+      if (!added) break;
+    }
+    return { id, items: out };
+  });
+}
+
 // Every conversation the feed has seen (groups, group invitations, system notices): id, last message and when.
 async function conversations(email) {
   const a = pick(email ? [email] : 'all'); if (!a) throw new Error('That account is not logged in.');
@@ -209,4 +225,4 @@ async function review(conv, id, action, email) {
   return { ok: true, message: r.message || '' };
 }
 
-module.exports = { warm, conversations, image, voice, notices, review, setAccountProvider, list, startJoin, jobStatus, history, send };
+module.exports = { members, warm, conversations, image, voice, notices, review, setAccountProvider, list, startJoin, jobStatus, history, send };

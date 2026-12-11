@@ -732,6 +732,7 @@ const server = http.createServer(async (req, res) => {
       const gp = require('./groups'); const p = url.pathname;
       try {
         if (p === '/api/groups' && req.method === 'GET') { gp.warm(url.searchParams.get('email') || ''); return json(res, 200, await gp.list(url.searchParams.get('email') || '')); }
+        if (p === '/api/groups/members' && req.method === 'GET') return json(res, 200, await gp.members(url.searchParams.get('id') || '', url.searchParams.get('email') || ''));
         if (p === '/api/groups/conversations' && req.method === 'GET') return json(res, 200, await gp.conversations(url.searchParams.get('email') || ''));
         if (p === '/api/groups/join' && req.method === 'POST') { const b = await readBody(req); return json(res, 200, await gp.startJoin({ ids: b.ids, emails: b.emails })); }
         if (p === '/api/groups/job' && req.method === 'GET') return json(res, 200, gp.jobStatus());
@@ -747,8 +748,17 @@ const server = http.createServer(async (req, res) => {
       const g = require('./grabber');
       if (req.method === 'POST') g.setConfig(await readBody(req));
       const mn = mainLib.stored();
-      const choices = (mn ? [{ email: mn.email, nickname: mn.nickname || '', main: true }] : []).concat(accountsLib.usable(null, true).map((x) => ({ email: x.email, nickname: x.nickname || '' })));
+      const choices = (mn ? [{ email: mn.email, nickname: mn.nickname || '', main: true }] : []).concat(accountsLib.everyone());
       return json(res, 200, { ...g.status(), choices });
+    }
+    // Groups the skip list can pick from: the groups joined by the accounts that grab (the same accounts that read the live feed).
+    if (url.pathname === '/api/grabber/groups' && req.method === 'GET') {
+      const st = require('./grabber').status(); const gp2 = require('./groups');
+      const who = (st.accounts || []).slice(0, 4); const seen = new Map();
+      for (const em of (who.length ? who : [''])) {
+        try { const r = await gp2.list(em); (r.joined || []).forEach((x) => { if (!seen.has(x.id)) seen.set(x.id, { id: x.id, name: x.name, image: x.image || '' }); }); } catch {}
+      }
+      return json(res, 200, { accounts: who, items: [...seen.values()] });
     }
     if (url.pathname === '/api/prefs' && req.method === 'GET') {
       const p = (await cloud.pull('prefs'))[0];

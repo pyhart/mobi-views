@@ -73,7 +73,7 @@ fun Root() {
     ) { pad ->
         NavHost(nav, "dashboard", Modifier.padding(bottom = pad.calculateBottomPadding())) {
             composable("dashboard") { BooksScreen(open = { id, name -> nav.navigate("profile/${Uri.encode(id)}/${Uri.encode(name)}") }, favs = { nav.navigate("favs") }, comment = { nav.navigate("comment") }) }
-            composable("chats") { GroupsPage { nav.navigate("dashboard") } }
+            composable("chats") { GroupsPage(openProfile = { id, name -> nav.navigate("profile/${Uri.encode(id)}/${Uri.encode(name)}") }) }
             composable("accounts") { AccountsScreen { nav.navigate("create") } }
             composable("create") { CreateScreen { nav.popBackStack() } }
             composable("history") { HistoryScreen() }

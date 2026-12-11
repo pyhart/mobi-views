@@ -15,6 +15,8 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Pause
@@ -62,65 +64,86 @@ private object Local {
 
 private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
+/** The Chats tab: private chats, joined groups, a plus button to find and join, and the group page when one is opened. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GroupsPage(back: () -> Unit) {
-    var chat by remember { mutableStateOf<Pair<String, String>?>(null) }
+fun GroupsPage(openProfile: (String, String) -> Unit) {
+    var chat by remember { mutableStateOf<Triple<String, String, String>?>(null) }
     var email by remember { mutableStateOf(Api.prefs.getString("grpAcct", "") ?: "") }
     var sync by remember { mutableStateOf(Api.prefs.getBoolean("grpSync", false)) }
     var choices by remember { mutableStateOf(Local.get("choices")?.arr("choices") ?: emptyList()) }
-    var sheet by remember { mutableStateOf(false) }
+    var accountSheet by remember { mutableStateOf(false) }
+    var plus by remember { mutableStateOf(false) }
+    var accQ by remember { mutableStateOf("") }
     val setSync = { on: Boolean -> sync = on; Api.prefs.edit().putBoolean("grpSync", on).apply() }
     val setEmail = { e: String -> email = e; Api.prefs.edit().putString("grpAcct", e).apply() }
     LaunchedEffect(Unit) {
         try { val g = Api.get("/api/grabber"); Local.put("choices", JSONObject().put("choices", g.optJSONArray("choices") ?: JSONArray())); choices = g.arr("choices") } catch (_: ApiError) {}
     }
     val c = chat
-    if (c != null) {
-        BackHandler { chat = null }
-        ChatPage(c.first, c.second, email, choices, { sheet = true }, sync) { chat = null }
-    } else GroupListPage(email, choices, { sheet = true }, sync, setSync, back) { id, name -> chat = id to name }
-    if (sheet) ModalBottomSheet(onDismissRequest = { sheet = false }) {
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Box(Modifier.fillMaxSize()) {
+        if (c != null) {
+            BackHandler { chat = null }
+            ChatPage(c.first, c.second, c.third, email, choices, { accountSheet = true }, sync) { chat = null }
+        } else {
+            ChatsHome(email, choices, { accountSheet = true }, sync, setSync, plus, { plus = false }, openProfile) { id, name, img -> chat = Triple(id, name, img) }
+            FloatingActionButton({ plus = true }, Modifier.align(Alignment.BottomEnd).padding(16.dp)) { Icon(Icons.Rounded.Add, "Find and join") }
+        }
+    }
+    if (accountSheet) ModalBottomSheet(onDismissRequest = { accountSheet = false; accQ = "" }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
             Text("Account", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+            OutlinedTextField(accQ, { accQ = it }, Modifier.fillMaxWidth(), singleLine = true, leadingIcon = { Icon(Icons.Rounded.Search, null) }, placeholder = { Text("Search") })
+            Spacer(Modifier.height(8.dp))
             val current = email.ifBlank { choices.firstOrNull()?.optString("email") ?: "" }
-            choices.forEachIndexed { i, a ->
-                val em = a.optString("email"); val nm = a.optString("nickname").ifBlank { em }
-                Seg(i, choices.size, { setEmail(em); sheet = false }) {
-                    Avatar(null, nm, 40.dp); Spacer(Modifier.width(12.dp))
-                    TitleSub(nm + if (a.optBoolean("main")) " (main)" else "", em)
-                    RadioButton(em.equals(current, true), { setEmail(em); sheet = false })
+            val shown = choices.filter { accQ.isBlank() || it.optString("email").contains(accQ.trim(), true) || it.optString("nickname").contains(accQ.trim(), true) }
+            LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                items(shown.size) { i ->
+                    val a = shown[i]; val em = a.optString("email"); val nm = a.optString("nickname").ifBlank { em }
+                    Seg(i, shown.size, { setEmail(em); accountSheet = false; accQ = "" }) {
+                        Avatar(null, nm, 40.dp); Spacer(Modifier.width(12.dp))
+                        TitleSub(nm + if (a.optBoolean("main")) " (main)" else "", em)
+                        RadioButton(em.equals(current, true), { setEmail(em); accountSheet = false; accQ = "" })
+                    }
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun GroupListPage(email: String, choices: List<JSONObject>, onSwitch: () -> Unit, sync: Boolean, setSync: (Boolean) -> Unit, back: () -> Unit, open: (String, String) -> Unit) {
+private fun ChatsHome(
+    email: String, choices: List<JSONObject>, onSwitch: () -> Unit, sync: Boolean, setSync: (Boolean) -> Unit,
+    plus: Boolean, closePlus: () -> Unit, openProfile: (String, String) -> Unit, open: (String, String, String) -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     val key = "groups_$email"
+    var tab by rememberSaveable { mutableStateOf("groups") }
     var data by remember(email) { mutableStateOf(Local.get(key)) }
     var notes by remember(email) { mutableStateOf(Local.get("notes_$email")) }
+    var convs by remember(email) { mutableStateOf(Local.get("convs_$email")) }
     var job by remember { mutableStateOf<JSONObject?>(null) }
     var q by remember { mutableStateOf("") }
     var qRank by remember { mutableStateOf("") }
     var ask by remember { mutableStateOf("") }
+    var cfg by remember { mutableStateOf(false) }
+    var people by remember { mutableStateOf(false) }
+    var found by remember { mutableStateOf(listOf<JSONObject>()) }
     val q1 = if (email.isNotBlank()) "?email=" + enc(email) else ""
 
     suspend fun load() {
         try { val d = Api.get("/api/groups$q1"); if (d.toString() != data?.toString()) { data = d; Local.put(key, d) } } catch (_: ApiError) {}
         try { val n = Api.get("/api/groups/notices$q1"); if (n.toString() != notes?.toString()) { notes = n; Local.put("notes_$email", n) } } catch (_: ApiError) {}
+        try { val n = Api.get("/api/groups/conversations$q1"); if (n.toString() != convs?.toString()) { convs = n; Local.put("convs_$email", n) } } catch (_: ApiError) {}
     }
     // Quiet loading: only when the switch is on (or the very first time, when nothing is saved yet). No spinner, the list just updates.
     LaunchedEffect(email, sync) {
         if (data == null || sync) load()
         while (sync) { delay(30000); load() }
     }
-    LaunchedEffect(Unit) {
-        try { job = Api.get("/api/groups/job") } catch (_: ApiError) {}
-    }
+    LaunchedEffect(Unit) { try { job = Api.get("/api/groups/job") } catch (_: ApiError) {} }
     var polling by remember { mutableStateOf(false) }
     LaunchedEffect(polling) {
         while (polling) { delay(1500); try { job = Api.get("/api/groups/job") } catch (_: ApiError) {}; if (job?.optBoolean("running") != true) { polling = false; load() } }
@@ -133,7 +156,6 @@ private fun GroupListPage(email: String, choices: List<JSONObject>, onSwitch: ()
         try { Api.post("/api/groups/review", obj("conv" to n.optString("conv"), "id" to n.optLong("id"), "action" to action, "email" to email)); load() }
         catch (e: ApiError) { toast(ctx, e.message ?: "Not accepted") }
     }
-
     val exportFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) try { ctx.contentResolver.openOutputStream(uri)?.use { it.write(Local.everything().toString().toByteArray()) }; toast(ctx, "Saved") } catch (_: Exception) { toast(ctx, "Could not save") }
     }
@@ -148,71 +170,130 @@ private fun GroupListPage(email: String, choices: List<JSONObject>, onSwitch: ()
     val rank = (data?.arr("rank") ?: emptyList()).filter { !it.optBoolean("joined") }
     val shownRank = rank.filter { qRank.isBlank() || it.optString("name").contains(qRank.trim(), true) }
     val shown = joined.filter { q.isBlank() || it.optString("name").contains(q.trim(), true) }
+    val dms = (convs?.arr("items") ?: emptyList()).filter { val id = it.optString("id"); !id.startsWith("gc_") && !id.startsWith("gsm_") && !id.startsWith("sm_") }
+        .filter { q.isBlank() || it.optString("id").contains(q.trim(), true) || it.optString("text").contains(q.trim(), true) }
     val pending = (notes?.arr("notices") ?: emptyList()).filter { (it.optJSONArray("actions")?.length() ?: 0) > 0 }
     val who = choices.firstOrNull { it.optString("email").equals(email, true) } ?: choices.firstOrNull()
     val running = job?.optBoolean("running") == true
     val acct = email.ifBlank { who?.optString("email") ?: "" }
 
-    Screen("Groups", back, actions = { IconButton(onSwitch) { Avatar(null, (who?.optString("nickname") ?: "").ifBlank { who?.optString("email") ?: "?" }, 32.dp) } }) {
-        item { SwitchRow(0, 1, "Keep chats updated", sync) { setSync(it) } }
-        if (pending.isNotEmpty()) {
-            item { SectionTitle("Requests · ${pending.size}") }
-            items(pending.size) { k ->
-                val n = pending[k]
-                val acts = n.arr("actions")
-                Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(n.optString("title"), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val line = n.optString("text").ifBlank { n.optJSONObject("user")?.optString("name") ?: "" }
-                        if (line.isNotBlank()) Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (n.optString("remarks").isNotBlank()) Text(n.optString("remarks"), style = MaterialTheme.typography.bodySmall)
-                        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            acts.forEachIndexed { i, a ->
-                                val label = a.optString("label").ifBlank { if (i == 0) "Accept" else "Decline" }
-                                if (i == 0) Button({ review(n, a.optInt("action")) }) { Text(label, maxLines = 1) } else OutlinedButton({ review(n, a.optInt("action")) }) { Text(label, maxLines = 1) }
+    Screen("Chats", actions = {
+        IconButton({ cfg = true }) { Icon(Icons.Rounded.MoreVert, "Chat settings") }
+        IconButton(onSwitch) { Avatar(null, (who?.optString("nickname") ?: "").ifBlank { who?.optString("email") ?: "?" }, 32.dp) }
+    }) {
+        item {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                SegmentedButton(tab == "chats", { tab = "chats"; q = "" }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Chats") }
+                SegmentedButton(tab == "groups", { tab = "groups"; q = "" }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Groups") }
+            }
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, leadingIcon = { Icon(Icons.Rounded.Search, null) }, placeholder = { Text("Search") })
+            Spacer(Modifier.height(6.dp))
+        }
+        if (tab == "chats") {
+            if (dms.isEmpty()) item { Text("No private chats yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
+            items(dms.size) { k ->
+                val c = dms[k]
+                Seg(k, dms.size, { open(c.optString("id"), c.optString("id"), "") }) {
+                    Avatar(null, c.optString("id"), 40.dp); Spacer(Modifier.width(12.dp))
+                    TitleSub(c.optString("id"), c.optString("text"))
+                }
+            }
+        } else {
+            if (pending.isNotEmpty()) {
+                item { SectionTitle("Requests · ${pending.size}") }
+                items(pending.size) { k ->
+                    val n = pending[k]
+                    val acts = n.arr("actions")
+                    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text(n.optString("title"), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val line = n.optString("text").ifBlank { n.optJSONObject("user")?.optString("name") ?: "" }
+                            if (line.isNotBlank()) Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (n.optString("remarks").isNotBlank()) Text(n.optString("remarks"), style = MaterialTheme.typography.bodySmall)
+                            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                acts.forEachIndexed { i, a ->
+                                    val label = a.optString("label").ifBlank { if (i == 0) "Accept" else "Decline" }
+                                    if (i == 0) Button({ review(n, a.optInt("action")) }) { Text(label, maxLines = 1) } else OutlinedButton({ review(n, a.optInt("action")) }) { Text(label, maxLines = 1) }
+                                }
                             }
                         }
                     }
                 }
             }
-        }
-        if (job != null && (running || (job?.optInt("done") ?: 0) > 0)) item {
-            Seg(0, 1) {
-                TitleSub(if (running) "Joining" else "Joined", "${job?.optInt("done")} of ${job?.optInt("total")} · ${job?.optInt("ok")} joined · ${job?.optInt("failed")} failed")
-                if (running) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-            }
-        }
-        if (rank.isNotEmpty()) {
-            item { SectionTitle("To join · ${rank.size}") }
-            item {
-                Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton({ join(rank.filter { !it.optBoolean("full") }.map { it.optString("id") }, listOf(acct)) }, Modifier.weight(1f), enabled = !running) { Text("Join all", maxLines = 1) }
-                    OutlinedButton({ ask = "all" }, Modifier.weight(1f), enabled = !running) { Text("All accounts join all", maxLines = 1) }
+            if (job != null && (running || (job?.optInt("done") ?: 0) > 0)) item {
+                Seg(0, 1) {
+                    TitleSub(if (running) "Joining" else "Joined", "${job?.optInt("done")} of ${job?.optInt("total")} · ${job?.optInt("ok")} joined · ${job?.optInt("failed")} failed")
+                    if (running) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
                 }
             }
-            item { OutlinedTextField(qRank, { qRank = it }, Modifier.fillMaxWidth(), singleLine = true, leadingIcon = { Icon(Icons.Rounded.Search, null) }, placeholder = { Text("Search") }) }
-            items(shownRank.size) { k ->
-                val g = shownRank[k]
-                Seg(k, shownRank.size) {
-                    Text("#${g.optInt("rank")}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(40.dp))
+            items(shown.size) { k ->
+                val g = shown[k]
+                Seg(k, shown.size, { open(g.optString("id"), g.optString("name"), g.optString("image")) }) {
                     Avatar(g.optString("image"), g.optString("name"), 40.dp); Spacer(Modifier.width(12.dp))
-                    TitleSub(g.optString("name").ifBlank { g.optString("id") }, "${g.optInt("members")} members" + if (g.optBoolean("full")) " · full" else "")
-                    FilledTonalButton({ join(listOf(g.optString("id")), listOf(acct)) }, enabled = !running && !g.optBoolean("full"), contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Join") }
+                    TitleSub(g.optString("name").ifBlank { g.optString("id") })
                 }
             }
         }
-        item { SectionTitle("Your groups · ${joined.size}") }
-        item { OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, leadingIcon = { Icon(Icons.Rounded.Search, null) }, placeholder = { Text("Search") }) }
-        items(shown.size) { k ->
-            val g = shown[k]
-            Seg(k, shown.size, { open(g.optString("id"), g.optString("name")) }) {
-                Avatar(g.optString("image"), g.optString("name"), 40.dp); Spacer(Modifier.width(12.dp))
-                TitleSub(g.optString("name").ifBlank { g.optString("id") })
+        item { Spacer(Modifier.height(88.dp)) }
+    }
+
+    if (cfg) AlertDialog(
+        onDismissRequest = { cfg = false },
+        title = { Text("Chat settings") },
+        text = {
+            Column {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("Keep chats updated", Modifier.weight(1f)); Switch(sync, setSync) }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton({ exportFile.launch("kuku-chats.json") }, Modifier.weight(1f)) { Text("Export", maxLines = 1) }
+                    OutlinedButton({ importFile.launch(arrayOf("application/json", "text/plain", "*/*")) }, Modifier.weight(1f)) { Text("Import", maxLines = 1) }
+                }
+            }
+        },
+        confirmButton = { TextButton({ cfg = false }) { Text("Done") } },
+    )
+
+    // The plus button: find a group to join, or a person to open.
+    if (plus) ModalBottomSheet(onDismissRequest = closePlus, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                SegmentedButton(!people, { people = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Groups") }
+                SegmentedButton(people, { people = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("People") }
+            }
+            Spacer(Modifier.height(8.dp))
+            if (people) {
+                SearchField(qRank, { qRank = it }, {
+                    scope.launch { try { found = Api.get("/api/people/search?q=${Api.enc(qRank.trim())}&scope=all").arr("items") } catch (_: ApiError) { found = emptyList() } }
+                })
+                Spacer(Modifier.height(8.dp))
+                LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    items(found.size) { k ->
+                        val u = found[k]
+                        Seg(k, found.size, { closePlus(); openProfile(u.optString("id"), u.optString("name")) }) {
+                            Avatar(u.optString("image"), u.optString("name"), 40.dp); Spacer(Modifier.width(12.dp)); TitleSub(u.optString("name"))
+                        }
+                    }
+                }
+            } else {
+                OutlinedTextField(qRank, { qRank = it }, Modifier.fillMaxWidth(), singleLine = true, leadingIcon = { Icon(Icons.Rounded.Search, null) }, placeholder = { Text("Search groups") })
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton({ join(rank.filter { !it.optBoolean("full") }.map { it.optString("id") }, listOf(acct)) }, Modifier.weight(1f), enabled = !running && rank.isNotEmpty(), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Join all", maxLines = 1) }
+                    OutlinedButton({ ask = "all" }, Modifier.weight(1f), enabled = !running && rank.isNotEmpty(), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("All accounts join all", maxLines = 1) }
+                }
+                if (rank.isEmpty()) Text("Nothing left to join.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
+                LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    items(shownRank.size) { k ->
+                        val g = shownRank[k]
+                        Seg(k, shownRank.size) {
+                            Text("#${g.optInt("rank")}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(40.dp))
+                            Avatar(g.optString("image"), g.optString("name"), 40.dp); Spacer(Modifier.width(12.dp))
+                            TitleSub(g.optString("name").ifBlank { g.optString("id") }, "${g.optInt("members")} members" + if (g.optBoolean("full")) " · full" else "")
+                            FilledTonalButton({ join(listOf(g.optString("id")), listOf(acct)) }, enabled = !running && !g.optBoolean("full"), contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Join") }
+                        }
+                    }
+                }
             }
         }
-        item { SectionTitle("Saved chats") }
-        item { Seg(0, 2, { exportFile.launch("ryan-chats.json") }) { TitleSub("Export") } }
-        item { Seg(1, 2, { importFile.launch(arrayOf("application/json", "text/plain", "*/*")) }) { TitleSub("Import") } }
     }
     if (ask == "all") AlertDialog(
         onDismissRequest = { ask = "" },
@@ -224,7 +305,7 @@ private fun GroupListPage(email: String, choices: List<JSONObject>, onSwitch: ()
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ChatPage(id: String, name: String, email: String, choices: List<JSONObject>, onSwitch: () -> Unit, sync: Boolean, back: () -> Unit) {
+private fun ChatPage(id: String, name: String, image: String, email: String, choices: List<JSONObject>, onSwitch: () -> Unit, sync: Boolean, back: () -> Unit) {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     val key = "chat_${id}_$email"
@@ -322,6 +403,14 @@ private fun ChatPage(id: String, name: String, email: String, choices: List<JSON
         } catch (_: Exception) { playing = ""; toast(ctx, "Could not play it") }
     }
 
+    var mem by remember(id, email) { mutableStateOf(Local.get("mem_$id")?.arr("items") ?: emptyList()) }
+    LaunchedEffect(id, email) {
+        if (mem.isEmpty() || sync) try {
+            val d = Api.get("/api/groups/members?id=" + enc(id) + if (email.isNotBlank()) "&email=" + enc(email) else "")
+            if (d.arr("items").isNotEmpty()) { Local.put("mem_$id", d); mem = d.arr("items") }
+        } catch (_: ApiError) {}
+    }
+    val byId = remember(mem) { mem.associateBy { it.optString("id") } }
     val all = data?.arr("messages") ?: emptyList()
     val msgs = if (q.isBlank()) all else all.filter { it.optString("text").contains(q.trim(), true) }
     LaunchedEffect(msgs.size, q) { if (msgs.isNotEmpty() && q.isBlank()) list.scrollToItem(msgs.size - 1) }
@@ -331,7 +420,10 @@ private fun ChatPage(id: String, name: String, email: String, choices: List<JSON
             TopAppBar(
                 title = {
                     if (find) OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Search") })
-                    else Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge)
+                    else Row(verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(image, name, 36.dp); Spacer(Modifier.width(10.dp))
+                        Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                    }
                 },
                 navigationIcon = { IconButton({ if (find) { find = false; q = "" } else back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
                 actions = {
@@ -396,7 +488,12 @@ private fun ChatPage(id: String, name: String, email: String, choices: List<JSON
                         },
                     ) {
                         Column(Modifier.padding(12.dp, 8.dp)) {
-                            Text(m.optString("from").takeLast(6), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            val sender = byId[m.optString("from")]
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                val nm = sender?.optString("name").orEmpty().ifBlank { m.optString("from").takeLast(6) }
+                                Avatar(sender?.optString("image"), nm, 22.dp); Spacer(Modifier.width(6.dp))
+                                Text(nm, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                             if (m.optInt("type") == 5 && m.optString("media").isNotBlank()) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     IconButton({ play(m.optString("media")) }) { Icon(if (playing == m.optString("media")) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play") }

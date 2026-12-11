@@ -1197,7 +1197,7 @@ async function gbRefresh() {
 }
 function gbDraw() {
   if (!gb) return;
-  $('gbOn').checked = !!gb.enabled; $('gbOld').checked = !!gb.old;
+  $('gbOn').checked = !!gb.enabled; $('gbOld').checked = !!gb.old; $('gbOldOnly').checked = !!gb.oldOnly;
   document.querySelectorAll('#gbMode .seg').forEach((b) => b.classList.toggle('active', b.dataset.mode === (gb.mode || 'last')));
   const st = gb.stats || {};
   $('gbGrabbed').textContent = st.grabbed || 0; $('gbPoints').textContent = st.points || 0; $('gbMissed').textContent = st.missed || 0;
@@ -1253,7 +1253,7 @@ async function gbSave() {
   gbBusy = true;
   const accounts = [...$('gbAccts').querySelectorAll('input[data-kind=grab]:checked')].map((i) => i.dataset.email);
   const noWorker = [...$('gbAccts').querySelectorAll('input[data-kind=worker]:not(:checked)')].map((i) => i.dataset.email);
-  try { gb = Object.assign(gb || {}, await post('/api/grabber', { enabled: $('gbOn').checked, old: $('gbOld').checked, mode: (document.querySelector('#gbMode .seg.active') || {}).dataset?.mode || 'last', exclude: gbExclude(), accounts, noWorker })); }
+  try { gb = Object.assign(gb || {}, await post('/api/grabber', { enabled: $('gbOn').checked, old: $('gbOld').checked, oldOnly: $('gbOldOnly').checked, mode: (document.querySelector('#gbMode .seg.active') || {}).dataset?.mode || 'last', exclude: gbExclude(), accounts, noWorker })); }
   catch (e) { toast(e.message || 'Could not save'); }
   gbBusy = false; await gbRefresh();
 }
@@ -1263,6 +1263,7 @@ $('gbOn').onchange = async () => {
   gbSave();
 };
 $('gbOld').onchange = gbSave;
+$('gbOldOnly').onchange = gbSave;
 $('gbSkipSearch').oninput = () => { if (gb) gbSkipDraw(); };
 document.querySelectorAll('#gbMode .seg').forEach((b) => { b.onclick = () => { document.querySelectorAll('#gbMode .seg').forEach((x) => x.classList.toggle('active', x === b)); gbSave(); }; });
 $('gbSearch').oninput = () => { $('gbAccts').dataset.q = '#'; gbDraw(); };

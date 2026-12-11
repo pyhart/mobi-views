@@ -349,6 +349,13 @@ function usable(emails, includeGrabOnly) {
   return accounts.filter((a) => a.status === 'ok' && a.token && !mainLib.isMain(a.email) && (includeGrabOnly || !require('./grabber').isNoWorker(a.email)) && (!set || set.has(norm(a.email))));
 }
 
+// Every account (not the main one) with whether it is logged in right now, so lists never lose an account that is busy logging in.
+function everyone() {
+  syncPrimary();
+  const mainLib = require('./main');
+  return accounts.filter((x) => !mainLib.isMain(x.email)).map((x) => ({ email: x.email, nickname: x.nickname || '', ready: x.status === 'ok' && !!x.token }));
+}
+
 syncPrimary();
 
-module.exports = { exportText, editProfile, randomName, syncFromCloud, parseText, addMany, addCreated, remove, startLogin, stopLogin, summary, view, usable, classify };
+module.exports = { everyone, exportText, editProfile, randomName, syncFromCloud, parseText, addMany, addCreated, remove, startLogin, stopLogin, summary, view, usable, classify };

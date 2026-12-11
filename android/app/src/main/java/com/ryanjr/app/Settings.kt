@@ -47,7 +47,6 @@ private fun LazyListScope.gap() = item { Spacer(Modifier.height(16.dp)) }
 
 private val menu = listOf(
     Triple("grabber", "Grabber", Icons.Rounded.Inventory2),
-    Triple("groups", "Groups", Icons.Rounded.Forum),
     Triple("look", "Appearance and behaviour", Icons.Rounded.Palette),
     Triple("speed", "Performance", Icons.Rounded.Speed),
     Triple("follow", "Follow", Icons.Rounded.PersonAdd),
@@ -80,7 +79,6 @@ fun SettingsPage(id: String, back: () -> Unit) {
         "look" -> LookPage(back)
         "speed" -> SpeedPage(back)
         "grabber" -> GrabberPage(back)
-        "groups" -> GroupsPage(back)
         "follow" -> FollowSettingsPage(back)
         "proxies" -> ProxiesPage(back)
         "update" -> UpdatePage(back)
@@ -563,9 +561,9 @@ fun GrabberPage(back: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     suspend fun load() { try { g = Api.get("/api/grabber") } catch (_: ApiError) {} }
     LaunchedEffect(Unit) { while (true) { if (!busy) load(); delay(2000) } }
-    fun save(enabled: Boolean, old: Boolean, accounts: List<String>, noWorker: List<String>, mode: String = g?.optString("mode")?.ifBlank { "last" } ?: "last", exclude: List<String> = g?.strs("exclude") ?: emptyList()) = scope.launch {
+    fun save(enabled: Boolean, old: Boolean, accounts: List<String>, noWorker: List<String>, mode: String = g?.optString("mode")?.ifBlank { "last" } ?: "last", exclude: List<String> = g?.strs("exclude") ?: emptyList(), oldOnly: Boolean = g?.optBoolean("oldOnly") ?: false) = scope.launch {
         busy = true
-        try { g = Api.post("/api/grabber", obj("enabled" to enabled, "old" to old, "mode" to mode, "exclude" to JSONArray(exclude), "accounts" to JSONArray(accounts), "noWorker" to JSONArray(noWorker))) } catch (_: ApiError) {}
+        try { g = Api.post("/api/grabber", obj("enabled" to enabled, "old" to old, "oldOnly" to oldOnly, "mode" to mode, "exclude" to JSONArray(exclude), "accounts" to JSONArray(accounts), "noWorker" to JSONArray(noWorker))) } catch (_: ApiError) {}
         busy = false
     }
     var skipOpen by remember { mutableStateOf(false) }
@@ -606,8 +604,9 @@ fun GrabberPage(back: () -> Unit) {
         )
     }
     Screen("Grabber", back) {
-        item { SwitchRow(0, 2, "Grabber", enabled) { on -> if (on && chosen.isEmpty()) Unit else save(on, old, chosen, noW) } }
-        item { SwitchRow(1, 2, "Also take old boxes", old) { save(enabled, it, chosen, noW) } }
+        item { SwitchRow(0, 3, "Grabber", enabled) { on -> if (on && chosen.isEmpty()) Unit else save(on, old, chosen, noW) } }
+        item { SwitchRow(1, 3, "Also take old boxes", old) { save(enabled, it, chosen, noW) } }
+        item { SwitchRow(2, 3, "Only old boxes", d?.optBoolean("oldOnly") ?: false) { save(enabled, old, chosen, noW, oldOnly = it) } }
         item {
             val skip = d?.strs("exclude") ?: emptyList()
             Spacer(Modifier.height(8.dp))
