@@ -722,6 +722,18 @@ const server = http.createServer(async (req, res) => {
     }
 
     // The few app settings that should follow you (not the theme: that is per device).
+    if (url.pathname.startsWith('/api/groups')) {
+      const gp = require('./groups'); const p = url.pathname;
+      try {
+        if (p === '/api/groups' && req.method === 'GET') return json(res, 200, await gp.list(url.searchParams.get('email') || ''));
+        if (p === '/api/groups/join' && req.method === 'POST') { const b = await readBody(req); return json(res, 200, await gp.startJoin({ ids: b.ids, emails: b.emails })); }
+        if (p === '/api/groups/job' && req.method === 'GET') return json(res, 200, gp.jobStatus());
+        if (p === '/api/groups/chat' && req.method === 'GET') return json(res, 200, await gp.history(url.searchParams.get('id') || '', url.searchParams.get('email') || ''));
+        if (p === '/api/groups/notices' && req.method === 'GET') return json(res, 200, await gp.notices(url.searchParams.get('email') || ''));
+        if (p === '/api/groups/review' && req.method === 'POST') { const b = await readBody(req); return json(res, 200, await gp.review(b.conv, b.id, b.action, b.email)); }
+        if (p === '/api/groups/send' && req.method === 'POST') { const b = await readBody(req); return json(res, 200, await gp.send(b.id, b.text, b.email)); }
+      } catch (e) { return json(res, 400, { error: e.message }); }
+    }
     if (url.pathname === '/api/grabber' && (req.method === 'GET' || req.method === 'POST')) {
       const g = require('./grabber');
       if (req.method === 'POST') g.setConfig(await readBody(req));
@@ -1340,13 +1352,16 @@ function resumeBulkJob() {
 server.listen(PORT, '0.0.0.0', () => {
   try {
     const g = require('./grabber');
-    g.setAccountProvider((emails) => {
-      const set = new Set((emails || []).map((e) => String(e).toLowerCase()));
+    const acctsFor = (emails) => {
+      const all = emails === 'all' || !emails;
+      const set = new Set((all ? [] : emails).map((e) => String(e).toLowerCase()));
       const out = []; const mn = mainLib.stored();
-      if (mn && set.has(String(mn.email).toLowerCase())) out.push({ email: mn.email, token: mn.token, device: mn.device, password: mn.password, nickname: mn.nickname });
-      accountsLib.usable(null, true).forEach((x) => { if (set.has(String(x.email).toLowerCase())) out.push({ email: x.email, token: x.token, device: x.device, password: x.password, nickname: x.nickname }); });
+      if (mn && (all || set.has(String(mn.email).toLowerCase()))) out.push({ email: mn.email, token: mn.token, device: mn.device, password: mn.password, nickname: mn.nickname, main: true });
+      accountsLib.usable(null, true).forEach((x) => { if (all || set.has(String(x.email).toLowerCase())) out.push({ email: x.email, token: x.token, device: x.device, password: x.password, nickname: x.nickname }); });
       return out;
-    });
+    };
+    g.setAccountProvider(acctsFor);
+    require('./groups').setAccountProvider(acctsFor);
     g.boot();
   } catch (e) { console.error('grabber:', e.message); }
   setTimeout(resumeBulkJob, 8000);

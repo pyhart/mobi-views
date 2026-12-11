@@ -47,6 +47,7 @@ private fun LazyListScope.gap() = item { Spacer(Modifier.height(16.dp)) }
 
 private val menu = listOf(
     Triple("grabber", "Grabber", Icons.Rounded.Inventory2),
+    Triple("groups", "Groups", Icons.Rounded.Forum),
     Triple("look", "Appearance and behaviour", Icons.Rounded.Palette),
     Triple("speed", "Performance", Icons.Rounded.Speed),
     Triple("follow", "Follow", Icons.Rounded.PersonAdd),
@@ -78,6 +79,7 @@ fun SettingsPage(id: String, back: () -> Unit) {
         "look" -> LookPage(back)
         "speed" -> SpeedPage(back)
         "grabber" -> GrabberPage(back)
+        "groups" -> GroupsPage(back)
         "follow" -> FollowSettingsPage(back)
         "proxies" -> ProxiesPage(back)
         "license" -> LicensePage(back)
