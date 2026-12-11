@@ -1,4 +1,4 @@
-// License gate. The key is checked against MongoDB (the same `licenses` collection jules-api/jules-admin use),
+// License gate. The key is checked against MongoDB (the `licenses` collection),
 // locked to this computer (HWID) on first use, and re-checked every few minutes so a revoked key stops working.
 // Only licenses with product "mobi-views" open this app. Your other licenses are never read for access.
 const fs = require('fs');

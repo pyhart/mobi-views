@@ -748,7 +748,7 @@ const server = http.createServer(async (req, res) => {
       const g = require('./grabber');
       if (req.method === 'POST') g.setConfig(await readBody(req));
       const mn = mainLib.stored();
-      const choices = (mn ? [{ email: mn.email, nickname: mn.nickname || '', main: true }] : []).concat(accountsLib.everyone());
+      const choices = (mn ? [{ email: mn.email, uid: String(mn.uid || ''), nickname: mn.nickname || '', main: true }] : []).concat(accountsLib.everyone());
       return json(res, 200, { ...g.status(), choices });
     }
     // Groups the skip list can pick from: the groups joined by the accounts that grab (the same accounts that read the live feed).

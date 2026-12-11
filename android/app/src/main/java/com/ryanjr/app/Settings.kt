@@ -52,7 +52,6 @@ private val menu = listOf(
     Triple("follow", "Follow", Icons.Rounded.PersonAdd),
     Triple("proxies", "Proxies", Icons.Rounded.VpnLock),
     Triple("update", "Update", Icons.Rounded.SystemUpdate),
-    Triple("license", "License", Icons.Rounded.Key),
     Triple("newacct", "New accounts", Icons.Rounded.PersonAdd),
     Triple("kuku", "Mailbox account (kuku)", Icons.Rounded.Mail),
     Triple("login", "App login", Icons.Rounded.Lock),
@@ -82,7 +81,6 @@ fun SettingsPage(id: String, back: () -> Unit) {
         "follow" -> FollowSettingsPage(back)
         "proxies" -> ProxiesPage(back)
         "update" -> UpdatePage(back)
-        "license" -> LicensePage(back)
         "newacct" -> NewAcctPage(back)
         "kuku" -> KukuPage(back)
         "login" -> LoginPage(back)
@@ -217,39 +215,6 @@ fun ProxiesPage(back: () -> Unit) {
                 Icon(if (r.optBoolean("ok")) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline, null, tint = if (r.optBoolean("ok")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                 Spacer(Modifier.width(12.dp))
                 TitleSub(r.optString("proxy"), if (r.optBoolean("ok")) "${if (r.optInt("passed") > 0) "${r.optInt("passed")}/3 · " else ""}${r.optString("proto", "ok")} · ${r.optInt("ms")}ms" else r.optString("error", "failed"))
-            }
-        }
-    }
-}
-
-@Composable
-fun LicensePage(back: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    val ctx = LocalContext.current
-    var lic by remember { mutableStateOf(JSONObject()) }
-    var key by remember { mutableStateOf("") }
-    var off by remember { mutableStateOf(false) }
-    fun load() = scope.launch {
-        try { lic = Api.get("/api/license") } catch (_: ApiError) {}
-        try { key = Api.get("/api/license/key").optString("key") } catch (_: ApiError) {}
-    }
-    LaunchedEffect(Unit) { load() }
-    if (off) Confirm("Remove the license from this computer?", { off = false; scope.launch { try { Api.post("/api/license/deactivate"); load() } catch (e: ApiError) { toast(ctx, e.message ?: "") } } }, { off = false })
-    val valid = lic.optBoolean("valid")
-    val df = remember { DateFormat.getDateInstance() }
-    Screen("License", back) {
-        item { IconRow(0, 5, Icons.Rounded.VerifiedUser, "Status", if (valid) (if (lic.optBoolean("offline")) "Valid (offline)" else "Valid") else "Not active") }
-        item { IconRow(1, 5, Icons.Rounded.Person, "Owner", lic.optString("owner").ifBlank { "-" }) }
-        item { IconRow(2, 5, Icons.Rounded.Star, "Plan", if (valid) (if (lic.optString("type") == "timer") "Timed" else "Standard") else "-") }
-        item { IconRow(3, 5, Icons.Rounded.Event, "Expires", if (valid) (if (lic.optLong("expiresAt") > 0) df.format(Date(lic.optLong("expiresAt"))) else "Lifetime") else "-") }
-        item { IconRow(4, 5, Icons.Rounded.Computer, "This computer", lic.optString("device").ifBlank { "-" }) }
-        item {
-            Spacer(Modifier.height(16.dp))
-            OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("License key") })
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Button({ scope.launch { try { Api.post("/api/license/activate", obj("key" to key.trim())); load() } catch (e: ApiError) { toast(ctx, e.message ?: "") } } }, Modifier.weight(1f)) { Text("Save key", maxLines = 1) }
-                OutlinedButton({ off = true }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Remove", maxLines = 1) }
             }
         }
     }
@@ -660,56 +625,43 @@ fun GrabberPage(back: () -> Unit) {
         )
     }
     Screen("Grabber", back) {
-        item { SwitchRow(0, 3, "Grabber", enabled) { on -> if (on && chosen.isEmpty()) Unit else save(on, old, chosen, noW) } }
-        item { SwitchRow(1, 3, "Also take old boxes", old) { save(enabled, it, chosen, noW) } }
-        item { SwitchRow(2, 3, "Only old boxes", d?.optBoolean("oldOnly") ?: false) { save(enabled, old, chosen, noW, oldOnly = it) } }
         item {
-            Spacer(Modifier.height(8.dp))
-            SwitchRow(0, 2, "Safe mode", safe?.optBoolean("on") ?: false) { saveSafe(obj("on" to it)) }
-            Seg(1, 2, { safeOpen = true }) {
-                TitleSub("Safe mode settings")
-                Text(if (safe != null) "${safe.optInt("maxBoxes")} boxes/day" else "", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val ms = st?.optInt("lastMs") ?: 0
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                StatTile("Grabbed", "${st?.optInt("grabbed") ?: 0}", Modifier.weight(1f))
+                StatTile("Points", "${st?.optInt("points") ?: 0}", Modifier.weight(1f))
+                StatTile("Missed", "${st?.optInt("missed") ?: 0}", Modifier.weight(1f))
+                StatTile("Speed", if (ms > 0) "$ms ms" else "-", Modifier.weight(1f))
             }
         }
+        item { SwitchRow(0, 2, "Grabber", enabled) { on -> if (on && chosen.isEmpty()) Unit else save(on, old, chosen, noW) } }
         item {
-            val skip = d?.strs("exclude") ?: emptyList()
-            Spacer(Modifier.height(8.dp))
-            Seg(0, 1, { skipOpen = true }) { TitleSub("Skip groups"); Text("${skip.size}", style = MaterialTheme.typography.titleMedium) }
+            val safeOn = safe?.optBoolean("on") ?: false
+            Seg(1, 2, { safeOpen = true }) {
+                TitleSub("Safe mode", if (safe != null) "${safe.optInt("maxBoxes")} boxes a day" else "")
+                Switch(safeOn, { saveSafe(obj("on" to it)) })
+            }
         }
         item {
             val mode = d?.optString("mode")?.ifBlank { "last" } ?: "last"
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("last" to "Last", "first" to "First", "middle" to "Middle", "random" to "Random").forEach { (k, label) ->
-                    if (mode == k) Button({}, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text(label, maxLines = 1) }
-                    else FilledTonalButton({ save(enabled, old, chosen, noW, k) }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text(label, maxLines = 1) }
-                }
-            }
-        }
-        item {
+            val oldNow = d?.optBoolean("oldOnly") == true
+            val oldSel = if (oldNow) "only" else if (old) "also" else "off"
             val sc = d?.optString("scope")?.ifBlank { "all" } ?: "all"
             val only = d?.strs("only") ?: emptyList()
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("all" to "All groups", "joined" to "Joined", "only" to "Chosen").forEach { (k, label) ->
-                    if (sc == k) Button({}, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text(label, maxLines = 1) }
-                    else FilledTonalButton({ saveScope(k, only) }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text(label, maxLines = 1) }
+            val skip = d?.strs("exclude") ?: emptyList()
+            @Composable fun choice(title: String, opts: List<Pair<String, String>>, cur: String, set: (String) -> Unit) {
+                Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp))
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    opts.forEachIndexed { i, (k, label) -> SegmentedButton(cur == k, { set(k) }, SegmentedButtonDefaults.itemShape(i, opts.size)) { Text(label, maxLines = 1, style = MaterialTheme.typography.labelMedium) } }
                 }
             }
-            if (sc == "only") {
-                Spacer(Modifier.height(8.dp))
-                Seg(0, 1, { onlyOpen = true }) { TitleSub("Chosen groups"); Text("${only.size}", style = MaterialTheme.typography.titleMedium) }
-            }
-        }
-        item {
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatTile("Grabbed", "${st?.optInt("grabbed") ?: 0}", Modifier.weight(1f))
-                StatTile("Points", "${st?.optInt("points") ?: 0}", Modifier.weight(1f))
-            }
-        }
-        item {
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatTile("Missed", "${st?.optInt("missed") ?: 0}", Modifier.weight(1f))
-                val ms = st?.optInt("lastMs") ?: 0
-                StatTile("Speed", if (ms > 0) "$ms ms" else "-", Modifier.weight(1f))
+            choice("Take", listOf("last" to "Last", "first" to "First", "middle" to "Middle", "random" to "Random"), mode) { save(enabled, old, chosen, noW, it) }
+            choice("From", listOf("all" to "All", "joined" to "Joined", "only" to "Chosen"), sc) { saveScope(it, only) }
+            choice("Old boxes", listOf("off" to "Off", "also" to "Also", "only" to "Only old"), oldSel) { k -> save(enabled, k == "also", chosen, noW, oldOnly = k == "only") }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton({ skipOpen = true }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Skip groups · ${skip.size}", maxLines = 1) }
+                if (sc == "only") OutlinedButton({ onlyOpen = true }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Chosen · ${only.size}", maxLines = 1) }
             }
         }
         item { SectionTitle(if (enabled) (if (d?.optBoolean("running") == true) "Accounts · running" else "Accounts · starting") else "Accounts") }
@@ -738,7 +690,7 @@ fun GrabberPage(back: () -> Unit) {
         }
         item { SectionTitle("Activity") }
         val log = d?.arr("log") ?: emptyList()
-        items(log.size.coerceAtMost(25)) { k ->
+        items(log.size.coerceAtMost(12)) { k ->
             val e = log[k]
             val t = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(e.optLong("at")))
             val txt = when {
@@ -747,7 +699,7 @@ fun GrabberPage(back: () -> Unit) {
                 e.optBoolean("missed") -> "Missed · ${e.optString("why")}"
                 else -> "Failed · ${e.optString("msg").ifBlank { e.optString("why") }}"
             }
-            Seg(k, log.size.coerceAtMost(25)) { TitleSub(txt, t) }
+            Seg(k, log.size.coerceAtMost(12)) { TitleSub(txt, t) }
         }
     }
 }

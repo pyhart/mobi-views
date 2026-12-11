@@ -353,7 +353,7 @@ function usable(emails, includeGrabOnly) {
 function everyone() {
   syncPrimary();
   const mainLib = require('./main');
-  return accounts.filter((x) => !mainLib.isMain(x.email)).map((x) => ({ email: x.email, nickname: x.nickname || '', ready: x.status === 'ok' && !!x.token }));
+  return accounts.filter((x) => !mainLib.isMain(x.email)).map((x) => ({ email: x.email, uid: String(x.uid || ''), nickname: x.nickname || '', ready: x.status === 'ok' && !!x.token }));
 }
 
 syncPrimary();

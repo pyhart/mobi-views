@@ -5,6 +5,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -60,12 +63,12 @@ fun Root() {
     val route = entry?.destination?.route ?: "dashboard"
     LaunchedEffect(Unit) { Prefs.sync(); Me.refresh() }
     UpdatePrompt()
-    val isTab = tabs.any { it.route == route }
+    val isTab = tabs.any { it.route == route } && !ChatState.open
     CompositionLocalProvider(LocalOpenProfile provides { nav.navigate("me") }) {
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            if (isTab) NavigationBar(containerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.82f)) {
+            AnimatedVisibility(isTab, enter = slideInVertically(tween(260)) { it } + fadeIn(tween(220)), exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(160))) { NavigationBar(containerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.82f)) {
                 tabs.forEach { t ->
                     NavigationBarItem(
                         selected = route == t.route, label = { Text(t.label, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
@@ -73,7 +76,7 @@ fun Root() {
                         onClick = { nav.navigate(t.route) { popUpTo("dashboard") { saveState = true }; launchSingleTop = true; restoreState = true } },
                     )
                 }
-            }
+            } }
         },
     ) { pad ->
         CompositionLocalProvider(LocalBottomInset provides pad.calculateBottomPadding()) { NavHost(

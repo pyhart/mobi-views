@@ -3,6 +3,8 @@ package com.ryanjr.app
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
@@ -65,6 +67,9 @@ private object Local {
 
 private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
+/** True while a chat is open: the bottom tab bar is hidden then. */
+object ChatState { var open by mutableStateOf(false) }
+
 /** The Chats tab: private chats, joined groups, a plus button to find and join, and the group page when one is opened. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,6 +87,8 @@ fun GroupsPage(openProfile: (String, String) -> Unit) {
         try { val g = Api.get("/api/grabber"); Local.put("choices", JSONObject().put("choices", g.optJSONArray("choices") ?: JSONArray())); choices = g.arr("choices") } catch (_: ApiError) {}
     }
     val c = chat
+    SideEffect { ChatState.open = c != null }
+    DisposableEffect(Unit) { onDispose { ChatState.open = false } }
     Box(Modifier.fillMaxSize()) {
         if (c != null) {
             BackHandler { chat = null }
@@ -412,6 +419,7 @@ private fun ChatPage(id: String, name: String, image: String, email: String, cho
         } catch (_: ApiError) {}
     }
     val byId = remember(mem) { mem.associateBy { it.optString("id") } }
+    val ownUid = (choices.firstOrNull { it.optString("email").equals(email, true) } ?: choices.firstOrNull())?.optString("uid").orEmpty()
     val all = data?.arr("messages") ?: emptyList()
     val msgs = if (q.isBlank()) all else all.filter { it.optString("text").contains(q.trim(), true) }
     LaunchedEffect(msgs.size, q) { if (msgs.isNotEmpty() && q.isBlank()) list.scrollToItem(msgs.size - 1) }
@@ -434,9 +442,12 @@ private fun ChatPage(id: String, name: String, image: String, email: String, cho
             )
         },
         bottomBar = {
-            Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 10.dp, vertical = 8.dp).animateContentSize(),
+                shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f), tonalElevation = 0.dp, shadowElevation = 6.dp,
+            ) { Column(Modifier.fillMaxWidth()) {
                 val r = replyTo
-                if (r != null) Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 6.dp), shape = RoundedCornerShape(16.dp)) {
+                if (r != null) Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.8f), modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(top = 8.dp), shape = RoundedCornerShape(18.dp)) {
                     Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
                             Text("Reply", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
@@ -449,9 +460,10 @@ private fun ChatPage(id: String, name: String, image: String, email: String, cho
                     IconButton({ stopRecorder(); file.delete() }) { Icon(Icons.Rounded.Close, "Cancel") }
                     Text("Recording  %d:%02d".format(secs / 60, secs % 60), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
                     FilledIconButton({ sendVoice() }) { Icon(Icons.AutoMirrored.Rounded.Send, "Send voice") }
-                } else Row(Modifier.fillMaxWidth().padding(12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                } else Row(Modifier.fillMaxWidth().padding(6.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton({ pick.launch("image/*") }) { Icon(Icons.Rounded.AttachFile, "Picture") }
-                    OutlinedTextField(text, { text = it }, Modifier.weight(1f), singleLine = true, shape = RoundedCornerShape(24.dp), placeholder = { Text("Message") })
+                    OutlinedTextField(text, { text = it }, Modifier.weight(1f), singleLine = true, shape = RoundedCornerShape(24.dp), placeholder = { Text("Message") },
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent))
                     Spacer(Modifier.width(8.dp))
                     if (text.isBlank()) FilledTonalIconButton({
                         if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) startRecorder()
@@ -469,19 +481,20 @@ private fun ChatPage(id: String, name: String, image: String, email: String, cho
                         }
                     }) { Icon(Icons.AutoMirrored.Rounded.Send, "Send") }
                 }
-            }
+            } }
         },
     ) { pad ->
-        LazyColumn(Modifier.fillMaxSize().padding(pad), state = list, contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        LazyColumn(Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()), state = list, contentPadding = PaddingValues(12.dp, 12.dp, 12.dp, 12.dp + pad.calculateBottomPadding()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(msgs.size) { k ->
                 val m = msgs[k]
+                val mine = ownUid.isNotBlank() && m.optString("from") == ownUid
                 var drag by remember { mutableFloatStateOf(0f) }
                 val shift by animateFloatAsState(drag, label = "swipe")
                 Box(Modifier.fillMaxWidth()) {
                     if (shift > 24f) Icon(Icons.AutoMirrored.Rounded.Reply, null, Modifier.align(Alignment.CenterStart).padding(start = 6.dp), tint = MaterialTheme.colorScheme.primary)
                     Surface(
-                        shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.offset { IntOffset(shift.roundToInt(), 0) }.pointerInput(Unit) {
+                        shape = RoundedCornerShape(18.dp), color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.align(if (mine) Alignment.CenterEnd else Alignment.CenterStart).widthIn(max = 300.dp).offset { IntOffset(shift.roundToInt(), 0) }.pointerInput(Unit) {
                             detectHorizontalDragGestures(
                                 onDragEnd = { if (drag > 110f) replyTo = m; drag = 0f },
                                 onDragCancel = { drag = 0f },
@@ -490,7 +503,7 @@ private fun ChatPage(id: String, name: String, image: String, email: String, cho
                     ) {
                         Column(Modifier.padding(12.dp, 8.dp)) {
                             val sender = byId[m.optString("from")]
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (!mine) Row(verticalAlignment = Alignment.CenterVertically) {
                                 val nm = sender?.optString("name").orEmpty().ifBlank { m.optString("from").takeLast(6) }
                                 Avatar(sender?.optString("image"), nm, 22.dp); Spacer(Modifier.width(6.dp))
                                 Text(nm, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)

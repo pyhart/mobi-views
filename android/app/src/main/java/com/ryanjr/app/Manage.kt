@@ -1,5 +1,6 @@
 package com.ryanjr.app
 
+import androidx.activity.compose.BackHandler
 import android.net.Uri
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -239,6 +240,7 @@ fun MeScreen(back: () -> Unit, openList: (String) -> Unit = {}) {
     var token by remember { mutableStateOf("") }
     var loginDlg by remember { mutableStateOf(false) }
     var sessDlg by remember { mutableStateOf(false) }
+    var editOpen by remember { mutableStateOf(false) }
     var nameDlg by remember { mutableStateOf(false) }
     var outAsk by remember { mutableStateOf(false) }
     var sessOut by remember { mutableStateOf(false) }
@@ -279,6 +281,23 @@ fun MeScreen(back: () -> Unit, openList: (String) -> Unit = {}) {
     val m = main
     val has = m?.optBoolean("has") == true
     val sIn = Me.signedIn
+    BackHandler(editOpen) { editOpen = false }
+    if (editOpen) Screen("Edit profile", { editOpen = false }) {
+        if (has) {
+            item {
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(m!!.optString("image"), m.optString("nickname").ifBlank { "?" }, 64.dp)
+                    Spacer(Modifier.width(14.dp))
+                    Column { Text(m.optString("nickname").ifBlank { m.optString("email") }, style = MaterialTheme.typography.titleMedium); Text(m.optString("email"), style = MaterialTheme.typography.bodySmall) }
+                }
+            }
+            item { IconRow(0, 5, Icons.Rounded.Edit, "Name") { nameDlg = true } }
+            item { IconRow(1, 5, Icons.Rounded.Image, "Picture") { pick.launch("image/*") } }
+            item { IconRow(2, 5, Icons.Rounded.Refresh, "Reload group members") { scope.launch { try { Api.post("/api/people/members/refresh"); toast(ctx, "Reading group members") } catch (_: ApiError) {} } } }
+            item { IconRow(3, 5, Icons.Rounded.SwapHoriz, "Switch account") { loginDlg = true } }
+            item { IconRow(4, 5, Icons.Rounded.Logout, "Log out of the main account", tint = MaterialTheme.colorScheme.error) { outAsk = true } }
+        } else item { IconRow(0, 1, Icons.Rounded.Login, "Log in a main account") { loginDlg = true } }
+    } else {
     Screen("Profile", back) {
         item {
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -303,25 +322,8 @@ fun MeScreen(back: () -> Unit, openList: (String) -> Unit = {}) {
             item { IconRow(2, 4, Icons.Rounded.Refresh, "Refresh") { load() } }
             item { IconRow(3, 4, Icons.Rounded.Logout, "Sign out", tint = MaterialTheme.colorScheme.error) { sessOut = true } }
         } else item { IconRow(0, 1, Icons.Rounded.Login, "Sign in") { sessDlg = true } }
-        item { SectionTitle("Main account") }
-        if (has) {
-            item {
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(m!!.optString("image"), m.optString("nickname").ifBlank { "?" }, 48.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column { Text(m.optString("nickname").ifBlank { m.optString("email") }, style = MaterialTheme.typography.titleMedium); Text(m.optString("email"), style = MaterialTheme.typography.bodySmall) }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatTile("Followers", fmt(m.optLong("followers")), Modifier.weight(1f)); StatTile("Following", fmt(m.optLong("following")), Modifier.weight(1f)); StatTile("In groups", fmt(people), Modifier.weight(1f))
-                }
-                Spacer(Modifier.height(12.dp))
-            }
-            item { IconRow(0, 5, Icons.Rounded.Refresh, "Reload group members") { scope.launch { try { Api.post("/api/people/members/refresh"); toast(ctx, "Reading group members") } catch (_: ApiError) {} } } }
-            item { IconRow(1, 5, Icons.Rounded.Edit, "Name") { nameDlg = true } }
-            item { IconRow(2, 5, Icons.Rounded.Image, "Picture") { pick.launch("image/*") } }
-            item { IconRow(3, 5, Icons.Rounded.SwapHoriz, "Switch account") { loginDlg = true } }
-            item { IconRow(4, 5, Icons.Rounded.Logout, "Log out of the main account", tint = MaterialTheme.colorScheme.error) { outAsk = true } }
-        } else item { IconRow(0, 1, Icons.Rounded.Login, "Log in a main account") { loginDlg = true } }
+        if (sIn) item { IconRow(0, 1, Icons.Rounded.Edit, "Edit profile") { editOpen = true } }
+    }
     }
 }
 
