@@ -1,4 +1,4 @@
-/* Ryan Jr logo: the head is one picture, the two eyes are separate pieces.
+/* KUKU logo: the head is one picture, the two eyes are separate pieces.
    The eyes follow the cursor (or your finger), the head leans a little after them,
    it blinks now and then, and when nobody is moving it glances around by itself. */
 (function () {
@@ -36,7 +36,7 @@
 
   function make(host) {
     const c = document.createElement('canvas');
-    c.width = W / 2; c.height = H / 2; c.className = 'ryan'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Ryan Jr');
+    c.width = W / 2; c.height = H / 2; c.className = 'ryan'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'KUKU');
     host.textContent = ''; host.appendChild(c);
     const L = { c, ctx: c.getContext('2d'), gx: 0, gy: 0, tx: 0, ty: 0, hx: 0, hy: 0, blink: 0, blinkAt: 0, nextBlink: performance.now() + 1500 + Math.random() * 2500, nextLook: 0, look: null };
     logos.push(L); draw(L); return L;

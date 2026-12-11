@@ -54,6 +54,7 @@ fun Root() {
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route ?: "dashboard"
     LaunchedEffect(Unit) { Prefs.sync(); Me.refresh() }
+    UpdatePrompt()
     val isTab = tabs.any { it.route == route }
     CompositionLocalProvider(LocalOpenProfile provides { nav.navigate("me") }) {
     Scaffold(
@@ -103,7 +104,7 @@ fun Login() {
     var err by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Ryan Jr", style = MaterialTheme.typography.displaySmall)
+        Text("KUKU", style = MaterialTheme.typography.displaySmall)
         Spacer(Modifier.height(24.dp))
         OutlinedTextField(server, { server = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Server") })
         Spacer(Modifier.height(8.dp))

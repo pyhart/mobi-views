@@ -14,9 +14,25 @@ android {
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
     }
-    buildTypes {
-        release { isMinifyEnabled = false }
+    // The permanent release key. Its path and passwords come from the environment (GitHub secrets in CI, the ryanjr-signing folder on a PC).
+    val keystorePath = System.getenv("RYANJR_KEYSTORE")
+    if (keystorePath != null && file(keystorePath).exists()) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("RYANJR_STORE_PASSWORD")
+                keyAlias = System.getenv("RYANJR_KEY_ALIAS") ?: "ryanjr"
+                keyPassword = System.getenv("RYANJR_KEY_PASSWORD")
+            }
+        }
     }
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfigs.findByName("release")?.let { signingConfig = it }
+        }
+    }
+    lint { checkReleaseBuilds = false }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

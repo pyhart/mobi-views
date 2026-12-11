@@ -1,4 +1,4 @@
-# Ryan Jr (mobi-views)
+# KUKU (mobi-views)
 
 A small web app that sends views and likes to a Mobi book, from a clean page in your browser. You search a book, pick how many views, press Start, and watch the progress ring fill up.
 
@@ -147,6 +147,37 @@ Only people the admin has added. The first login ever made on the app is the adm
 
 Everyone shares the same Mobi accounts, history and license on that app. A user is just another door into the same room.
 
+## Gift box grabber
+
+The **Grabber** tab (website and Android: Settings > Grabber) takes Mobi gift boxes for you. Box ids go up one by one across the whole app, so it follows the newest id and opens a box the moment its chosen slot is free. No group is needed to open a box.
+
+- **Which slot:** Last, First, Middle or Random (a new random slot for every box). Last is the fastest. First and Random can look less suspicious.
+- **Which accounts:** each account has two switches. **Grab** lets it take boxes. **Worker** lets it do views, likes and follows. The main account only has Grab.
+- **Old boxes:** an optional pass that also takes older boxes that still have free slots.
+- **Skip groups:** pick groups whose boxes it must leave alone. Mobi does not say which group a box is from, so the grabber reads it from the live message feed. It only knows groups that a grabber account has joined. A box from any other group is taken. With skip groups on, First and Random wait up to 0.45 seconds on boxes from groups it cannot see.
+- Typical speed is 230 to 260 ms after it sees the slot. Settings are saved in `.grabber.json`.
+
+## Groups and chats
+
+On Android, the **Chats** tab lists your groups and the full ranking of 100 groups with member counts.
+
+- Join one group, or all of them, with one account or with every account.
+- Chats are saved on the phone, not on the computer. The phone only loads new messages while **Keep chats updated** is on.
+- Messages come from Mobi's live message feed (`syncMessage` with no group, moved forward with `min_id`). The first load reads the last day (about 12 seconds), then a refresh takes about 0.1 seconds.
+- Send text, quoted replies, voice notes and pictures. Swipe a message to the right to reply.
+- Switch the account from the avatar at the top right, like on YouTube.
+- Search groups and chats, and export or import your saved chats as a file.
+- Accept or decline group invites and join requests.
+- Private chats are not built. The live feed had none for the test account, so there was nothing to test against.
+
+## The Android app (KUKU)
+
+The app lives in `android/` and GitHub Actions builds it. The latest build is on the `android-latest` release. It has five tabs: Books (views and likes in one place, with a People search for follow), Chats, Accounts, History and Settings.
+
+**Signed builds and updates.** Builds are signed with one permanent key so each build can update the one before it. The key is not in this repo. It lives in a separate backup folder (`ryanjr-signing`) with a `HANDOFF.md` that explains everything. The build reads four GitHub secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`. Without them it builds a debug APK that cannot update.
+
+**Update inside the app.** On start, at most once every 6 hours, the app asks the server for the newest build. If there is one, it offers an update, saves `KUKU.apk` in Downloads and opens the Android installer. Android always asks for one tap. You can also use Settings > Update. The repo is private, so the server (`appupdate.js`) reads the release for the phone. It uses `GH_TOKEN`, a `.github-token` file, or the GitHub login git already stores on that computer.
+
 ## Install it as an app (PWA)
 
 The page can be installed like a normal app, with its own icon and no browser bar.
@@ -169,6 +200,7 @@ One catch: browsers only allow installing on `localhost` or an `https` address. 
 The tabs at the top (or the bottom bar on a phone):
 
 - **Dashboard**: the page above.
+- **Grabber**: takes gift boxes (see above).
 - **History**: every view run and every like run. Each book shows once with its totals. Tap a book to see all of its runs, newest first.
 - **Likes**: search a book and like it from every worker in one tap.
 - **Accounts**: switch between Create, Add and Workers. Press **Edit** on a worker to change its name and picture on Mobi, or **Remove** to drop it from the list.
@@ -270,6 +302,10 @@ node cli.js --episode 884700 --views 100 --processes 20
 | `runner.js` | Splits a run across your CPU cores |
 | `worker.js` | Does the actual requests: retries and auto speed |
 | `cli.js` | The terminal version |
+| `grabber.js` | The gift box grabber: follows new box ids, picks the slot, skips chosen groups |
+| `groups.js` | Groups and chats: ranking, joining, live message feed, sending text, voice and pictures |
+| `appupdate.js` | Gives the Android app the newest signed build from the private release |
+| `android/` | The Android app (KUKU), built by GitHub Actions |
 | `remove.js` | `npm run remove`: takes the app off this computer, leaves the database alone |
 | `online.js` | `npm run online`: starts the app, turns the relay on, opens the page |
 | `relay.js` | Keeps this computer reachable from the website (outbound only) |

@@ -58,7 +58,7 @@ object Notifier {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("done", "Finished", NotificationManager.IMPORTANCE_DEFAULT))
         nm.notify(text.hashCode(), NotificationCompat.Builder(ctx, "done").setSmallIcon(android.R.drawable.stat_notify_more)
-            .setContentTitle("Ryan Jr").setContentText(text).setAutoCancel(true).build())
+            .setContentTitle("KUKU").setContentText(text).setAutoCancel(true).build())
     }
 }
 

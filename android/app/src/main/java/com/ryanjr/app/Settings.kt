@@ -52,6 +52,7 @@ private val menu = listOf(
     Triple("speed", "Performance", Icons.Rounded.Speed),
     Triple("follow", "Follow", Icons.Rounded.PersonAdd),
     Triple("proxies", "Proxies", Icons.Rounded.VpnLock),
+    Triple("update", "Update", Icons.Rounded.SystemUpdate),
     Triple("license", "License", Icons.Rounded.Key),
     Triple("newacct", "New accounts", Icons.Rounded.PersonAdd),
     Triple("kuku", "Mailbox account (kuku)", Icons.Rounded.Mail),
@@ -82,6 +83,7 @@ fun SettingsPage(id: String, back: () -> Unit) {
         "groups" -> GroupsPage(back)
         "follow" -> FollowSettingsPage(back)
         "proxies" -> ProxiesPage(back)
+        "update" -> UpdatePage(back)
         "license" -> LicensePage(back)
         "newacct" -> NewAcctPage(back)
         "kuku" -> KukuPage(back)

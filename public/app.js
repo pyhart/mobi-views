@@ -854,13 +854,13 @@ function renderState(s) {
 
   renderWorkers(s);
 
-  if (s.running) document.title = `${pct}% · Ryan Jr`;
+  if (s.running) document.title = `${pct}% · KUKU`;
   if (wasRunning && !s.running) {
-    document.title = 'Ryan Jr';
+    document.title = 'KUKU';
     const msg = s.fail ? `Finished: ${fmt(s.ok)} delivered, ${fmt(s.fail)} failed` : `Finished: all ${fmt(s.ok)} views delivered`;
     toast(msg, 5000);
     if (settings.notify && 'Notification' in window && Notification.permission === 'granted' && document.hidden) {
-      new Notification('Ryan Jr', { body: msg, icon: '/assets/logo-192.png' });
+      new Notification('KUKU', { body: msg, icon: '/assets/logo-192.png' });
     }
     if (selectedNovel?.id) refreshNovelDetail(selectedNovel.id);
     loadHistory();

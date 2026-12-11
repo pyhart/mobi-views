@@ -85,3 +85,32 @@ After 6 wrong passwords from one address, sign in is paused for 2 minutes.
 | Test 3 times, keep the ones that worked at least twice, remove the rest | POST | `/api/proxy/clean` | `text` (optional, defaults to the saved list) |
 | The signed-in Mobi profile | GET | `/api/profile` | none |
 | Show the full session token | GET | `/api/session/token` | none |
+
+## Gift box grabber
+
+| What | Method | Route | Body |
+| --- | --- | --- | --- |
+| Status, settings, stats, log and the accounts you can pick | GET | `/api/grabber` | none |
+| Change settings (any of them) | POST | `/api/grabber` | `enabled`, `old`, `mode` (`last`, `first`, `middle`, `random`), `exclude` (list of group ids to skip), `accounts` (emails that grab), `noWorker` (emails that must not do views, likes or follows) |
+
+## Groups and chats
+
+| What | Method | Route | Body or query |
+| --- | --- | --- | --- |
+| Joined groups and the ranking of 100 | GET | `/api/groups` | `email` (optional) |
+| Every conversation the live feed has seen | GET | `/api/groups/conversations` | `email` |
+| Join groups in the background | POST | `/api/groups/join` | `ids` (optional, default all joinable), `emails` |
+| Progress of that join | GET | `/api/groups/job` | none |
+| One chat's recent messages (from the live feed) | GET | `/api/groups/chat` | `id`, `email` |
+| Send text, or a quoted reply | POST | `/api/groups/send` | `id`, `text`, `email`, `reply` (`id`, `text`, `type`) |
+| Send a voice note (AAC in an m4a) | POST | `/api/groups/voice` | `id`, `audio` (base64), `dur` (seconds), `email` |
+| Send a picture (JPEG or PNG) | POST | `/api/groups/image` | `id`, `data` (base64), `w`, `h`, `email` |
+| Invites and join requests | GET | `/api/groups/notices` | `email` |
+| Accept or decline one | POST | `/api/groups/review` | `conv`, `id`, `action`, `email` |
+
+## App updates
+
+| What | Method | Route | Body |
+| --- | --- | --- | --- |
+| The newest Android build number and size | GET | `/api/app/update` | none |
+| Download that APK | GET | `/api/app/apk` | none |

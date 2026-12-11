@@ -722,6 +722,12 @@ const server = http.createServer(async (req, res) => {
     }
 
     // The few app settings that should follow you (not the theme: that is per device).
+    if (url.pathname === '/api/app/update' && req.method === 'GET') {
+      try { const i = await require('./appupdate').latest(); return json(res, 200, { code: i.code, size: i.size, name: i.name }); } catch (e) { return json(res, 502, { error: e.message }); }
+    }
+    if (url.pathname === '/api/app/apk' && req.method === 'GET') {
+      try { return await require('./appupdate').sendApk(res); } catch (e) { return json(res, 502, { error: e.message }); }
+    }
     if (url.pathname.startsWith('/api/groups')) {
       const gp = require('./groups'); const p = url.pathname;
       try {

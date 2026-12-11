@@ -21,18 +21,35 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.10.2
-      - name: Build debug APK
+      - name: Signing key
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/ryanjr.jks"
+            echo "RYANJR_KEYSTORE=$RUNNER_TEMP/ryanjr.jks" >> "$GITHUB_ENV"
+            echo "SIGNED=1" >> "$GITHUB_ENV"
+          else
+            echo "No signing key secret, building the debug APK"
+          fi
+      - name: Build APK
         working-directory: android
-        run: gradle assembleDebug --no-daemon --stacktrace
+        env:
+          RYANJR_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          RYANJR_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          RYANJR_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ "$SIGNED" = "1" ]; then gradle assembleRelease --no-daemon --stacktrace; else gradle assembleDebug --no-daemon --stacktrace; fi
       - name: Name the APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk RyanJr.apk
+        run: |
+          if [ "$SIGNED" = "1" ]; then cp android/app/build/outputs/apk/release/app-release.apk KUKU.apk; else cp android/app/build/outputs/apk/debug/app-debug.apk KUKU.apk; fi
       - uses: actions/upload-artifact@v4
         with:
-          name: RyanJr-apk
-          path: RyanJr.apk
+          name: KUKU-apk
+          path: KUKU.apk
       - name: Publish to the android-latest release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete android-latest --yes --cleanup-tag || true
-          gh release create android-latest RyanJr.apk --title "Ryan Jr (latest Android build)" --notes "Build ${{ github.run_number }}" --prerelease
+          gh release create android-latest KUKU.apk --title "KUKU (latest Android build)" --notes "Build ${{ github.run_number }}" --prerelease

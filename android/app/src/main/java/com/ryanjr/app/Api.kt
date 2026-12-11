@@ -86,6 +86,25 @@ object Api {
         } catch (e: ApiError) { throw e } catch (e: Exception) { throw ApiError("Cannot reach the app. Is it running?") }
     }
 
+    /** Streams a file from the server to [out]; used by the updater. Reports progress 0..100. */
+    suspend fun download(path: String, out: java.io.OutputStream, onProgress: (Int) -> Unit) = withContext(Dispatchers.IO) {
+        try {
+            client.newCall(Request.Builder().url("$base$path").get().build()).execute().use { r ->
+                if (!r.isSuccessful) throw ApiError(try { JSONObject(r.body?.string().orEmpty()).optString("error") } catch (_: Exception) { "" }.ifBlank { "Error ${r.code}" }, r.code)
+                val body = r.body ?: throw ApiError("Empty download")
+                val total = body.contentLength(); var got = 0L; var last = -1
+                body.byteStream().use { inp ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = inp.read(buf); if (n < 0) break
+                        out.write(buf, 0, n); got += n
+                        if (total > 0) { val p = (got * 100 / total).toInt(); if (p != last) { last = p; onProgress(p) } }
+                    }
+                }
+            }
+        } catch (e: ApiError) { throw e } catch (e: Exception) { throw ApiError("The download stopped. Try again.") }
+    }
+
     suspend fun get(path: String): JSONObject = run(Request.Builder().url("$base$path").get().build())
     suspend fun text(path: String): String = withContext(Dispatchers.IO) {
         try { client.newCall(Request.Builder().url("$base$path").get().build()).execute().use { r -> if (!r.isSuccessful) throw ApiError("Error ${r.code}", r.code); r.body?.string().orEmpty() } }
