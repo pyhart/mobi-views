@@ -561,11 +561,15 @@ fun GrabberPage(back: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     suspend fun load() { try { g = Api.get("/api/grabber") } catch (_: ApiError) {} }
     LaunchedEffect(Unit) { while (true) { if (!busy) load(); delay(2000) } }
-    fun save(enabled: Boolean, old: Boolean, accounts: List<String>, noWorker: List<String>, mode: String = g?.optString("mode")?.ifBlank { "last" } ?: "last") = scope.launch {
+    fun save(enabled: Boolean, old: Boolean, accounts: List<String>, noWorker: List<String>, mode: String = g?.optString("mode")?.ifBlank { "last" } ?: "last", exclude: List<String> = g?.strs("exclude") ?: emptyList()) = scope.launch {
         busy = true
-        try { g = Api.post("/api/grabber", obj("enabled" to enabled, "old" to old, "mode" to mode, "accounts" to JSONArray(accounts), "noWorker" to JSONArray(noWorker))) } catch (_: ApiError) {}
+        try { g = Api.post("/api/grabber", obj("enabled" to enabled, "old" to old, "mode" to mode, "exclude" to JSONArray(exclude), "accounts" to JSONArray(accounts), "noWorker" to JSONArray(noWorker))) } catch (_: ApiError) {}
         busy = false
     }
+    var skipOpen by remember { mutableStateOf(false) }
+    var skipQ by remember { mutableStateOf("") }
+    var groups by remember { mutableStateOf(listOf<JSONObject>()) }
+    LaunchedEffect(Unit) { try { groups = Api.get("/api/groups").arr("joined") } catch (_: ApiError) {} }
     val d = g
     val enabled = d?.optBoolean("enabled") ?: false
     val old = d?.optBoolean("old") ?: false
@@ -575,9 +579,38 @@ fun GrabberPage(back: () -> Unit) {
     val choices = (d?.arr("choices") ?: emptyList()).filter {
         q.isBlank() || it.optString("email").contains(q.trim(), true) || it.optString("nickname").contains(q.trim(), true)
     }
+    if (skipOpen) {
+        val skip = d?.strs("exclude") ?: emptyList()
+        AlertDialog(
+            onDismissRequest = { skipOpen = false },
+            confirmButton = { TextButton({ skipOpen = false }) { Text("Done") } },
+            title = { Text("Skip groups") },
+            text = {
+                Column {
+                    OutlinedTextField(skipQ, { skipQ = it }, Modifier.fillMaxWidth(), singleLine = true, leadingIcon = { Icon(Icons.Rounded.Search, null) }, placeholder = { Text("Search") })
+                    Spacer(Modifier.height(8.dp))
+                    androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                        val rows = groups.filter { skipQ.isBlank() || it.optString("name").contains(skipQ.trim(), true) }
+                        items(rows.size) { k ->
+                            val gr = rows[k]; val id = gr.optString("id"); val on = id in skip
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(gr.optString("name"), Modifier.weight(1f), maxLines = 2, style = MaterialTheme.typography.bodyMedium)
+                                Switch(on, { v -> save(enabled, old, chosen, noW, exclude = if (v) skip + id else skip - id) })
+                            }
+                        }
+                    }
+                }
+            },
+        )
+    }
     Screen("Grabber", back) {
         item { SwitchRow(0, 2, "Grabber", enabled) { on -> if (on && chosen.isEmpty()) Unit else save(on, old, chosen, noW) } }
         item { SwitchRow(1, 2, "Also take old boxes", old) { save(enabled, it, chosen, noW) } }
+        item {
+            val skip = d?.strs("exclude") ?: emptyList()
+            Spacer(Modifier.height(8.dp))
+            Seg(0, 1, { skipOpen = true }) { TitleSub("Skip groups"); Text("${skip.size}", style = MaterialTheme.typography.titleMedium) }
+        }
         item {
             val mode = d?.optString("mode")?.ifBlank { "last" } ?: "last"
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

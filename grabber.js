@@ -9,14 +9,14 @@ const FILE = path.join(__dirname, '.grabber.json');
 const enc = encodeURIComponent;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-let cfg = { enabled: false, accounts: [], noWorker: [], old: false, mode: 'last', head: 0 };
+let cfg = { enabled: false, accounts: [], noWorker: [], old: false, mode: 'last', exclude: [], head: 0 };
 try { Object.assign(cfg, JSON.parse(fs.readFileSync(FILE, 'utf8'))); } catch {}
 const save = () => { try { fs.writeFileSync(FILE, JSON.stringify(cfg)); } catch {} };
 
 let getAccounts = () => [];            // set by the server: (emails) => [{ email, token, device, password }]
 const setAccountProvider = (fn) => { getAccounts = fn; };
 
-const stats = { grabbed: 0, points: 0, missed: 0, errors: 0, lastGrab: null, lastMs: null, head: 0, watching: 0, oldLeft: 0, oldPass: 0, beat: 0 };
+const stats = { grabbed: 0, points: 0, missed: 0, errors: 0, lastGrab: null, lastMs: null, head: 0, watching: 0, oldLeft: 0, oldPass: 0, skipped: 0, beat: 0 };
 const log = [];
 const pushLog = (e) => { log.unshift({ at: Date.now(), ...e }); if (log.length > 80) log.length = 80; };
 
@@ -131,11 +131,54 @@ async function watchLoop(gen) {
           const m = cfg.mode, t = d.total;
           b.want = m === 'first' ? t : m === 'middle' ? Math.max(1, Math.ceil(t / 2)) : m === 'random' ? 1 + Math.floor(Math.random() * Math.max(1, t)) : 1;
         }
-        if (left <= b.want) { await claim(id, cfg.mode === 'last' ? 'last slot' : cfg.mode + ' slot', seen); handled.add(id); active.delete(id); return; }
+        if (left <= b.want) {
+          if (!(await allowed(id, b.born))) { stats.skipped++; pushLog({ id, info: 'skipped, group is on the skip list' }); handled.add(id); active.delete(id); return; }
+          await claim(id, cfg.mode === 'last' ? 'last slot' : cfg.mode + ' slot', seen); handled.add(id); active.delete(id); return;
+        }
         const gap = left - b.want;
         b.next = Date.now() + (gap <= 1 ? 120 : gap <= 3 ? 600 : 2500);
       } catch { stats.errors++; b.next = Date.now() + 1500; }
     }));
+    await sleep(60);
+  }
+}
+
+// Which group a box came from. Mobi's box calls never say, but the message feed does: syncMessage with no group id returns every joined group's
+// new messages, and a box message carries the group id and the box number. The cursor (min_id) is the last message id, so each poll is tiny.
+const boxGroup = new Map();            // treasure_box_id -> conversation_id
+const feed = { ready: false, cursors: new Map(), boxes: 0 };
+async function feedLoop(gen) {
+  while (gen === run) {
+    if (!cfg.exclude.length) { feed.ready = false; feed.cursors.clear(); await sleep(1500); continue; }
+    const list = accts.slice(0, 4);
+    await Promise.all(list.map(async (a) => {
+      let more = true, guard = 0;
+      while (more && guard++ < 80 && gen === run) {
+        const cur = feed.cursors.get(a.email) || '';
+        const r = await call(a, '/api/feeds/syncMessage', {}, `limit=500&days=1${cur ? '&min_id=' + enc(cur) : ''}`);
+        const ms = Array.isArray(r.data) ? r.data : [];
+        for (const m of ms) {
+          if (m.type !== 7) continue;
+          try { const bid = String(JSON.parse(m.extra_data || '{}').treasure_box_id || ''); if (bid) { boxGroup.set(bid, m.conversation_id); feed.boxes++; } } catch {}
+        }
+        if (ms.length) feed.cursors.set(a.email, ms[ms.length - 1].id);
+        more = Boolean(r.has_more) && ms.length > 0;
+      }
+      a.feedOk = true;
+    }));
+    feed.ready = list.length > 0 && list.every((a) => a.feedOk);
+    while (boxGroup.size > 6000) boxGroup.delete(boxGroup.keys().next().value);
+    await sleep(150);
+  }
+}
+// May this box be taken? False only when its group is on the skip list. A box from a group we cannot see is taken.
+async function allowed(id, born) {
+  if (!cfg.exclude.length) return true;
+  const until = feed.ready ? (born || 0) + 450 : Date.now() + 25000;
+  for (;;) {
+    const c = boxGroup.get(String(id));
+    if (c) return !cfg.exclude.includes(c);
+    if (Date.now() >= until) return true;
     await sleep(60);
   }
 }
@@ -153,7 +196,7 @@ async function oldLoop(gen) {
         const d = await det(accts[0], id);
         if (d.missing) return;
         if (d.total > 0 && d.opened >= d.total) { handled.add(id); return; }
-        if (d.total - d.opened >= 1) { await claim(id, 'old box', null); }
+        if (d.total - d.opened >= 1) { if (await allowed(id, 0)) await claim(id, 'old box', null); else { handled.add(id); stats.skipped++; } }
       } catch { stats.errors++; }
     }));
     stats.oldPass = stats.head - cursor;
@@ -168,7 +211,7 @@ function start() {
   if (!accts.length) { pushLog({ info: 'no account is selected or logged in' }); return false; }
   const gen = ++run; stats.beat = Date.now();
   const guard = (fn) => fn(gen).catch((e) => { pushLog({ info: 'restarting after: ' + e.message }); if (gen === run && cfg.enabled) setTimeout(() => guard(fn), 2000); });
-  guard(headLoop); guard(watchLoop); guard(oldLoop);
+  guard(headLoop); guard(watchLoop); guard(oldLoop); guard(feedLoop);
   // watchdog: if the loops stop beating, start fresh
   timer = setInterval(() => { if (cfg.enabled && gen === run && Date.now() - stats.beat > 20000) { pushLog({ info: 'stalled, restarting' }); start(); } }, 5000);
   return true;
@@ -179,6 +222,7 @@ function setConfig(b) {
   if (Array.isArray(b.accounts)) cfg.accounts = b.accounts.map((e) => String(e).trim().toLowerCase()).filter(Boolean);
   if (Array.isArray(b.noWorker)) cfg.noWorker = b.noWorker.map((e) => String(e).trim().toLowerCase()).filter(Boolean);
   if (b.old !== undefined) cfg.old = Boolean(b.old);
+  if (Array.isArray(b.exclude)) cfg.exclude = [...new Set(b.exclude.map((e) => String(e).trim()).filter(Boolean))];
   if (['last', 'first', 'middle', 'random'].includes(b.mode)) cfg.mode = b.mode;
   if (b.enabled !== undefined) cfg.enabled = Boolean(b.enabled);
   save();
@@ -186,7 +230,7 @@ function setConfig(b) {
   return status();
 }
 const isNoWorker = (email) => cfg.noWorker.includes(String(email || '').trim().toLowerCase());
-const status = () => ({ enabled: cfg.enabled, accounts: cfg.accounts, noWorker: cfg.noWorker, old: cfg.old, mode: cfg.mode, running: cfg.enabled && Date.now() - stats.beat < 20000, stats: { ...stats, beat: undefined }, log: log.slice(0, 40) });
+const status = () => ({ enabled: cfg.enabled, accounts: cfg.accounts, noWorker: cfg.noWorker, old: cfg.old, mode: cfg.mode, exclude: cfg.exclude, feed: { ready: feed.ready, boxes: feed.boxes }, running: cfg.enabled && Date.now() - stats.beat < 20000, stats: { ...stats, beat: undefined }, log: log.slice(0, 40) });
 const boot = () => { if (cfg.enabled) setTimeout(() => { if (!start()) { cfg.enabled = false; save(); } }, 6000); };
 
 module.exports = { isNoWorker, setAccountProvider, setConfig, status, boot };

@@ -95,14 +95,48 @@ async function startJoin({ ids, emails }) {
 const jobStatus = () => ({ ...job });
 
 // ----- history and sending
+// Chats come from the live message feed: syncMessage with no group id returns every joined group's messages, and min_id (the last message's id
+// string) moves it forward, so a poll that has nothing new is one tiny call. The first walk reads the last day (about 12 s), then it stays current.
+const feeds = new Map();               // account email -> { cursor, by: Map(conversation -> last messages), p, at }
+async function feedAdvance(a) {
+  let f = feeds.get(a.email); if (!f) { f = { cursor: '', by: new Map(), p: null, at: 0 }; feeds.set(a.email, f); }
+  if (f.p) return f.p;
+  if (Date.now() - f.at < 1200) return;
+  f.p = (async () => {
+    try {
+      let more = true, guard = 0;
+      while (more && guard++ < 150) {
+        const r = await call(a, '/api/feeds/syncMessage', {}, `limit=500&days=1${f.cursor ? '&min_id=' + enc(f.cursor) : ''}`);
+        if (r.status && r.status !== 'success') throw new Error(r.message || 'Mobi did not answer.');
+        const ms = Array.isArray(r.data) ? r.data : [];
+        for (const m of ms) { let arr = f.by.get(m.conversation_id); if (!arr) f.by.set(m.conversation_id, arr = []); arr.push(m); if (arr.length > 300) arr.splice(0, arr.length - 200); }
+        if (ms.length) f.cursor = ms[ms.length - 1].id;
+        more = Boolean(r.has_more) && ms.length > 0;
+      }
+      f.at = Date.now();
+    } finally { f.p = null; }
+  })();
+  return f.p;
+}
+const warm = (email) => { const a = pick(email ? [email] : 'all'); if (a) feedAdvance(a).catch(() => {}); };
+const rowOf = (m) => ({ id: Number(m.message_id || 0), at: Number(m.created_at || 0), type: Number(m.type || 0), from: String(m.from_user_id || ''), text: String(m.title || ''), image: m.image_url || m.original_image_url || '', media: m.media_url || '', dur: Number(m.media_duration || 0) });
+
 async function history(id, email) {
   const a = pick(email ? [email] : 'all'); if (!a) throw new Error('That account is not logged in.');
-  return fresh('chat:' + a.email + ':' + id, 20000, async () => {
-    const r = await call(a, '/api/feeds/syncMessage', {}, `conversation_id=${enc(id)}&min_id=0`);
-    const ms = (Array.isArray(r.data) ? r.data : []).map((m) => ({ id: Number(m.message_id || 0), at: Number(m.created_at || 0), type: Number(m.type || 0), from: String(m.from_user_id || ''), text: String(m.title || ''), image: m.image_url || m.original_image_url || '', media: m.media_url || '', dur: Number(m.media_duration || 0) }));
-    ms.sort((x, y) => x.id - y.id);
-    return { id, account: a.email, messages: ms.slice(-200), at: Date.now() };
-  });
+  await Promise.race([feedAdvance(a), new Promise((r) => setTimeout(r, 30000))]).catch(() => {});
+  const f = feeds.get(a.email);
+  const ms = ((f && f.by.get(id)) || []).map(rowOf).sort((x, y) => x.id - y.id);
+  return { id, account: a.email, messages: ms.slice(-200), at: Date.now(), live: Boolean(f && f.at) };
+}
+
+// Every conversation the feed has seen (groups, group invitations, system notices): id, last message and when.
+async function conversations(email) {
+  const a = pick(email ? [email] : 'all'); if (!a) throw new Error('That account is not logged in.');
+  await Promise.race([feedAdvance(a), new Promise((r) => setTimeout(r, 30000))]).catch(() => {});
+  const f = feeds.get(a.email); const out = [];
+  if (f) f.by.forEach((arr, id) => { const m = arr[arr.length - 1]; out.push({ id, at: Number(m.created_at || 0), text: String(m.title || '').slice(0, 80), n: arr.length }); });
+  out.sort((x, y) => y.at - x.at);
+  return { account: a.email, items: out };
 }
 
 async function send(id, text, email, reply) {
@@ -175,4 +209,4 @@ async function review(conv, id, action, email) {
   return { ok: true, message: r.message || '' };
 }
 
-module.exports = { image, voice, notices, review, setAccountProvider, list, startJoin, jobStatus, history, send };
+module.exports = { warm, conversations, image, voice, notices, review, setAccountProvider, list, startJoin, jobStatus, history, send };

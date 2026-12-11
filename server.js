@@ -725,7 +725,8 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/groups')) {
       const gp = require('./groups'); const p = url.pathname;
       try {
-        if (p === '/api/groups' && req.method === 'GET') return json(res, 200, await gp.list(url.searchParams.get('email') || ''));
+        if (p === '/api/groups' && req.method === 'GET') { gp.warm(url.searchParams.get('email') || ''); return json(res, 200, await gp.list(url.searchParams.get('email') || '')); }
+        if (p === '/api/groups/conversations' && req.method === 'GET') return json(res, 200, await gp.conversations(url.searchParams.get('email') || ''));
         if (p === '/api/groups/join' && req.method === 'POST') { const b = await readBody(req); return json(res, 200, await gp.startJoin({ ids: b.ids, emails: b.emails })); }
         if (p === '/api/groups/job' && req.method === 'GET') return json(res, 200, gp.jobStatus());
         if (p === '/api/groups/chat' && req.method === 'GET') return json(res, 200, await gp.history(url.searchParams.get('id') || '', url.searchParams.get('email') || ''));
