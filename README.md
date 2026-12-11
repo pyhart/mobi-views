@@ -294,7 +294,7 @@ node cli.js --episode 884700 --views 100 --processes 20
 | `server.js` | The web server and the `/api/...` routes |
 | `mt.js` | Talks to Mobi: signing, login, search, read, register, profile and avatar upload |
 | `auth.js` | The app login: ID and password, signed session cookie |
-| `license.js` | Checks your license key against MongoDB |
+| `keycheck.js` | Checks your license key against MongoDB |
 | `cloud.js` | Saves accounts, mailboxes and settings to MongoDB |
 | `accounts.js` | Your Mobi accounts: logins, creating, editing a profile |
 | `mailbox.js` | Talks to instaddr: mailboxes and codes |

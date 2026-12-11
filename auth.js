@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const license = require('./license');
+const license = require('./keycheck');
 
 const FILE = path.join(__dirname, '.auth.json');
 const COOKIE = 'mv_auth';

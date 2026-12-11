@@ -1,7 +1,7 @@
 // Connects this computer to your database from the terminal, no browser needed:  npm run connect
 // It asks for your ID and password once, gets the database address from your gateway, and fills in your license.
 const readline = require('readline');
-const license = require('./license');
+const license = require('./keycheck');
 const auth = require('./auth');
 
 function ask(q, hidden) {

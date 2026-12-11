@@ -9,14 +9,14 @@ const { ViewRunner } = require('./runner');
 const proxyLib = require('./proxy');
 const accountsLib = require('./accounts');
 const mailbox = require('./mailbox');
-const license = require('./license');
+const license = require('./keycheck');
 const cloud = require('./cloud');
 const auth = require('./auth');
 let creatingAccount = false;
 // For the kuku clean-up: every email that belongs to a real worker account is kept.
 mailbox.setKeepProvider(async () => {      // local workers plus the ones stored in your database; if the database cannot be read, nothing is deleted
   try {
-    if (!require('./license').current().id) return null;
+    if (!require('./keycheck').current().id) return null;
     const keep = new Set(accountsLib.view().map((a) => String(a.email || '').toLowerCase()).filter(Boolean));
     for (const r of await require('./cloud').pull('account')) if (r && r.email) keep.add(String(r.email).toLowerCase());
     return keep;

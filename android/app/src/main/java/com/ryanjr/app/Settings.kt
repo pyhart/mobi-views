@@ -52,6 +52,7 @@ private val menu = listOf(
     Triple("follow", "Follow", Icons.Rounded.PersonAdd),
     Triple("proxies", "Proxies", Icons.Rounded.VpnLock),
     Triple("update", "Update", Icons.Rounded.SystemUpdate),
+    Triple("license", "License", Icons.Rounded.Key),
     Triple("newacct", "New accounts", Icons.Rounded.PersonAdd),
     Triple("kuku", "Mailbox account (kuku)", Icons.Rounded.Mail),
     Triple("login", "App login", Icons.Rounded.Lock),
@@ -80,6 +81,7 @@ fun SettingsPage(id: String, back: () -> Unit) {
         "grabber" -> GrabberPage(back)
         "follow" -> FollowSettingsPage(back)
         "proxies" -> ProxiesPage(back)
+        "license" -> LicensePage(back)
         "update" -> UpdatePage(back)
         "newacct" -> NewAcctPage(back)
         "kuku" -> KukuPage(back)
@@ -215,6 +217,39 @@ fun ProxiesPage(back: () -> Unit) {
                 Icon(if (r.optBoolean("ok")) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline, null, tint = if (r.optBoolean("ok")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                 Spacer(Modifier.width(12.dp))
                 TitleSub(r.optString("proxy"), if (r.optBoolean("ok")) "${if (r.optInt("passed") > 0) "${r.optInt("passed")}/3 · " else ""}${r.optString("proto", "ok")} · ${r.optInt("ms")}ms" else r.optString("error", "failed"))
+            }
+        }
+    }
+}
+
+@Composable
+fun LicensePage(back: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+    var lic by remember { mutableStateOf(JSONObject()) }
+    var key by remember { mutableStateOf("") }
+    var off by remember { mutableStateOf(false) }
+    fun load() = scope.launch {
+        try { lic = Api.get("/api/license") } catch (_: ApiError) {}
+        try { key = Api.get("/api/license/key").optString("key") } catch (_: ApiError) {}
+    }
+    LaunchedEffect(Unit) { load() }
+    if (off) Confirm("Remove the license from this computer?", { off = false; scope.launch { try { Api.post("/api/license/deactivate"); load() } catch (e: ApiError) { toast(ctx, e.message ?: "") } } }, { off = false })
+    val valid = lic.optBoolean("valid")
+    val df = remember { DateFormat.getDateInstance() }
+    Screen("License", back) {
+        item { IconRow(0, 5, Icons.Rounded.VerifiedUser, "Status", if (valid) (if (lic.optBoolean("offline")) "Valid (offline)" else "Valid") else "Not active") }
+        item { IconRow(1, 5, Icons.Rounded.Person, "Owner", lic.optString("owner").ifBlank { "-" }) }
+        item { IconRow(2, 5, Icons.Rounded.Star, "Plan", if (valid) (if (lic.optString("type") == "timer") "Timed" else "Standard") else "-") }
+        item { IconRow(3, 5, Icons.Rounded.Event, "Expires", if (valid) (if (lic.optLong("expiresAt") > 0) df.format(Date(lic.optLong("expiresAt"))) else "Lifetime") else "-") }
+        item { IconRow(4, 5, Icons.Rounded.Computer, "This computer", lic.optString("device").ifBlank { "-" }) }
+        item {
+            Spacer(Modifier.height(16.dp))
+            OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("License key") })
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button({ scope.launch { try { Api.post("/api/license/activate", obj("key" to key.trim())); load() } catch (e: ApiError) { toast(ctx, e.message ?: "") } } }, Modifier.weight(1f)) { Text("Save key", maxLines = 1) }
+                OutlinedButton({ off = true }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Remove", maxLines = 1) }
             }
         }
     }

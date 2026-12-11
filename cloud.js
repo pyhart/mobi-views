@@ -2,7 +2,7 @@
 // One collection (mobi_data), one document per item: { licenseId, kind, k, data, updatedAt }.
 // Local files stay the working copy; this mirrors them. Nothing is pushed until the first pull is done,
 // so a fresh computer can never wipe what is stored.
-const license = require('./license');
+const license = require('./keycheck');
 
 const COLL = 'mobi_data';
 const ready = new Set();       // kinds that finished their first pull

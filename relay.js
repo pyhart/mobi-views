@@ -2,7 +2,7 @@
 // It connects OUT to your relay and answers the requests it passes on by calling this same app on localhost.
 // Only runs on the computer you chose to keep online: "relay": true in .license.json, or MOBI_RELAY=1.
 const http = require('http');
-const license = require('./license');
+const license = require('./keycheck');
 
 const SITE = 'wss://mobi-suite.pages.dev/relay-pc';
 const SKIP = new Set(['connection', 'keep-alive', 'transfer-encoding', 'content-length', 'upgrade', 'host', 'accept-encoding']);
