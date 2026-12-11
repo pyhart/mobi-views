@@ -731,7 +731,9 @@ const server = http.createServer(async (req, res) => {
         if (p === '/api/groups/chat' && req.method === 'GET') return json(res, 200, await gp.history(url.searchParams.get('id') || '', url.searchParams.get('email') || ''));
         if (p === '/api/groups/notices' && req.method === 'GET') return json(res, 200, await gp.notices(url.searchParams.get('email') || ''));
         if (p === '/api/groups/review' && req.method === 'POST') { const b = await readBody(req); return json(res, 200, await gp.review(b.conv, b.id, b.action, b.email)); }
-        if (p === '/api/groups/send' && req.method === 'POST') { const b = await readBody(req); return json(res, 200, await gp.send(b.id, b.text, b.email)); }
+        if (p === '/api/groups/voice' && req.method === 'POST') { const b = await readBody(req); return json(res, 200, await gp.voice(b.id, Buffer.from(String(b.audio || ''), 'base64'), Number(b.dur) || 1, b.email)); }
+        if (p === '/api/groups/image' && req.method === 'POST') { const b = await readBody(req); return json(res, 200, await gp.image(b.id, Buffer.from(String(b.data || ''), 'base64'), Number(b.w) || 0, Number(b.h) || 0, b.email)); }
+        if (p === '/api/groups/send' && req.method === 'POST') { const b = await readBody(req); return json(res, 200, await gp.send(b.id, b.text, b.email, b.reply)); }
       } catch (e) { return json(res, 400, { error: e.message }); }
     }
     if (url.pathname === '/api/grabber' && (req.method === 'GET' || req.method === 'POST')) {
@@ -1356,8 +1358,8 @@ server.listen(PORT, '0.0.0.0', () => {
       const all = emails === 'all' || !emails;
       const set = new Set((all ? [] : emails).map((e) => String(e).toLowerCase()));
       const out = []; const mn = mainLib.stored();
-      if (mn && (all || set.has(String(mn.email).toLowerCase()))) out.push({ email: mn.email, token: mn.token, device: mn.device, password: mn.password, nickname: mn.nickname, main: true });
-      accountsLib.usable(null, true).forEach((x) => { if (all || set.has(String(x.email).toLowerCase())) out.push({ email: x.email, token: x.token, device: x.device, password: x.password, nickname: x.nickname }); });
+      if (mn && (all || set.has(String(mn.email).toLowerCase()))) out.push({ email: mn.email, uid: mn.uid, token: mn.token, device: mn.device, password: mn.password, nickname: mn.nickname, main: true });
+      accountsLib.usable(null, true).forEach((x) => { if (all || set.has(String(x.email).toLowerCase())) out.push({ email: x.email, uid: x.uid, token: x.token, device: x.device, password: x.password, nickname: x.nickname }); });
       return out;
     };
     g.setAccountProvider(acctsFor);

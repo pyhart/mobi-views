@@ -99,16 +99,56 @@ async function history(id, email) {
   const a = pick(email ? [email] : 'all'); if (!a) throw new Error('That account is not logged in.');
   return fresh('chat:' + a.email + ':' + id, 20000, async () => {
     const r = await call(a, '/api/feeds/syncMessage', {}, `conversation_id=${enc(id)}&min_id=0`);
-    const ms = (Array.isArray(r.data) ? r.data : []).map((m) => ({ id: Number(m.message_id || 0), at: Number(m.created_at || 0), type: Number(m.type || 0), from: String(m.from_user_id || ''), text: String(m.title || ''), image: m.image_url || m.original_image_url || '' }));
+    const ms = (Array.isArray(r.data) ? r.data : []).map((m) => ({ id: Number(m.message_id || 0), at: Number(m.created_at || 0), type: Number(m.type || 0), from: String(m.from_user_id || ''), text: String(m.title || ''), image: m.image_url || m.original_image_url || '', media: m.media_url || '', dur: Number(m.media_duration || 0) }));
     ms.sort((x, y) => x.id - y.id);
     return { id, account: a.email, messages: ms.slice(-200), at: Date.now() };
   });
 }
 
-async function send(id, text, email) {
+async function send(id, text, email, reply) {
   const a = pick(email ? [email] : 'all'); if (!a) throw new Error('That account is not logged in.');
   const t = String(text || '').trim(); if (!t) throw new Error('Write a message first.');
-  const r = await call(a, '/api/feeds/sendMessage', {}, `conversation_id=${enc(id)}&type=2&title=${enc(t)}`);
+  let body = `conversation_id=${enc(id)}&type=2&title=${enc(t)}`;
+  if (reply && reply.id) body += `&replied_id=${enc(reply.id)}&replied_text=${enc(String(reply.text || '').slice(0, 200))}&replied_type=${enc(reply.type || 2)}`;
+  const r = await call(a, '/api/feeds/sendMessage', {}, body);
+  if (r.status !== 'success') throw new Error(r.message || 'Mobi did not send it.');
+  cache.delete('chat:' + a.email + ':' + id);
+  return { ok: true };
+}
+
+// Audio and pictures go to Mobi's storage under feeds/<user id>/ first, then are sent as a message that points at the hosted url.
+async function upload(a, bytes, ext, type) {
+  const cr = (await call(a, '/api/v2/mangatoon-api/common/tencentCredentials', {})).data;
+  if (!cr || !cr.credentials) throw new Error('Could not get upload permission.');
+  let uid = a.uid; if (!uid) { try { const p = await mt.profile(a.token, undefined, a.device); uid = p && p.data && p.data.id; } catch {} }
+  if (!uid) throw new Error('This account has no user id yet.');
+  const key = `feeds/${uid}/${Date.now()}${Math.floor(100 + Math.random() * 900)}.${ext}`;
+  const up = await mt.cosPut({ host: `${cr.bucket}.cos.${cr.region}.myqcloud.com`, key, bytes, type, creds: cr.credentials });
+  if (up.status !== 200) throw new Error('The upload was refused (' + up.status + ').');
+  return (cr.domain_name || 'http://up-pic.mangatoon.mobi/') + key;
+}
+
+async function voice(id, audio, seconds, email) {
+  const a = pick(email ? [email] : 'all'); if (!a) throw new Error('That account is not logged in.');
+  if (!audio || audio.length < 200) throw new Error('The recording is empty.');
+  if (audio.length > 700 * 1024) throw new Error('The recording is too long.');
+  const url = await upload(a, audio, 'm4a', 'audio/mp4');
+  const r = await call(a, '/api/feeds/sendMessage', {}, `conversation_id=${enc(id)}&type=5&media_url=${enc(url)}&media_duration=${Math.max(1, Math.round(seconds || 1))}`);
+  if (r.status !== 'success') throw new Error(r.message || 'Mobi did not send it.');
+  cache.delete('chat:' + a.email + ':' + id);
+  return { ok: true };
+}
+
+async function image(id, bytes, w, h, email) {
+  const a = pick(email ? [email] : 'all'); if (!a) throw new Error('That account is not logged in.');
+  if (!bytes || bytes.length < 100) throw new Error('The picture is empty.');
+  if (bytes.length > 700 * 1024) throw new Error('The picture is too big.');
+  const kind = bytes[0] === 0xff ? ['jpeg', 'image/jpeg'] : bytes[0] === 0x89 ? ['png', 'image/png'] : null;
+  if (!kind) throw new Error('Use a JPEG or PNG picture.');
+  const url = await upload(a, bytes, kind[0], kind[1]);
+  let body = `conversation_id=${enc(id)}&type=3&image_url=${enc(url)}`;
+  if (w > 0 && h > 0) body += `&image_width=${Math.round(w)}&image_height=${Math.round(h)}`;
+  const r = await call(a, '/api/feeds/sendMessage', {}, body);
   if (r.status !== 'success') throw new Error(r.message || 'Mobi did not send it.');
   cache.delete('chat:' + a.email + ':' + id);
   return { ok: true };
@@ -135,4 +175,4 @@ async function review(conv, id, action, email) {
   return { ok: true, message: r.message || '' };
 }
 
-module.exports = { notices, review, setAccountProvider, list, startJoin, jobStatus, history, send };
+module.exports = { image, voice, notices, review, setAccountProvider, list, startJoin, jobStatus, history, send };

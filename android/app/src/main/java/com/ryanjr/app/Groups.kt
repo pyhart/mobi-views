@@ -3,6 +3,8 @@ package com.ryanjr.app
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -11,16 +13,28 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.Reply
+import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.clip
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -28,6 +42,7 @@ import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** Groups and chats live on this phone: the saved copy shows at once. New data is only fetched while "Keep chats updated" is on. */
 private object Local {
@@ -47,29 +62,48 @@ private object Local {
 
 private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupsPage(back: () -> Unit) {
     var chat by remember { mutableStateOf<Pair<String, String>?>(null) }
     var email by remember { mutableStateOf(Api.prefs.getString("grpAcct", "") ?: "") }
     var sync by remember { mutableStateOf(Api.prefs.getBoolean("grpSync", false)) }
+    var choices by remember { mutableStateOf(Local.get("choices")?.arr("choices") ?: emptyList()) }
+    var sheet by remember { mutableStateOf(false) }
     val setSync = { on: Boolean -> sync = on; Api.prefs.edit().putBoolean("grpSync", on).apply() }
+    val setEmail = { e: String -> email = e; Api.prefs.edit().putString("grpAcct", e).apply() }
+    LaunchedEffect(Unit) {
+        try { val g = Api.get("/api/grabber"); Local.put("choices", JSONObject().put("choices", g.optJSONArray("choices") ?: JSONArray())); choices = g.arr("choices") } catch (_: ApiError) {}
+    }
     val c = chat
     if (c != null) {
         BackHandler { chat = null }
-        ChatPage(c.first, c.second, email, sync) { chat = null }
-    } else GroupListPage(email, { email = it; Api.prefs.edit().putString("grpAcct", it).apply() }, sync, setSync, back) { id, name -> chat = id to name }
+        ChatPage(c.first, c.second, email, choices, { sheet = true }, sync) { chat = null }
+    } else GroupListPage(email, choices, { sheet = true }, sync, setSync, back) { id, name -> chat = id to name }
+    if (sheet) ModalBottomSheet(onDismissRequest = { sheet = false }) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Account", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+            val current = email.ifBlank { choices.firstOrNull()?.optString("email") ?: "" }
+            choices.forEachIndexed { i, a ->
+                val em = a.optString("email"); val nm = a.optString("nickname").ifBlank { em }
+                Seg(i, choices.size, { setEmail(em); sheet = false }) {
+                    Avatar(null, nm, 40.dp); Spacer(Modifier.width(12.dp))
+                    TitleSub(nm + if (a.optBoolean("main")) " (main)" else "", em)
+                    RadioButton(em.equals(current, true), { setEmail(em); sheet = false })
+                }
+            }
+        }
+    }
 }
 
 @Composable
-private fun GroupListPage(email: String, setEmail: (String) -> Unit, sync: Boolean, setSync: (Boolean) -> Unit, back: () -> Unit, open: (String, String) -> Unit) {
+private fun GroupListPage(email: String, choices: List<JSONObject>, onSwitch: () -> Unit, sync: Boolean, setSync: (Boolean) -> Unit, back: () -> Unit, open: (String, String) -> Unit) {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     val key = "groups_$email"
     var data by remember(email) { mutableStateOf(Local.get(key)) }
     var notes by remember(email) { mutableStateOf(Local.get("notes_$email")) }
-    var choices by remember { mutableStateOf(Local.get("choices")?.arr("choices") ?: emptyList()) }
     var job by remember { mutableStateOf<JSONObject?>(null) }
-    var menu by remember { mutableStateOf(false) }
     var q by remember { mutableStateOf("") }
     var qRank by remember { mutableStateOf("") }
     var ask by remember { mutableStateOf("") }
@@ -85,7 +119,6 @@ private fun GroupListPage(email: String, setEmail: (String) -> Unit, sync: Boole
         while (sync) { delay(30000); load() }
     }
     LaunchedEffect(Unit) {
-        try { val g = Api.get("/api/grabber"); Local.put("choices", JSONObject().put("choices", g.optJSONArray("choices") ?: JSONArray())); choices = g.arr("choices") } catch (_: ApiError) {}
         try { job = Api.get("/api/groups/job") } catch (_: ApiError) {}
     }
     var polling by remember { mutableStateOf(false) }
@@ -120,18 +153,8 @@ private fun GroupListPage(email: String, setEmail: (String) -> Unit, sync: Boole
     val running = job?.optBoolean("running") == true
     val acct = email.ifBlank { who?.optString("email") ?: "" }
 
-    Screen("Groups", back) {
-        item { SwitchRow(0, 2, "Keep chats updated", sync) { setSync(it) } }
-        item {
-            Box {
-                Seg(1, 2, { menu = true }) { TitleSub("Account", (who?.optString("nickname") ?: "").ifBlank { who?.optString("email") ?: "-" }) }
-                DropdownMenu(menu, { menu = false }) {
-                    choices.forEach { a ->
-                        DropdownMenuItem(text = { Text(a.optString("nickname").ifBlank { a.optString("email") } + if (a.optBoolean("main")) " (main)" else "") }, onClick = { setEmail(a.optString("email")); menu = false })
-                    }
-                }
-            }
-        }
+    Screen("Groups", back, actions = { IconButton(onSwitch) { Avatar(null, (who?.optString("nickname") ?: "").ifBlank { who?.optString("email") ?: "?" }, 32.dp) } }) {
+        item { SwitchRow(0, 1, "Keep chats updated", sync) { setSync(it) } }
         if (pending.isNotEmpty()) {
             item { SectionTitle("Requests · ${pending.size}") }
             items(pending.size) { k ->
@@ -201,26 +224,104 @@ private fun GroupListPage(email: String, setEmail: (String) -> Unit, sync: Boole
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ChatPage(id: String, name: String, email: String, sync: Boolean, back: () -> Unit) {
+private fun ChatPage(id: String, name: String, email: String, choices: List<JSONObject>, onSwitch: () -> Unit, sync: Boolean, back: () -> Unit) {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     val key = "chat_${id}_$email"
-    var data by remember { mutableStateOf(Local.get(key)) }
+    var data by remember(key) { mutableStateOf(Local.get(key)) }
     var text by remember { mutableStateOf("") }
     var find by remember { mutableStateOf(false) }
     var q by remember { mutableStateOf("") }
+    var replyTo by remember { mutableStateOf<JSONObject?>(null) }
     val list = rememberLazyListState()
+    val who = choices.firstOrNull { it.optString("email").equals(email, true) } ?: choices.firstOrNull()
     suspend fun load() {
         try {
             val d = Api.get("/api/groups/chat?id=" + enc(id) + if (email.isNotBlank()) "&email=" + enc(email) else "")
             if (d.optJSONArray("messages")?.toString() != data?.optJSONArray("messages")?.toString()) { data = d; Local.put(key, d) }
         } catch (_: ApiError) {}
     }
-    // Quiet loading only while the switch is on (or once, when nothing is saved yet).
-    LaunchedEffect(id, email, sync) {
+    // Quiet loading only while the switch is on (or once, when nothing is saved yet). Each account keeps its own saved copy.
+    LaunchedEffect(key, sync) {
         if (data == null || sync) load()
         while (sync) { delay(8000); load() }
     }
+
+    // ---- voice: record to a file, then send it as a voice note
+    var recording by remember { mutableStateOf(false) }
+    var secs by remember { mutableIntStateOf(0) }
+    var recorder by remember { mutableStateOf<android.media.MediaRecorder?>(null) }
+    val file = remember { java.io.File(ctx.cacheDir, "voice.m4a") }
+    fun stopRecorder(): Boolean {
+        val r = recorder ?: return false
+        recorder = null; recording = false
+        return try { r.stop(); r.release(); true } catch (_: Exception) { try { r.release() } catch (_: Exception) {}; false }
+    }
+    fun startRecorder() {
+        try {
+            val r = if (android.os.Build.VERSION.SDK_INT >= 31) android.media.MediaRecorder(ctx) else @Suppress("DEPRECATION") android.media.MediaRecorder()
+            r.setAudioSource(android.media.MediaRecorder.AudioSource.MIC)
+            r.setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4)
+            r.setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC)
+            r.setAudioSamplingRate(22050); r.setAudioEncodingBitRate(32000)
+            r.setOutputFile(file.absolutePath)
+            r.prepare(); r.start()
+            recorder = r; recording = true; secs = 0
+        } catch (_: Exception) { toast(ctx, "Could not start recording") }
+    }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) startRecorder() else toast(ctx, "Microphone is not allowed") }
+    DisposableEffect(Unit) { onDispose { try { recorder?.release() } catch (_: Exception) {} } }
+    fun sendVoice() = scope.launch {
+        val len = secs
+        if (!stopRecorder() || len < 1) { toast(ctx, "Too short"); return@launch }
+        try {
+            val bytes = file.readBytes()
+            Api.post("/api/groups/voice", obj("id" to id, "email" to email, "dur" to len, "audio" to android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)))
+            load()
+        } catch (e: ApiError) { toast(ctx, e.message ?: "Not sent") }
+    }
+
+    LaunchedEffect(recording) { while (recording) { delay(1000); secs++; if (secs >= 60) { sendVoice(); break } } }
+
+    // ---- pictures: pick one, shrink it, send it
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            try {
+                val (bytes, w, h) = withContext(Dispatchers.IO) {
+                    val raw = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+                    var bmp = android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.size)
+                    val m = maxOf(bmp.width, bmp.height)
+                    if (m > 1280) bmp = android.graphics.Bitmap.createScaledBitmap(bmp, bmp.width * 1280 / m, bmp.height * 1280 / m, true)
+                    var q = 85; var out: ByteArray
+                    do { val bo = java.io.ByteArrayOutputStream(); bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, q, bo); out = bo.toByteArray(); q -= 15 } while (out.size > 600 * 1024 && q > 20)
+                    Triple(out, bmp.width, bmp.height)
+                }
+                Api.post("/api/groups/image", obj("id" to id, "email" to email, "w" to w, "h" to h, "data" to android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)))
+                load()
+            } catch (e: ApiError) { toast(ctx, e.message ?: "Not sent") } catch (_: Exception) { toast(ctx, "Could not send that picture") }
+        }
+    }
+
+    // ---- playing a received voice note
+    var playing by remember { mutableStateOf("") }
+    var player by remember { mutableStateOf<android.media.MediaPlayer?>(null) }
+    DisposableEffect(Unit) { onDispose { try { player?.release() } catch (_: Exception) {} } }
+    fun play(url: String) {
+        try { player?.release() } catch (_: Exception) {}
+        player = null
+        if (playing == url) { playing = ""; return }
+        val u = url.replace("http://", "https://")
+        playing = url
+        try {
+            val p = android.media.MediaPlayer()
+            p.setDataSource(u)
+            p.setOnPreparedListener { it.start() }
+            p.setOnCompletionListener { playing = "" }
+            p.setOnErrorListener { _, _, _ -> playing = ""; true }
+            p.prepareAsync(); player = p
+        } catch (_: Exception) { playing = ""; toast(ctx, "Could not play it") }
+    }
+
     val all = data?.arr("messages") ?: emptyList()
     val msgs = if (q.isBlank()) all else all.filter { it.optString("text").contains(q.trim(), true) }
     LaunchedEffect(msgs.size, q) { if (msgs.isNotEmpty() && q.isBlank()) list.scrollToItem(msgs.size - 1) }
@@ -233,32 +334,82 @@ private fun ChatPage(id: String, name: String, email: String, sync: Boolean, bac
                     else Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge)
                 },
                 navigationIcon = { IconButton({ if (find) { find = false; q = "" } else back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
-                actions = { IconButton({ if (find) { find = false; q = "" } else find = true }) { Icon(if (find) Icons.Rounded.Close else Icons.Rounded.Search, "Search") } },
+                actions = {
+                    IconButton({ if (find) { find = false; q = "" } else find = true }) { Icon(if (find) Icons.Rounded.Close else Icons.Rounded.Search, "Search") }
+                    IconButton(onSwitch) { Avatar(null, (who?.optString("nickname") ?: "").ifBlank { who?.optString("email") ?: "?" }, 32.dp) }
+                },
             )
         },
         bottomBar = {
-            Row(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(text, { text = it }, Modifier.weight(1f), singleLine = true, shape = RoundedCornerShape(24.dp), placeholder = { Text("Message") })
-                Spacer(Modifier.width(8.dp))
-                FilledIconButton({
-                    val t = text.trim()
-                    if (t.isNotEmpty()) scope.launch {
-                        try { Api.post("/api/groups/send", obj("id" to id, "text" to t, "email" to email)); text = ""; load() }
-                        catch (e: ApiError) { toast(ctx, e.message ?: "Not sent") }
+            Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding()) {
+                val r = replyTo
+                if (r != null) Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 6.dp), shape = RoundedCornerShape(16.dp)) {
+                    Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                            Text("Reply", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            Text(r.optString("text").ifBlank { if (r.optInt("type") == 5) "Voice" else "Message" }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                        }
+                        IconButton({ replyTo = null }) { Icon(Icons.Rounded.Close, "Cancel") }
                     }
-                }) { Icon(Icons.AutoMirrored.Rounded.Send, "Send") }
+                }
+                if (recording) Row(Modifier.fillMaxWidth().padding(12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton({ stopRecorder(); file.delete() }) { Icon(Icons.Rounded.Close, "Cancel") }
+                    Text("Recording  %d:%02d".format(secs / 60, secs % 60), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
+                    FilledIconButton({ sendVoice() }) { Icon(Icons.AutoMirrored.Rounded.Send, "Send voice") }
+                } else Row(Modifier.fillMaxWidth().padding(12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton({ pick.launch("image/*") }) { Icon(Icons.Rounded.AttachFile, "Picture") }
+                    OutlinedTextField(text, { text = it }, Modifier.weight(1f), singleLine = true, shape = RoundedCornerShape(24.dp), placeholder = { Text("Message") })
+                    Spacer(Modifier.width(8.dp))
+                    if (text.isBlank()) FilledTonalIconButton({
+                        if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) startRecorder()
+                        else ask.launch(android.Manifest.permission.RECORD_AUDIO)
+                    }) { Icon(Icons.Rounded.Mic, "Voice message") }
+                    else FilledIconButton({
+                        val t = text.trim()
+                        val rp = replyTo
+                        if (t.isNotEmpty()) scope.launch {
+                            try {
+                                val body = obj("id" to id, "text" to t, "email" to email)
+                                if (rp != null) body.put("reply", obj("id" to rp.optLong("id"), "text" to rp.optString("text"), "type" to rp.optInt("type", 2)))
+                                Api.post("/api/groups/send", body); text = ""; replyTo = null; load()
+                            } catch (e: ApiError) { toast(ctx, e.message ?: "Not sent") }
+                        }
+                    }) { Icon(Icons.AutoMirrored.Rounded.Send, "Send") }
+                }
             }
         },
     ) { pad ->
         LazyColumn(Modifier.fillMaxSize().padding(pad), state = list, contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(msgs.size) { k ->
                 val m = msgs[k]
-                val body = when (m.optInt("type")) { 2 -> m.optString("text"); 7 -> "Gift box"; else -> m.optString("text").ifBlank { "Message" } }
-                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                    Column(Modifier.padding(12.dp, 8.dp)) {
-                        Text(m.optString("from").takeLast(6), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                        Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                        Text(SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(Date(m.optLong("at") * 1000)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                var drag by remember { mutableFloatStateOf(0f) }
+                val shift by animateFloatAsState(drag, label = "swipe")
+                Box(Modifier.fillMaxWidth()) {
+                    if (shift > 24f) Icon(Icons.AutoMirrored.Rounded.Reply, null, Modifier.align(Alignment.CenterStart).padding(start = 6.dp), tint = MaterialTheme.colorScheme.primary)
+                    Surface(
+                        shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.offset { IntOffset(shift.roundToInt(), 0) }.pointerInput(Unit) {
+                            detectHorizontalDragGestures(
+                                onDragEnd = { if (drag > 110f) replyTo = m; drag = 0f },
+                                onDragCancel = { drag = 0f },
+                            ) { _, amount -> drag = (drag + amount).coerceIn(0f, 150f) }
+                        },
+                    ) {
+                        Column(Modifier.padding(12.dp, 8.dp)) {
+                            Text(m.optString("from").takeLast(6), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            if (m.optInt("type") == 5 && m.optString("media").isNotBlank()) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton({ play(m.optString("media")) }) { Icon(if (playing == m.optString("media")) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play") }
+                                    Text("Voice  %d:%02d".format(m.optInt("dur") / 60, m.optInt("dur") % 60), style = MaterialTheme.typography.bodyMedium)
+                                }
+                            } else if (m.optInt("type") == 3 && m.optString("image").isNotBlank()) {
+                                AsyncImage(m.optString("image").replace("http://", "https://"), null, Modifier.widthIn(max = 240.dp).heightIn(max = 280.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Fit)
+                            } else {
+                                val body = when (m.optInt("type")) { 2 -> m.optString("text"); 7 -> "Gift box"; else -> m.optString("text").ifBlank { "Message" } }
+                                Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                            }
+                            Text(SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(Date(m.optLong("at") * 1000)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }

@@ -491,5 +491,6 @@ module.exports = {
   readPage,
   call,
   signedPath,
-  requestRaw
+  requestRaw,
+  cosPut
 };
