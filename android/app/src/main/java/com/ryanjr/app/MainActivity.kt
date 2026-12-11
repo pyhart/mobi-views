@@ -65,7 +65,7 @@ fun Root() {
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            if (isTab) NavigationBar {
+            if (isTab) NavigationBar(containerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.82f)) {
                 tabs.forEach { t ->
                     NavigationBarItem(
                         selected = route == t.route, label = { Text(t.label, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
@@ -76,8 +76,8 @@ fun Root() {
             }
         },
     ) { pad ->
-        NavHost(
-            nav, "dashboard", Modifier.padding(bottom = pad.calculateBottomPadding()),
+        CompositionLocalProvider(LocalBottomInset provides pad.calculateBottomPadding()) { NavHost(
+            nav, "dashboard", Modifier,
             enterTransition = { fadeIn(tween(220)) + slideInHorizontally(tween(280)) { it / 14 } },
             exitTransition = { fadeOut(tween(160)) },
             popEnterTransition = { fadeIn(tween(220)) },
@@ -101,7 +101,7 @@ fun Root() {
                 val id = b.arguments?.getString("id").orEmpty(); val kind = b.arguments?.getString("kind").orEmpty(); val name = b.arguments?.getString("name").orEmpty()
                 PeopleListScreen(id, kind, name, { nav.popBackStack() }) { pid, pn -> nav.navigate("profile/${Uri.encode(pid)}/${Uri.encode(pn)}") }
             }
-        }
+        } }
     }
     }
 }

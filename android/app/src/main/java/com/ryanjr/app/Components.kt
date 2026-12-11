@@ -43,6 +43,8 @@ import org.json.JSONObject
 
 fun toast(ctx: android.content.Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
 
+/** Height of the bottom tab bar. Pages scroll underneath it (glass look) and keep this much room at the end. */
+val LocalBottomInset = compositionLocalOf { 0.dp }
 val LocalOpenProfile = compositionLocalOf<(() -> Unit)?> { null }
 
 /** One screen = one page. A small fixed top bar like Metrolist's, so nothing jumps while you scroll. */
@@ -55,7 +57,10 @@ fun Screen(
     content: LazyListScope.() -> Unit,
 ) {
     val openProfile = LocalOpenProfile.current
+    val inset = LocalBottomInset.current
+    val glass = MaterialTheme.colorScheme.background.copy(alpha = 0.80f)
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
@@ -65,12 +70,13 @@ fun Screen(
                     actions()
                     if (onBack == null && openProfile != null) IconButton(onClick = openProfile) { Avatar(Me.avatar, Me.name.ifBlank { Api.user }, 32.dp) }
                 },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = glass, scrolledContainerColor = glass),
             )
         },
     ) { pad ->
         LazyColumn(
-            Modifier.fillMaxSize().padding(pad),
-            contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 24.dp),
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp, pad.calculateTopPadding() + 8.dp, 16.dp, 24.dp + inset),
             verticalArrangement = Arrangement.spacedBy(4.dp),
             content = content,
         )

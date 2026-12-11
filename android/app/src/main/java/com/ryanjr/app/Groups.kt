@@ -85,10 +85,10 @@ fun GroupsPage(openProfile: (String, String) -> Unit) {
     Box(Modifier.fillMaxSize()) {
         if (c != null) {
             BackHandler { chat = null }
-            ChatPage(c.first, c.second, c.third, email, choices, { accountSheet = true }, sync) { chat = null }
+            Box(Modifier.fillMaxSize().padding(bottom = LocalBottomInset.current)) { ChatPage(c.first, c.second, c.third, email, choices, { accountSheet = true }, sync) { chat = null } }
         } else {
             ChatsHome(email, choices, { accountSheet = true }, sync, setSync, plus, { plus = false }, openProfile) { id, name, img -> chat = Triple(id, name, img) }
-            FloatingActionButton({ plus = true }, Modifier.align(Alignment.BottomEnd).padding(16.dp)) { Icon(Icons.Rounded.Add, "Find and join") }
+            FloatingActionButton({ plus = true }, Modifier.align(Alignment.BottomEnd).padding(16.dp).padding(bottom = LocalBottomInset.current)) { Icon(Icons.Rounded.Add, "Find and join") }
         }
     }
     if (accountSheet) ModalBottomSheet(onDismissRequest = { accountSheet = false; accQ = "" }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
