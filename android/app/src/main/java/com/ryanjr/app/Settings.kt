@@ -567,6 +567,13 @@ fun GrabberPage(back: () -> Unit) {
         busy = false
     }
     var skipOpen by remember { mutableStateOf(false) }
+    var safeOpen by remember { mutableStateOf(false) }
+    val safe = g?.optJSONObject("safe")
+    fun saveSafe(patch: JSONObject) = scope.launch {
+        busy = true
+        try { g = Api.post("/api/grabber", obj("safe" to patch)) } catch (_: ApiError) {}
+        busy = false
+    }
     var skipQ by remember { mutableStateOf("") }
     var groups by remember { mutableStateOf(listOf<JSONObject>()) }
     LaunchedEffect(Unit) { try { groups = Api.get("/api/groups").arr("joined") } catch (_: ApiError) {} }
@@ -578,6 +585,24 @@ fun GrabberPage(back: () -> Unit) {
     val st = d?.optJSONObject("stats")
     val choices = (d?.arr("choices") ?: emptyList()).filter {
         q.isBlank() || it.optString("email").contains(q.trim(), true) || it.optString("nickname").contains(q.trim(), true)
+    }
+    if (safeOpen && safe != null) {
+        val names = listOf("delayMin" to "Pause before grab, min (s)", "delayMax" to "Pause before grab, max (s)", "maxBoxes" to "Boxes per day (0 = no limit)", "maxPoints" to "Points per day (0 = no limit)", "restEvery" to "Rest after every (boxes)", "restMin" to "Rest for (minutes)", "skip" to "Leave alone (%)")
+        val vals = remember { mutableStateMapOf<String, String>().also { m -> names.forEach { (k, _) -> m[k] = safe.optInt(k).toString() } } }
+        AlertDialog(
+            onDismissRequest = { safeOpen = false },
+            title = { Text("Safe mode") },
+            text = {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(names.size) { k ->
+                        val (key, label) = names[k]
+                        OutlinedTextField(vals[key] ?: "", { vals[key] = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(label) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    }
+                }
+            },
+            confirmButton = { TextButton({ val p = JSONObject(); names.forEach { (k, _) -> p.put(k, (vals[k] ?: "").toIntOrNull() ?: 0) }; saveSafe(p); safeOpen = false }) { Text("Save") } },
+            dismissButton = { TextButton({ safeOpen = false }) { Text("Cancel") } },
+        )
     }
     if (skipOpen) {
         val skip = d?.strs("exclude") ?: emptyList()
@@ -607,6 +632,14 @@ fun GrabberPage(back: () -> Unit) {
         item { SwitchRow(0, 3, "Grabber", enabled) { on -> if (on && chosen.isEmpty()) Unit else save(on, old, chosen, noW) } }
         item { SwitchRow(1, 3, "Also take old boxes", old) { save(enabled, it, chosen, noW) } }
         item { SwitchRow(2, 3, "Only old boxes", d?.optBoolean("oldOnly") ?: false) { save(enabled, old, chosen, noW, oldOnly = it) } }
+        item {
+            Spacer(Modifier.height(8.dp))
+            SwitchRow(0, 2, "Safe mode", safe?.optBoolean("on") ?: false) { saveSafe(obj("on" to it)) }
+            Seg(1, 2, { safeOpen = true }) {
+                TitleSub("Safe mode settings")
+                Text(if (safe != null) "${safe.optInt("maxBoxes")} boxes/day" else "", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         item {
             val skip = d?.strs("exclude") ?: emptyList()
             Spacer(Modifier.height(8.dp))

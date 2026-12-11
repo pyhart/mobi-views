@@ -497,6 +497,16 @@
             <label class="row-item"><span>Also take old boxes</span><input id="gbOld" class="switch" type="checkbox"></label>
             <label class="row-item"><span>Only old boxes</span><input id="gbOldOnly" class="switch" type="checkbox"></label>
             <div class="row-item"><span>Take</span><div class="segmented" id="gbMode"><button class="seg" type="button" data-mode="last">Last</button><button class="seg" type="button" data-mode="first">First</button><button class="seg" type="button" data-mode="middle">Middle</button><button class="seg" type="button" data-mode="random">Random</button></div></div>
+                      <label class="row-item"><span>Safe mode</span><input id="gbSafe" class="switch" type="checkbox"></label>
+            <div id="gbSafeBox" hidden>
+              <label class="row-item"><span>Pause before grab, min (s)</span><input id="gbSdMin" type="number" min="0" style="width:84px;text-align:right"></label>
+              <label class="row-item"><span>Pause before grab, max (s)</span><input id="gbSdMax" type="number" min="0" style="width:84px;text-align:right"></label>
+              <label class="row-item"><span>Boxes per day (0 = no limit)</span><input id="gbSBoxes" type="number" min="0" style="width:84px;text-align:right"></label>
+              <label class="row-item"><span>Points per day (0 = no limit)</span><input id="gbSPts" type="number" min="0" style="width:84px;text-align:right"></label>
+              <label class="row-item"><span>Rest after every (boxes)</span><input id="gbSEvery" type="number" min="0" style="width:84px;text-align:right"></label>
+              <label class="row-item"><span>Rest for (minutes)</span><input id="gbSRest" type="number" min="0" style="width:84px;text-align:right"></label>
+              <label class="row-item"><span>Leave alone (%)</span><input id="gbSSkip" type="number" min="0" style="width:84px;text-align:right"></label>
+            </div>
           </article>
           <article class="card">
             <div class="stats">

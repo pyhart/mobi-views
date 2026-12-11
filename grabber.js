@@ -9,8 +9,22 @@ const FILE = path.join(__dirname, '.grabber.json');
 const enc = encodeURIComponent;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-let cfg = { enabled: false, accounts: [], noWorker: [], old: false, oldOnly: false, mode: 'last', exclude: [], head: 0 };
+let cfg = { enabled: false, accounts: [], noWorker: [], old: false, oldOnly: false, mode: 'last', exclude: [], head: 0,
+  // Safe mode (off by default, so the fast behaviour is unchanged): human-like pauses, daily limits, rests, and slower background polling.
+  safe: { on: false, delayMin: 1, delayMax: 4, maxBoxes: 40, maxPoints: 400, restEvery: 10, restMin: 10, skip: 10 }, used: { day: '', boxes: 0, points: 0, restUntil: 0 } };
 try { Object.assign(cfg, JSON.parse(fs.readFileSync(FILE, 'utf8'))); } catch {}
+const sf = () => cfg.safe || {};
+const today = () => new Date().toISOString().slice(0, 10);
+function usedToday() { if (!cfg.used || cfg.used.day !== today()) cfg.used = { day: today(), boxes: 0, points: 0, restUntil: 0 }; return cfg.used; }
+// Safe mode gate: returns why we must not grab right now, or '' when it is fine.
+function safeBlock() {
+  const s = sf(); if (!s.on) return '';
+  const u = usedToday();
+  if (s.maxBoxes > 0 && u.boxes >= s.maxBoxes) return 'daily box limit reached';
+  if (s.maxPoints > 0 && u.points >= s.maxPoints) return 'daily points limit reached';
+  if (Date.now() < u.restUntil) return 'resting';
+  return '';
+}
 const save = () => { try { fs.writeFileSync(FILE, JSON.stringify(cfg)); } catch {} };
 
 let getAccounts = () => [];            // set by the server: (emails) => [{ email, token, device, password }]
@@ -57,12 +71,20 @@ const valueOf = (txt) => { const m = /(\d+)/.exec(String(txt || '')); return m ?
 
 // Open one box with the first selected account that can still take it.
 async function claim(id, why, seenAt) {
+  const s = sf();
+  if (s.on) {
+    const why2 = safeBlock(); if (why2) { stats.paused = why2; return false; }
+    stats.paused = '';
+    if (Math.random() * 100 < (s.skip || 0)) { stats.skipped++; pushLog({ id, info: 'left alone on purpose (safe mode)' }); return false; }
+    await sleep((s.delayMin + Math.random() * Math.max(0, s.delayMax - s.delayMin)) * 1000);
+  }
   for (const a of accts) {
     const r = await call(a, '/api/treasureBox/open', {}, `id=${enc(id)}&conversation_id=`);
     const ms = seenAt ? Date.now() - seenAt : null;
     if (r.status === 'success') {
       let v = 0;
       try { const d = await det(a, id); const rec = (d.records || []).slice().sort((x, y) => Number(y.created_at || 0) - Number(x.created_at || 0))[0]; v = valueOf(rec && rec.value); } catch {}
+      if (s.on) { const u = usedToday(); u.boxes++; u.points += v; if (s.restEvery > 0 && u.boxes % s.restEvery === 0) u.restUntil = Date.now() + s.restMin * 60000; save(); }
       stats.grabbed++; stats.points += v; stats.lastGrab = Date.now(); if (ms !== null) stats.lastMs = ms;
       pushLog({ id, ok: true, why, account: a.email, value: v, ms });
       call(a, '/api/treasureBox/receiveRewards', {}, '').catch(() => {});
@@ -169,7 +191,7 @@ async function feedLoop(gen) {
     }));
     feed.ready = list.length > 0 && list.every((a) => a.feedOk);
     while (boxGroup.size > 6000) boxGroup.delete(boxGroup.keys().next().value);
-    await sleep(150);
+    await sleep(sf().on ? 1500 : 150);
   }
 }
 // May this box be taken? False only when its group is on the skip list. A box from a group we cannot see is taken.
@@ -201,7 +223,7 @@ async function oldLoop(gen) {
       } catch { stats.errors++; }
     }));
     stats.oldPass = stats.head - cursor;
-    await sleep(120);
+    await sleep(sf().on ? 1500 : 120);
   }
 }
 
@@ -226,13 +248,19 @@ function setConfig(b) {
   if (b.oldOnly !== undefined) cfg.oldOnly = Boolean(b.oldOnly);
   if (Array.isArray(b.exclude)) cfg.exclude = [...new Set(b.exclude.map((e) => String(e).trim()).filter(Boolean))];
   if (['last', 'first', 'middle', 'random'].includes(b.mode)) cfg.mode = b.mode;
+  if (b.safe && typeof b.safe === 'object') {
+    const n = (v, lo, hi, d) => { const x = Number(v); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d; };
+    const o = { ...cfg.safe, ...b.safe }; const s = cfg.safe;
+    s.on = Boolean(o.on); s.delayMin = n(o.delayMin, 0, 60, 1); s.delayMax = Math.max(s.delayMin, n(o.delayMax, 0, 120, 4));
+    s.maxBoxes = n(o.maxBoxes, 0, 5000, 40); s.maxPoints = n(o.maxPoints, 0, 1000000, 400); s.restEvery = n(o.restEvery, 0, 1000, 10); s.restMin = n(o.restMin, 0, 600, 10); s.skip = n(o.skip, 0, 90, 10);
+  }
   if (b.enabled !== undefined) cfg.enabled = Boolean(b.enabled);
   save();
   if (cfg.enabled) { if (!start()) cfg.enabled = false; save(); } else stop();
   return status();
 }
 const isNoWorker = (email) => cfg.noWorker.includes(String(email || '').trim().toLowerCase());
-const status = () => ({ enabled: cfg.enabled, accounts: cfg.accounts, noWorker: cfg.noWorker, old: cfg.old, oldOnly: cfg.oldOnly, mode: cfg.mode, exclude: cfg.exclude, feed: { ready: feed.ready, boxes: feed.boxes }, running: cfg.enabled && Date.now() - stats.beat < 20000, stats: { ...stats, beat: undefined }, log: log.slice(0, 40) });
+const status = () => ({ enabled: cfg.enabled, accounts: cfg.accounts, noWorker: cfg.noWorker, old: cfg.old, oldOnly: cfg.oldOnly, mode: cfg.mode, safe: { ...cfg.safe, used: { ...usedToday() } }, exclude: cfg.exclude, feed: { ready: feed.ready, boxes: feed.boxes }, running: cfg.enabled && Date.now() - stats.beat < 20000, stats: { ...stats, beat: undefined }, log: log.slice(0, 40) });
 const boot = () => { if (cfg.enabled) setTimeout(() => { if (!start()) { cfg.enabled = false; save(); } }, 6000); };
 
 module.exports = { isNoWorker, setAccountProvider, setConfig, status, boot };
