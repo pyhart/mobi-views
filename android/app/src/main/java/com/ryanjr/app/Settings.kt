@@ -46,6 +46,7 @@ fun IconRow(i: Int, n: Int, icon: ImageVector, title: String, sub: String = "", 
 private fun LazyListScope.gap() = item { Spacer(Modifier.height(16.dp)) }
 
 private val menu = listOf(
+    Triple("grabber", "Grabber", Icons.Rounded.Inventory2),
     Triple("look", "Appearance and behaviour", Icons.Rounded.Palette),
     Triple("speed", "Performance", Icons.Rounded.Speed),
     Triple("follow", "Follow", Icons.Rounded.PersonAdd),
@@ -76,6 +77,7 @@ fun SettingsPage(id: String, back: () -> Unit) {
     when (id) {
         "look" -> LookPage(back)
         "speed" -> SpeedPage(back)
+        "grabber" -> GrabberPage(back)
         "follow" -> FollowSettingsPage(back)
         "proxies" -> ProxiesPage(back)
         "license" -> LicensePage(back)
@@ -526,22 +528,103 @@ fun FollowSettingsPage(back: () -> Unit) {
     val scope = rememberCoroutineScope()
     var accounts by remember { mutableStateOf(listOf<JSONObject>()) }
     LaunchedEffect(Unit) { try { accounts = Api.get("/api/accounts").arr("accounts").filter { it.optString("status") == "ok" } } catch (_: ApiError) {} }
-    val n = accounts.size + 1
+    var q by remember { mutableStateOf("") }
+    val shown = accounts.filter { q.isBlank() || it.optString("email").contains(q.trim(), true) || it.optString("nickname").contains(q.trim(), true) || it.optString("uid").contains(q.trim(), true) }
+    val n = shown.size + (if (q.isBlank()) 1 else 0)
     Screen("Follow", back) {
+        item { OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, leadingIcon = { Icon(Icons.Rounded.Search, null) }, placeholder = { Text("Search") }) }
         item { SectionTitle("Who follows") }
-        item {
+        if (q.isBlank()) item {
             Seg(0, n, { Prefs.followWorker = ""; Prefs.save(scope) }) {
                 TitleSub("All workers", "${accounts.size} logged in")
                 RadioButton(Prefs.followWorker.isBlank(), { Prefs.followWorker = ""; Prefs.save(scope) })
             }
         }
-        items(accounts.size) { k ->
-            val a = accounts[k]; val em = a.optString("email").lowercase()
-            Seg(k + 1, n, { Prefs.followWorker = em; Prefs.save(scope) }) {
+        items(shown.size) { k ->
+            val a = shown[k]; val em = a.optString("email").lowercase()
+            Seg(k + (if (q.isBlank()) 1 else 0), n, { Prefs.followWorker = em; Prefs.save(scope) }) {
                 Avatar(null, a.optString("nickname").ifBlank { em }, 36.dp); Spacer(Modifier.width(12.dp))
                 TitleSub(a.optString("nickname").ifBlank { em }, em)
                 RadioButton(Prefs.followWorker == em, { Prefs.followWorker = em; Prefs.save(scope) })
             }
+        }
+    }
+}
+
+@Composable
+fun GrabberPage(back: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var g by remember { mutableStateOf<JSONObject?>(null) }
+    var q by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    suspend fun load() { try { g = Api.get("/api/grabber") } catch (_: ApiError) {} }
+    LaunchedEffect(Unit) { while (true) { if (!busy) load(); delay(2000) } }
+    fun save(enabled: Boolean, old: Boolean, accounts: List<String>, noWorker: List<String>) = scope.launch {
+        busy = true
+        try { g = Api.post("/api/grabber", obj("enabled" to enabled, "old" to old, "accounts" to JSONArray(accounts), "noWorker" to JSONArray(noWorker))) } catch (_: ApiError) {}
+        busy = false
+    }
+    val d = g
+    val enabled = d?.optBoolean("enabled") ?: false
+    val old = d?.optBoolean("old") ?: false
+    val chosen = d?.strs("accounts") ?: emptyList()
+    val noW = d?.strs("noWorker") ?: emptyList()
+    val st = d?.optJSONObject("stats")
+    val choices = (d?.arr("choices") ?: emptyList()).filter {
+        q.isBlank() || it.optString("email").contains(q.trim(), true) || it.optString("nickname").contains(q.trim(), true)
+    }
+    Screen("Grabber", back) {
+        item { SwitchRow(0, 2, "Grabber", enabled) { on -> if (on && chosen.isEmpty()) Unit else save(on, old, chosen, noW) } }
+        item { SwitchRow(1, 2, "Also take old boxes", old) { save(enabled, it, chosen, noW) } }
+        item {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile("Grabbed", "${st?.optInt("grabbed") ?: 0}", Modifier.weight(1f))
+                StatTile("Points", "${st?.optInt("points") ?: 0}", Modifier.weight(1f))
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile("Missed", "${st?.optInt("missed") ?: 0}", Modifier.weight(1f))
+                val ms = st?.optInt("lastMs") ?: 0
+                StatTile("Speed", if (ms > 0) "$ms ms" else "-", Modifier.weight(1f))
+            }
+        }
+        item { SectionTitle(if (enabled) (if (d?.optBoolean("running") == true) "Accounts · running" else "Accounts · starting") else "Accounts") }
+        item { OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, leadingIcon = { Icon(Icons.Rounded.Search, null) }, placeholder = { Text("Search") }) }
+        items(choices.size) { k ->
+            val a = choices[k]; val em = a.optString("email").lowercase()
+            val nm = a.optString("nickname").ifBlank { em }
+            val main = a.optBoolean("main")
+            Seg(k, choices.size) {
+                TitleSub(nm + if (main) " (main)" else "")
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Grab", style = MaterialTheme.typography.labelSmall)
+                    Switch(chosen.contains(em), { on ->
+                        val next = if (on) chosen + em else chosen - em
+                        save(enabled && next.isNotEmpty(), old, next, noW)
+                    })
+                }
+                if (!main) {
+                    Spacer(Modifier.width(8.dp))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Worker", style = MaterialTheme.typography.labelSmall)
+                        Switch(!noW.contains(em), { on -> save(enabled, old, chosen, if (on) noW - em else noW + em) })
+                    }
+                }
+            }
+        }
+        item { SectionTitle("Activity") }
+        val log = d?.arr("log") ?: emptyList()
+        items(log.size.coerceAtMost(25)) { k ->
+            val e = log[k]
+            val t = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(e.optLong("at")))
+            val txt = when {
+                e.has("info") -> e.optString("info")
+                e.optBoolean("ok") -> "Grabbed ${e.optInt("value")} points · ${e.optString("why")}" + (if (e.has("ms")) " · ${e.optInt("ms")} ms" else "")
+                e.optBoolean("missed") -> "Missed · ${e.optString("why")}"
+                else -> "Failed · ${e.optString("msg").ifBlank { e.optString("why") }}"
+            }
+            Seg(k, log.size.coerceAtMost(25)) { TitleSub(txt, t) }
         }
     }
 }

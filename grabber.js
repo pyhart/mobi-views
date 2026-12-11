@@ -1,0 +1,185 @@
+// Gift box grabber. Box ids go up one by one across the whole app, so we follow the newest id, watch every box,
+// and open it the moment only one slot is left (the last slot). Optional second pass takes old boxes that still have slots.
+// No messages are read and no group is needed: only the box calls (detail, open) are used.
+const fs = require('fs');
+const path = require('path');
+const mt = require('./mt');
+
+const FILE = path.join(__dirname, '.grabber.json');
+const enc = encodeURIComponent;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let cfg = { enabled: false, accounts: [], noWorker: [], old: false, head: 0 };
+try { Object.assign(cfg, JSON.parse(fs.readFileSync(FILE, 'utf8'))); } catch {}
+const save = () => { try { fs.writeFileSync(FILE, JSON.stringify(cfg)); } catch {} };
+
+let getAccounts = () => [];            // set by the server: (emails) => [{ email, token, device, password }]
+const setAccountProvider = (fn) => { getAccounts = fn; };
+
+const stats = { grabbed: 0, points: 0, missed: 0, errors: 0, lastGrab: null, lastMs: null, head: 0, watching: 0, oldLeft: 0, oldPass: 0, beat: 0 };
+const log = [];
+const pushLog = (e) => { log.unshift({ at: Date.now(), ...e }); if (log.length > 80) log.length = 80; };
+
+let run = 0;                           // generation: a new start makes older loops stop
+const handled = new Set();             // boxes we are finished with
+const active = new Map();              // id -> { total, opened, next, born }
+let accts = [];
+
+const authBad = (r) => r && r.status === 'error' && /login|token|auth/i.test(String(r.message || ''));
+
+// One re-login at a time per account: parallel logins would invalidate each other's token.
+async function relogin(a, badToken) {
+  if (!a.password) return false;
+  if (a._relog) return a._relog;
+  if (badToken && a.token !== badToken) return true;     // someone already refreshed it
+  a._relog = (async () => {
+    try { const l = await mt.login(a.email, a.password, undefined, a.device); if (l.ok) { a.token = l.token; return true; } } catch {}
+    return false;
+  })().finally(() => { a._relog = null; });
+  return a._relog;
+}
+
+async function call(a, p, extra, body) {
+  const go = async () => (await mt.call(p, { _token: a.token, ...(extra || {}) }, body === undefined ? null : body, undefined, a.device)).data || {};
+  const tk = a.token; let r = await go();
+  if (authBad(r) && await relogin(a, tk)) r = await go();
+  return r;
+}
+
+const det = async (a, id) => {
+  const r = await call(a, '/api/treasureBox/detail', { id: String(id), page: '0' });
+  if (r.status !== 'success') return { missing: true, rate: /frequent|too fast|later/i.test(String(r.message || '')) };
+  const d = r.data || {};
+  return { total: Number(d.total_count || 0), opened: Number(d.opened_count || 0), records: d.records || [] };
+};
+
+const valueOf = (txt) => { const m = /(\d+)/.exec(String(txt || '')); return m ? Number(m[1]) : 0; };
+
+// Open one box with the first selected account that can still take it.
+async function claim(id, why, seenAt) {
+  for (const a of accts) {
+    const r = await call(a, '/api/treasureBox/open', {}, `id=${enc(id)}&conversation_id=`);
+    const ms = seenAt ? Date.now() - seenAt : null;
+    if (r.status === 'success') {
+      let v = 0;
+      try { const d = await det(a, id); const rec = (d.records || []).slice().sort((x, y) => Number(y.created_at || 0) - Number(x.created_at || 0))[0]; v = valueOf(rec && rec.value); } catch {}
+      stats.grabbed++; stats.points += v; stats.lastGrab = Date.now(); if (ms !== null) stats.lastMs = ms;
+      pushLog({ id, ok: true, why, account: a.email, value: v, ms });
+      call(a, '/api/treasureBox/receiveRewards', {}, '').catch(() => {});
+      return true;
+    }
+    const msg = String(r.message || '');
+    if (/already|opened|received|taken|empty|no rewards|none left/i.test(msg)) { if (!/already (open|receiv)/i.test(msg)) { stats.missed++; pushLog({ id, ok: false, why, missed: true, ms }); } continue; }
+    stats.errors++; pushLog({ id, ok: false, why, account: a.email, msg: msg.slice(0, 60) });
+  }
+  return false;
+}
+
+// Follow the newest id. Finds the first id on start (search), then probes just past the head.
+async function findHead(a) {
+  let lo = cfg.head > 0 ? cfg.head : 61000000;
+  let d = await det(a, lo);
+  if (d.missing) { lo = 61000000; d = await det(a, lo); if (d.missing) return 0; }
+  let step = 1000;
+  while (true) { const x = await det(a, lo + step); if (x.missing) break; lo += step; step *= 2; if (step > 4000000) break; }
+  let hi = lo + step;
+  while (hi - lo > 1) { const mid = Math.floor((lo + hi) / 2); (await det(a, mid)).missing ? (hi = mid) : (lo = mid); }
+  return lo;
+}
+
+async function headLoop(gen) {
+  let a = accts[0]; let head = await findHead(a); stats.head = head; cfg.head = head; save();
+  pushLog({ info: 'started', head });
+  // boxes that exist right now with free slots are watched too, so a box opened a moment ago is not missed
+  for (let id = head; id > head - 60; id--) active.set(id, { total: 0, opened: 0, next: 0, born: Date.now() });
+  while (gen === run) {
+    stats.beat = Date.now();
+    try {
+      let moved = false;
+      for (let k = 1; k <= 4; k++) {
+        const d = await det(accts[0], head + 1);
+        if (d.missing) break;
+        head++; moved = true; active.set(head, { total: d.total, opened: d.opened, next: 0, born: Date.now() });
+      }
+      if (moved) { stats.head = head; cfg.head = head; }
+    } catch { stats.errors++; await sleep(500); }
+    await sleep(150);
+  }
+}
+
+async function watchLoop(gen) {
+  while (gen === run) {
+    stats.beat = Date.now(); const now = Date.now();
+    const due = []; let fast = 0;
+    for (const [id, b] of active) {
+      if (handled.has(id) || now - b.born > 15 * 60 * 1000) { active.delete(id); continue; }
+      const left = b.total - b.opened;
+      if (b.total > 0 && left <= 2) fast++;
+      if (now >= b.next) due.push(id);
+    }
+    stats.watching = active.size;
+    await Promise.all(due.slice(0, 16).map(async (id) => {
+      const b = active.get(id); if (!b) return;
+      try {
+        const seen = Date.now(); const d = await det(accts[0], id);
+        if (d.missing) { b.next = Date.now() + (d.rate ? 2000 : 5000); return; }
+        b.total = d.total; b.opened = d.opened;
+        const left = d.total - d.opened;
+        if (d.total > 0 && left <= 0) { handled.add(id); active.delete(id); return; }
+        if (left === 1) { await claim(id, 'last slot', seen); handled.add(id); active.delete(id); return; }
+        b.next = Date.now() + (left === 2 ? 120 : left <= 4 ? 600 : 2500);
+      } catch { stats.errors++; b.next = Date.now() + 1500; }
+    }));
+    await sleep(60);
+  }
+}
+
+// Old boxes: walk back through older ids and take any box that still has free slots.
+async function oldLoop(gen) {
+  let cursor = 0;
+  while (gen === run) {
+    if (!cfg.old || !stats.head) { stats.oldLeft = 0; await sleep(2000); continue; }
+    if (cursor === 0 || cursor < stats.head - 20000) cursor = stats.head - 61;
+    const batch = []; for (let i = 0; i < 8 && cursor > 0; i++) batch.push(cursor--);
+    await Promise.all(batch.map(async (id) => {
+      if (handled.has(id) || active.has(id)) return;
+      try {
+        const d = await det(accts[0], id);
+        if (d.missing) return;
+        if (d.total > 0 && d.opened >= d.total) { handled.add(id); return; }
+        if (d.total - d.opened >= 1) { await claim(id, 'old box', null); }
+      } catch { stats.errors++; }
+    }));
+    stats.oldPass = stats.head - cursor;
+    await sleep(120);
+  }
+}
+
+let timer = null;
+function start() {
+  stop(true);
+  accts = getAccounts(cfg.accounts);
+  if (!accts.length) { pushLog({ info: 'no account is selected or logged in' }); return false; }
+  const gen = ++run; stats.beat = Date.now();
+  const guard = (fn) => fn(gen).catch((e) => { pushLog({ info: 'restarting after: ' + e.message }); if (gen === run && cfg.enabled) setTimeout(() => guard(fn), 2000); });
+  guard(headLoop); guard(watchLoop); guard(oldLoop);
+  // watchdog: if the loops stop beating, start fresh
+  timer = setInterval(() => { if (cfg.enabled && gen === run && Date.now() - stats.beat > 20000) { pushLog({ info: 'stalled, restarting' }); start(); } }, 5000);
+  return true;
+}
+function stop(quiet) { run++; if (timer) { clearInterval(timer); timer = null; } active.clear(); if (!quiet) pushLog({ info: 'stopped' }); }
+
+function setConfig(b) {
+  if (Array.isArray(b.accounts)) cfg.accounts = b.accounts.map((e) => String(e).trim().toLowerCase()).filter(Boolean);
+  if (Array.isArray(b.noWorker)) cfg.noWorker = b.noWorker.map((e) => String(e).trim().toLowerCase()).filter(Boolean);
+  if (b.old !== undefined) cfg.old = Boolean(b.old);
+  if (b.enabled !== undefined) cfg.enabled = Boolean(b.enabled);
+  save();
+  if (cfg.enabled) { if (!start()) cfg.enabled = false; save(); } else stop();
+  return status();
+}
+const isNoWorker = (email) => cfg.noWorker.includes(String(email || '').trim().toLowerCase());
+const status = () => ({ enabled: cfg.enabled, accounts: cfg.accounts, noWorker: cfg.noWorker, old: cfg.old, running: cfg.enabled && Date.now() - stats.beat < 20000, stats: { ...stats, beat: undefined }, log: log.slice(0, 40) });
+const boot = () => { if (cfg.enabled) setTimeout(() => { if (!start()) { cfg.enabled = false; save(); } }, 6000); };
+
+module.exports = { isNoWorker, setAccountProvider, setConfig, status, boot };

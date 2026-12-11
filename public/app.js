@@ -116,14 +116,14 @@ function applyTheme() {
 
 /* ---------------- icons ---------------- */
 // Icons come from the reinhart-py/svg pack (assets/icons.svg): outline when idle, solid when active.
-const ICONS = { dashboard: 'dashboard', follow: 'follow', likes: 'star', accounts: 'users', history: 'clock', settings: 'settings', search: 'search' };
+const ICONS = { dashboard: 'dashboard', follow: 'follow', likes: 'star', accounts: 'users', history: 'clock', settings: 'settings', search: 'search', grabber: 'package' };
 $$('.ic-slot').forEach((el) => {
   const id = ICONS[el.dataset.ic] || 'dashboard';
   el.innerHTML =
     `<svg class="ico ico-line" aria-hidden="true"><use href="/assets/icons.svg#i-${id}-line"/></svg>` +
     `<svg class="ico ico-fill" aria-hidden="true"><use href="/assets/icons.svg#i-${id}-filled"/></svg>`;
 });
-const TITLES = { dashboard: 'Dashboard', follow: 'Follow', likes: 'Likes', accounts: 'Accounts', history: 'History', settings: 'Settings', profile: 'Profile' };
+const TITLES = { dashboard: 'Dashboard', follow: 'Follow', likes: 'Likes', accounts: 'Accounts', grabber: 'Grabber', history: 'History', settings: 'Settings', profile: 'Profile' };
 
 function moveSideThumb() {
   const thumb = $('sideThumb');
@@ -225,7 +225,7 @@ setInterval(updateDock, 600);
 /* ---------------- tabs ---------------- */
 let licLocked = false;
 function showTab(name) {
-  if (!['dashboard', 'likes', 'follow', 'accounts', 'history', 'settings', 'profile'].includes(name)) name = 'dashboard';
+  if (!['dashboard', 'likes', 'follow', 'accounts', 'grabber', 'history', 'settings', 'profile'].includes(name)) name = 'dashboard';
   if (licLocked && name !== 'settings') { toast('Add a valid license in Settings first.'); name = 'settings'; }
   currentTab = name;
   $$('.pane').forEach((p) => p.classList.toggle('hidden', p.id !== `tab-${name}`));
@@ -240,6 +240,7 @@ function showTab(name) {
   if (name === 'likes') { loadAccounts(); pollLikes(); requestAnimationFrame(refreshThumbs); }
   if (name === 'follow' && window.loadFollow) window.loadFollow();
   if (name === 'history') loadHistory();
+  if (name === 'grabber') loadGrabber();
   if (name === 'profile') { loadProfile(); loadHistory(); if (window.loadProfileMain) window.loadProfileMain(); }
   if (name === 'settings') { fillFollowWorkers(); loadProxy(); loadSettingsExtra(); requestAnimationFrame(refreshThumbs); }
 }
@@ -1178,6 +1179,70 @@ window.addEventListener('hashchange', () => {
     if (n !== currentTab) showTab(n);
   }
 });
+
+
+/* ================= grabber ================= */
+let gb = null, gbTimer = null, gbBusy = false;
+function gbStop() { if (gbTimer) { clearInterval(gbTimer); gbTimer = null; } }
+async function loadGrabber() {
+  gbStop();
+  await gbRefresh();
+  gbTimer = setInterval(() => { if (currentTab !== 'grabber') return gbStop(); gbRefresh(); }, 2000);
+}
+async function gbRefresh() {
+  if (gbBusy) return;
+  try { gb = await api('/api/grabber'); } catch { return; }
+  gbDraw();
+}
+function gbDraw() {
+  if (!gb) return;
+  $('gbOn').checked = !!gb.enabled; $('gbOld').checked = !!gb.old;
+  const st = gb.stats || {};
+  $('gbGrabbed').textContent = st.grabbed || 0; $('gbPoints').textContent = st.points || 0; $('gbMissed').textContent = st.missed || 0;
+  $('gbSpeed').textContent = st.lastMs ? st.lastMs + ' ms' : '-';
+  const stEl = $('gbState'); stEl.textContent = gb.enabled ? (gb.running ? 'Running' : 'Starting') : 'Off';
+  const q = ($('gbSearch').value || '').trim().toLowerCase();
+  const sel = new Set(gb.accounts || []); const noW = new Set(gb.noWorker || []);
+  const box = $('gbAccts');
+  const items = (gb.choices || []).filter((c) => !q || String(c.email).toLowerCase().includes(q) || String(c.nickname || '').toLowerCase().includes(q));
+  if (!box.contains(document.activeElement) || !box.children.length || box.dataset.q !== q || box.dataset.n !== String(items.length)) {
+    box.dataset.q = q; box.dataset.n = String(items.length);
+    box.innerHTML = '';
+    items.slice(0, 200).forEach((c) => {
+      const em = String(c.email).toLowerCase();
+      const l = document.createElement('div'); l.className = 'row-item';
+      const t = document.createElement('span'); t.textContent = (c.nickname ? c.nickname + ' · ' : '') + c.email + (c.main ? ' (main)' : '');
+      const mk = (kind, label, on) => { const w = document.createElement('label'); w.style.cssText = 'display:flex;align-items:center;gap:6px;font-size:12px'; const i = document.createElement('input'); i.type = 'checkbox'; i.className = 'switch'; i.dataset.email = em; i.dataset.kind = kind; i.checked = on; i.onchange = gbSave; w.append(label, i); return w; };
+      const sw = document.createElement('div'); sw.style.cssText = 'display:flex;gap:14px;align-items:center';
+      sw.append(mk('grab', 'Grab', sel.has(em)));
+      if (!c.main) sw.append(mk('worker', 'Worker', !noW.has(em)));
+      l.append(t, sw); box.append(l);
+    });
+  } else box.querySelectorAll('input').forEach((i) => { i.checked = i.dataset.kind === 'worker' ? !noW.has(i.dataset.email) : sel.has(i.dataset.email); });
+  const log = $('gbLog'); log.innerHTML = '';
+  (gb.log || []).slice(0, 25).forEach((e) => {
+    const d = document.createElement('div'); d.className = 'row-item';
+    const when = new Date(e.at).toLocaleTimeString();
+    const txt = e.info ? e.info : e.ok ? `Grabbed ${e.value || ''} points · ${e.why}${e.ms ? ' · ' + e.ms + ' ms' : ''}` : e.missed ? `Missed · ${e.why}` : `Failed · ${e.msg || e.why}`;
+    const a = document.createElement('span'); a.textContent = txt; const b = document.createElement('small'); b.textContent = when;
+    d.append(a, b); log.append(d);
+  });
+}
+async function gbSave() {
+  gbBusy = true;
+  const accounts = [...$('gbAccts').querySelectorAll('input[data-kind=grab]:checked')].map((i) => i.dataset.email);
+  const noWorker = [...$('gbAccts').querySelectorAll('input[data-kind=worker]:not(:checked)')].map((i) => i.dataset.email);
+  try { gb = Object.assign(gb || {}, await post('/api/grabber', { enabled: $('gbOn').checked, old: $('gbOld').checked, accounts, noWorker })); }
+  catch (e) { toast(e.message || 'Could not save'); }
+  gbBusy = false; await gbRefresh();
+}
+$('gbOn').onchange = async () => {
+  const accounts = [...$('gbAccts').querySelectorAll('input[data-kind=grab]:checked')];
+  if ($('gbOn').checked && !accounts.length) { $('gbOn').checked = false; return toast('Pick an account first.'); }
+  gbSave();
+};
+$('gbOld').onchange = gbSave;
+$('gbSearch').oninput = () => { $('gbAccts').dataset.q = '#'; gbDraw(); };
 
 /* ================= accounts (bulk login) ================= */
 let acctData = null;

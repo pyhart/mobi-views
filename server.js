@@ -722,6 +722,13 @@ const server = http.createServer(async (req, res) => {
     }
 
     // The few app settings that should follow you (not the theme: that is per device).
+    if (url.pathname === '/api/grabber' && (req.method === 'GET' || req.method === 'POST')) {
+      const g = require('./grabber');
+      if (req.method === 'POST') g.setConfig(await readBody(req));
+      const mn = mainLib.stored();
+      const choices = (mn ? [{ email: mn.email, nickname: mn.nickname || '', main: true }] : []).concat(accountsLib.usable(null, true).map((x) => ({ email: x.email, nickname: x.nickname || '' })));
+      return json(res, 200, { ...g.status(), choices });
+    }
     if (url.pathname === '/api/prefs' && req.method === 'GET') {
       const p = (await cloud.pull('prefs'))[0];
       return json(res, 200, { prefs: p || null });
@@ -1165,13 +1172,15 @@ const server = http.createServer(async (req, res) => {
           if (socialLib.getState().running) return json(res, 409, { error: 'A follow or comment run is already active' });
           const kind = ['follow', 'unfollow', 'followunfollow', 'comment'].includes(b.kind) ? b.kind : '';
           if (!kind) return json(res, 400, { error: 'Unknown action' });
-          let accts = workersOnly();
-          if (!accts.length) return json(res, 400, { error: 'No logged-in worker accounts. Add accounts first.' });
-          // Follow, unfollow and comment use either every worker or the one worker chosen in Settings > Follow
+          // Follow, unfollow and comment use every worker, or the one account chosen in Settings > Follow (the main account too, when chosen on purpose)
           const chosen = String(b.email || ((await cloud.pull('prefs'))[0] || {}).followWorker || '').trim().toLowerCase();
+          let accts;
           if (chosen) {
-            accts = accts.filter((a) => String(a.email || '').toLowerCase() === chosen);
-            if (!accts.length) return json(res, 400, { error: 'The worker chosen in Settings > Follow is not logged in. Pick another or choose all workers.' });
+            accts = accountsLib.usable().filter((a) => String(a.email || '').toLowerCase() === chosen);
+            if (!accts.length) return json(res, 400, { error: 'The account chosen in Settings > Follow is not logged in. Pick another or choose all workers.' });
+          } else {
+            accts = workersOnly();
+            if (!accts.length) return json(res, 400, { error: 'No logged-in worker accounts. Add accounts first.' });
           }
           const opts = { kind, accounts: accts, proxy: activeProxyPayload() };
           if (kind === 'comment') {
@@ -1329,6 +1338,17 @@ function resumeBulkJob() {
   } catch {}
 }
 server.listen(PORT, '0.0.0.0', () => {
+  try {
+    const g = require('./grabber');
+    g.setAccountProvider((emails) => {
+      const set = new Set((emails || []).map((e) => String(e).toLowerCase()));
+      const out = []; const mn = mainLib.stored();
+      if (mn && set.has(String(mn.email).toLowerCase())) out.push({ email: mn.email, token: mn.token, device: mn.device, password: mn.password, nickname: mn.nickname });
+      accountsLib.usable(null, true).forEach((x) => { if (set.has(String(x.email).toLowerCase())) out.push({ email: x.email, token: x.token, device: x.device, password: x.password, nickname: x.nickname }); });
+      return out;
+    });
+    g.boot();
+  } catch (e) { console.error('grabber:', e.message); }
   setTimeout(resumeBulkJob, 8000);
   try { require('./relay').start({ port: PORT }); } catch (e) { console.error('relay:', e.message); }
   mailbox.ensureInstaddr().then((r) => { if (r === 'started') console.log('  instaddr started'); else if (r === 'missing') console.log('  instaddr folder not found: kuku account creation is off (see README)'); });

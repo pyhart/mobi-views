@@ -119,6 +119,7 @@
         <button class="side-item active" data-tab="dashboard" type="button"><i class="ic-slot" data-ic="dashboard"></i><span class="side-label">Dashboard</span></button>
         <button class="side-item" data-tab="likes" type="button"><i class="ic-slot" data-ic="likes"></i><span class="side-label">Likes</span></button>
         <button class="side-item" data-tab="follow" type="button"><i class="ic-slot" data-ic="follow"></i><span class="side-label">Follow</span></button>
+        <button class="side-item" data-tab="grabber" type="button"><i class="ic-slot" data-ic="grabber"></i><span class="side-label">Grabber</span></button>
         <button class="side-item" data-tab="accounts" type="button"><i class="ic-slot" data-ic="accounts"></i><span class="side-label">Accounts</span><em id="sideAcctCount" class="side-count side-label hidden">0</em></button>
         <button class="side-item" data-tab="history" type="button"><i class="ic-slot" data-ic="history"></i><span class="side-label">History</span></button>
         <button class="side-item" data-tab="settings" type="button"><i class="ic-slot" data-ic="settings"></i><span class="side-label">Settings</span></button>
@@ -487,6 +488,34 @@
         <div id="historyEmpty" class="empty card">Nothing yet. Your views and likes will show up here.</div>
       </section>
 
+      <!-- GRABBER -->
+      <section id="tab-grabber" class="pane hidden">
+        <div class="hero"><h1>Grabber</h1></div>
+        <div class="stack-lg">
+          <article class="card">
+            <label class="row-item"><span>Grabber</span><input id="gbOn" class="switch" type="checkbox"></label>
+            <label class="row-item"><span>Also take old boxes</span><input id="gbOld" class="switch" type="checkbox"></label>
+          </article>
+          <article class="card">
+            <div class="stats">
+              <div class="stat"><span>Grabbed</span><strong id="gbGrabbed">0</strong></div>
+              <div class="stat"><span>Points</span><strong id="gbPoints">0</strong></div>
+              <div class="stat"><span>Missed</span><strong id="gbMissed">0</strong></div>
+              <div class="stat"><span>Speed</span><strong id="gbSpeed">-</strong></div>
+            </div>
+          </article>
+          <article class="card">
+            <div class="card-head"><h2>Accounts</h2><span id="gbState" class="status">Off</span></div>
+            <input id="gbSearch" class="inline-input" type="search" placeholder="Search" autocomplete="off" style="width:100%;margin-bottom:10px">
+            <div id="gbAccts" class="list"></div>
+          </article>
+          <article class="card">
+            <div class="card-head"><h2>Activity</h2></div>
+            <div id="gbLog" class="list"></div>
+          </article>
+        </div>
+      </section>
+
       <!-- SETTINGS -->
       <section id="tab-settings" class="pane hidden">
         <div class="hero" id="setHero"><h1>Settings</h1></div>
@@ -748,6 +777,7 @@
       <button class="bar-item active" data-tab="dashboard" type="button"><span class="bar-pill"><i class="ic-slot" data-ic="dashboard"></i></span><span>Dashboard</span></button>
       <button class="bar-item" data-tab="likes" type="button"><span class="bar-pill"><i class="ic-slot" data-ic="likes"></i></span><span>Likes</span></button>
       <button class="bar-item" data-tab="follow" type="button"><span class="bar-pill"><i class="ic-slot" data-ic="follow"></i></span><span>Follow</span></button>
+      <button class="bar-item" data-tab="grabber" type="button"><span class="bar-pill"><i class="ic-slot" data-ic="grabber"></i></span><span>Grabber</span></button>
       <button class="bar-item" data-tab="accounts" type="button"><span class="bar-pill"><i class="ic-slot" data-ic="accounts"></i></span><span>Accounts</span></button>
       <button class="bar-item" data-tab="history" type="button"><span class="bar-pill"><i class="ic-slot" data-ic="history"></i></span><span>History</span></button>
       <button class="bar-item" data-tab="settings" type="button"><span class="bar-pill"><i class="ic-slot" data-ic="settings"></i></span><span>Settings</span></button>
