@@ -104,13 +104,13 @@ fun BooksScreen(open: (String, String) -> Unit, favs: () -> Unit, comment: () ->
     if (people) { FollowScreen(open, favs, comment, header = { item { ModeToggle(true) { people = it }; Spacer(Modifier.height(8.dp)) } }); return }
     Screen("Books") {
         if (v != null && (vRun || v.optInt("total") > 0)) item {
-            LiveCard(v.optJSONObject("novel")?.optString("title").orEmpty().ifBlank { "Views" }, v.optInt("done"), v.optInt("total"), v.optInt("ok"), 0, v.optInt("fail"),
-                if (vRun) ({ scope.launch { try { Api.post("/api/stop") } catch (_: ApiError) {} } }) else null)
+            DismissCard("views", "${v.optJSONObject("novel")?.optString("title")}/${v.optInt("total")}/${v.optInt("done")}", !vRun) { LiveCard(v.optJSONObject("novel")?.optString("title").orEmpty().ifBlank { "Views" }, v.optInt("done"), v.optInt("total"), v.optInt("ok"), 0, v.optInt("fail"),
+                if (vRun) ({ scope.launch { try { Api.post("/api/stop") } catch (_: ApiError) {} } }) else null) }
             Spacer(Modifier.height(10.dp))
         }
         if (l != null && (lRun || l.optInt("actionsTotal") > 0)) item {
-            LiveCard(l.optJSONObject("novel")?.optString("title").orEmpty().ifBlank { "Likes" }, l.optInt("actionsDone"), l.optInt("actionsTotal"), l.optInt("liked"), l.optInt("already"), l.optInt("failed"),
-                if (lRun) ({ scope.launch { try { Api.post("/api/likes/stop") } catch (_: ApiError) {} } }) else null)
+            DismissCard("likes", "${l.optJSONObject("novel")?.optString("title")}/${l.optInt("actionsTotal")}/${l.optInt("actionsDone")}", !lRun) { LiveCard(l.optJSONObject("novel")?.optString("title").orEmpty().ifBlank { "Likes" }, l.optInt("actionsDone"), l.optInt("actionsTotal"), l.optInt("liked"), l.optInt("already"), l.optInt("failed"),
+                if (lRun) ({ scope.launch { try { Api.post("/api/likes/stop") } catch (_: ApiError) {} } }) else null) }
             Spacer(Modifier.height(10.dp))
         }
         item { ModeToggle(false) { people = it }; Spacer(Modifier.height(8.dp)) }
@@ -159,4 +159,18 @@ fun BooksScreen(open: (String, String) -> Unit, favs: () -> Unit, comment: () ->
             }
         }
     }
+}
+
+/** A finished job card you can swipe away; the choice is remembered until a new job changes its numbers. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DismissCard(key: String, sig: String, canDismiss: Boolean, content: @Composable () -> Unit) {
+    var gone by remember(sig) { mutableStateOf(Api.prefs.getString("gone_$key", "") == sig) }
+    if (gone) return
+    if (!canDismiss) { content(); return }
+    val st = rememberSwipeToDismissBoxState(confirmValueChange = {
+        if (it != SwipeToDismissBoxValue.Settled) { Api.prefs.edit().putString("gone_$key", sig).apply(); gone = true }
+        true
+    })
+    SwipeToDismissBox(st, backgroundContent = {}) { content() }
 }

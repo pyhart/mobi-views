@@ -55,6 +55,7 @@ fun Screen(
     title: String,
     onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
+    profile: Boolean = true,
     content: LazyListScope.() -> Unit,
 ) {
     val openProfile = LocalOpenProfile.current
@@ -69,7 +70,7 @@ fun Screen(
                 navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
                 actions = {
                     actions()
-                    if (onBack == null && openProfile != null) IconButton(onClick = openProfile) { Avatar(Me.avatar, Me.name.ifBlank { Api.user }, 32.dp) }
+                    if (profile && onBack == null && openProfile != null) IconButton(onClick = openProfile) { Avatar(Me.avatar, Me.name.ifBlank { Api.user }, 32.dp) }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = glass, scrolledContainerColor = glass),
             )

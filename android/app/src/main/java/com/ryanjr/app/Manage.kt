@@ -1,5 +1,10 @@
 package com.ryanjr.app
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.painterResource
 import androidx.activity.compose.BackHandler
 import android.net.Uri
@@ -229,7 +234,7 @@ fun HistoryScreen(back: (() -> Unit)? = null) {
 
 /** Profile: the Mobi session this app uses, the main account (search only), and numbers from your runs. */
 @Composable
-fun MeScreen(back: (() -> Unit)?, openList: (String) -> Unit = {}, go: (String) -> Unit = {}) {
+fun MeScreen(back: (() -> Unit)?, openList: (String) -> Unit = {}, go: (String) -> Unit = {}, startEdit: Boolean = false) {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     var main by remember { mutableStateOf<JSONObject?>(null) }
@@ -241,7 +246,8 @@ fun MeScreen(back: (() -> Unit)?, openList: (String) -> Unit = {}, go: (String) 
     var token by remember { mutableStateOf("") }
     var loginDlg by remember { mutableStateOf(false) }
     var sessDlg by remember { mutableStateOf(false) }
-    var editOpen by remember { mutableStateOf(false) }
+    var editOpen by remember { mutableStateOf(startEdit) }
+    var switchOpen by remember { mutableStateOf(false) }
     var nameDlg by remember { mutableStateOf(false) }
     var outAsk by remember { mutableStateOf(false) }
     var sessOut by remember { mutableStateOf(false) }
@@ -272,6 +278,7 @@ fun MeScreen(back: (() -> Unit)?, openList: (String) -> Unit = {}, go: (String) 
             confirmButton = { TextButton({ scope.launch { try { Api.post("/api/main/login", obj("email" to e, "password" to p)); loginDlg = false; load() } catch (x: ApiError) { err = x.message ?: "" } } }) { Text("Log in") } })
     }
     if (sessDlg) SessionDialog({ sessDlg = false; load() })
+    if (switchOpen) AccountPicker(Me.email, { switchOpen = false }) { switchOpen = false; scope.launch { Me.refresh(); load() } }
     if (nameDlg) {
         var v by remember { mutableStateOf(main?.optString("nickname") ?: "") }
         AlertDialog(onDismissRequest = { nameDlg = false }, title = { Text("Name") }, text = { OutlinedTextField(v, { v = it.take(30) }, singleLine = true) },
@@ -282,8 +289,8 @@ fun MeScreen(back: (() -> Unit)?, openList: (String) -> Unit = {}, go: (String) 
     val m = main
     val has = m?.optBoolean("has") == true
     val sIn = Me.signedIn
-    BackHandler(editOpen) { editOpen = false }
-    if (editOpen) Screen("Edit profile", { editOpen = false }) {
+    BackHandler(editOpen && !startEdit) { editOpen = false }
+    if (editOpen) Screen("Edit profile", { if (startEdit) back?.invoke() else editOpen = false }) {
         if (has) {
             item {
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -299,29 +306,35 @@ fun MeScreen(back: (() -> Unit)?, openList: (String) -> Unit = {}, go: (String) 
             item { IconRow(4, 5, Icons.Rounded.Logout, "Log out of the main account", tint = MaterialTheme.colorScheme.error) { outAsk = true } }
         } else item { IconRow(0, 1, Icons.Rounded.Login, "Log in a main account") { loginDlg = true } }
     } else {
-    var myWorks by remember { mutableStateOf(listOf<JSONObject>()) }
-    LaunchedEffect(Me.uid) { if (Me.uid.isNotBlank()) try { myWorks = Api.get("/api/people/works?id=" + Api.enc(Me.uid)).arr("items") } catch (_: ApiError) {} }
-    Screen("Profile", back, actions = { IconButton({ go("search") }) { Icon(Icons.Rounded.Search, "Search") }; IconButton({ go("settings") }) { Icon(Icons.Rounded.Settings, "Settings") } }) {
+    Screen("Mine", back, profile = false, actions = { IconButton({ go("chats") }) { Icon(Icons.Rounded.MailOutline, "Messages") }; IconButton({ go("settings") }) { Icon(Icons.Rounded.Settings, "Settings") } }) {
         item {
-            ProfileHead(if (sIn) myInfo else null, Me.name.ifBlank { Me.email }.ifBlank { "Not signed in" }, "", {}, openList)
-            if (sIn) Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatTile("Points", fmt(Me.points.toLong()), Modifier.weight(1f), R.drawable.ic_coins)
-                StatTile("Daily", "Claim", Modifier.weight(1f), R.drawable.ic_star) { scope.launch { try { val r = Api.post("/api/daily"); toast(ctx, if (r.optInt("total") == 0) "Nothing to claim" else "Daily coupons claimed") } catch (e: ApiError) { toast(ctx, e.message ?: "") } } }
-                StatTile("Edit", "Profile", Modifier.weight(1f), R.drawable.ic_pencil) { editOpen = true }
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable { if (sIn) go("profile") }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Avatar(Me.avatar, Me.name.ifBlank { Me.email }.ifBlank { "?" }, 64.dp)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(if (!Me.loaded) "..." else if (sIn) Me.name.ifBlank { Me.email } else "Not signed in", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (sIn) Text("ID " + Me.uid, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (sIn) Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Spacer(Modifier.height(12.dp))
-        }
-        if (sIn && myWorks.isNotEmpty()) {
-            item { SectionTitle("Works") }
-            items(myWorks.size) { k ->
-                val w = myWorks[k]
-                Seg(k, myWorks.size) { Cover(w.optString("image"), 52.dp, 72.dp); Spacer(Modifier.width(12.dp)); TitleSub(w.optString("title"), listOf(w.optString("kind"), w.optString("tags")).filter { it.isNotBlank() }.joinToString(" · ")) }
+            if (sIn) Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                Column(Modifier.clickable { openList("follows") }, horizontalAlignment = Alignment.CenterHorizontally) { Text(myInfo?.let { fmt(it.optLong("following")) } ?: "-", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold); Text("Following", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Column(Modifier.clickable { openList("followers") }, horizontalAlignment = Alignment.CenterHorizontally) { Text(myInfo?.let { fmt(it.optLong("followers")) } ?: "-", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold); Text("Followers", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(fmt(Me.points.toLong()), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold); Text("Points", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
+            if (sIn) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatTile("Daily bonus", "Claim", Modifier.weight(1f), R.drawable.ic_star) { scope.launch { try { val r = Api.post("/api/daily"); toast(ctx, if (r.optInt("total") == 0) "Nothing to claim" else "Daily coupons claimed") } catch (e: ApiError) { toast(ctx, e.message ?: "") } } }
+                StatTile("Grabber", "Gift boxes", Modifier.weight(1f), R.drawable.ic_gauge) { go("set/grabber") }
+            }
+            Spacer(Modifier.height(8.dp))
         }
-        item { SectionTitle("More") }
-        item { IconRow(0, 3, Icons.Rounded.History, "History") { go("history") } }
-        item { IconRow(1, 3, Icons.Rounded.Favorite, "Favourites") { go("favs") } }
-        item { IconRow(2, 3, Icons.Rounded.Settings, "Settings") { go("settings") } }
+        item { IconRow(0, 7, Icons.Rounded.SwapHoriz, "Switch account") { switchOpen = true } }
+        item { IconRow(1, 7, Icons.Rounded.MailOutline, "Messages and groups") { go("chats") } }
+        item { IconRow(2, 7, Icons.Rounded.PersonAdd, "Following") { openList("follows") } }
+        item { IconRow(3, 7, Icons.Rounded.Group, "Followers") { openList("followers") } }
+        item { IconRow(4, 7, Icons.Rounded.Favorite, "Favourites") { go("favs") } }
+        item { IconRow(5, 7, Icons.Rounded.Search, "Search") { go("search") } }
+        item { IconRow(6, 7, Icons.Rounded.History, "History") { go("history") } }
         item { SectionTitle("Session") }
         if (sIn) {
             item { IconRow(0, 4, Icons.Rounded.Badge, "User ID", Me.uid) }

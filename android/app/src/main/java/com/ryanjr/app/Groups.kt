@@ -81,7 +81,7 @@ object ChatState { var open by mutableStateOf(false) }
 /** The Chats tab: private chats, joined groups, a plus button to find and join, and the group page when one is opened. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GroupsPage(openProfile: (String, String) -> Unit) {
+fun GroupsPage(openProfile: (String, String) -> Unit, back: (() -> Unit)? = null) {
     var chat by remember { mutableStateOf<Triple<String, String, String>?>(null) }
     var email by remember { mutableStateOf(Api.prefs.getString("grpAcct", "") ?: "") }
     var sync by remember { mutableStateOf(Api.prefs.getBoolean("grpSync", false)) }
@@ -102,22 +102,22 @@ fun GroupsPage(openProfile: (String, String) -> Unit) {
             BackHandler { chat = null }
             Box(Modifier.fillMaxSize().padding(bottom = LocalBottomInset.current)) { ChatPage(c.first, c.second, c.third, email, choices, { accountSheet = true }, sync) { chat = null } }
         } else {
-            ChatsHome(email, choices, { accountSheet = true }, sync, setSync, plus, { plus = false }, openProfile) { id, name, img -> chat = Triple(id, name, img) }
+            ChatsHome(email, choices, { accountSheet = true }, sync, setSync, plus, { plus = false }, openProfile, back) { id, name, img -> chat = Triple(id, name, img) }
             FloatingActionButton({ plus = true }, Modifier.align(Alignment.BottomEnd).padding(16.dp).padding(bottom = LocalBottomInset.current)) { Icon(Icons.Rounded.Add, "Find and join") }
         }
     }
     if (accountSheet) ModalBottomSheet(onDismissRequest = { accountSheet = false; accQ = "" }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+        Column(Modifier.fillMaxHeight(0.92f).imePadding().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
             Text("Account", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
             OutlinedTextField(accQ, { accQ = it }, Modifier.fillMaxWidth(), singleLine = true, leadingIcon = { Icon(Icons.Rounded.Search, null) }, placeholder = { Text("Search") })
             Spacer(Modifier.height(8.dp))
             val current = email.ifBlank { choices.firstOrNull()?.optString("email") ?: "" }
-            val shown = choices.filter { accQ.isBlank() || it.optString("email").contains(accQ.trim(), true) || it.optString("nickname").contains(accQ.trim(), true) }
-            LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val shown = choices.filter { accQ.isBlank() || it.optString("email").contains(accQ.trim(), true) || it.optString("nickname").contains(accQ.trim(), true) || it.optString("uid").contains(accQ.trim(), true) }
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(shown.size) { i ->
                     val a = shown[i]; val em = a.optString("email"); val nm = a.optString("nickname").ifBlank { em }
                     Seg(i, shown.size, { setEmail(em); accountSheet = false; accQ = "" }) {
-                        Avatar(null, nm, 40.dp); Spacer(Modifier.width(12.dp))
+                        Avatar(a.optString("image"), nm, 40.dp); Spacer(Modifier.width(12.dp))
                         TitleSub(nm + if (a.optBoolean("main")) " (main)" else "", em)
                         RadioButton(em.equals(current, true), { setEmail(em); accountSheet = false; accQ = "" })
                     }
@@ -131,7 +131,7 @@ fun GroupsPage(openProfile: (String, String) -> Unit) {
 @Composable
 private fun ChatsHome(
     email: String, choices: List<JSONObject>, onSwitch: () -> Unit, sync: Boolean, setSync: (Boolean) -> Unit,
-    plus: Boolean, closePlus: () -> Unit, openProfile: (String, String) -> Unit, open: (String, String, String) -> Unit,
+    plus: Boolean, closePlus: () -> Unit, openProfile: (String, String) -> Unit, back: (() -> Unit)?, open: (String, String, String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
@@ -193,9 +193,9 @@ private fun ChatsHome(
     val running = job?.optBoolean("running") == true
     val acct = email.ifBlank { who?.optString("email") ?: "" }
 
-    Screen("Chats", actions = {
+    Screen("Chats", back, profile = false, actions = {
         IconButton({ cfg = true }) { Icon(Icons.Rounded.MoreVert, "Chat settings") }
-        IconButton(onSwitch) { Avatar(null, (who?.optString("nickname") ?: "").ifBlank { who?.optString("email") ?: "?" }, 32.dp) }
+        IconButton(onSwitch) { Avatar(who?.optString("image"), (who?.optString("nickname") ?: "").ifBlank { who?.optString("email") ?: "?" }, 32.dp) }
     }) {
         item {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {

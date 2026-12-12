@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
 private val tabs = listOf(
-    Tab("dashboard", "Home", Icons.Rounded.Home), Tab("chats", "Chats", Icons.Rounded.Forum),
+    Tab("dashboard", "Home", Icons.Rounded.Home),
     Tab("feed", "Moments", Icons.Rounded.DynamicFeed),
     Tab("accounts", "Accounts", Icons.Rounded.Groups), Tab("me", "Mine", Icons.Rounded.Person),
 )
@@ -75,7 +75,7 @@ fun Root() {
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            AnimatedVisibility(isTab, enter = slideInVertically(tween(260)) { it } + fadeIn(tween(220)), exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(160))) { NavigationBar(containerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.94f)) {
+            AnimatedVisibility(isTab, enter = slideInVertically(tween(260)) { it } + fadeIn(tween(220)), exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(160))) { NavigationBar(containerColor = MaterialTheme.colorScheme.background) {
                 tabs.forEach { t ->
                     NavigationBarItem(
                         selected = route == t.route, label = { Text(t.label, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
@@ -94,20 +94,23 @@ fun Root() {
             popExitTransition = { fadeOut(tween(180)) + slideOutHorizontally(tween(260)) { it / 14 } },
         ) {
             composable("dashboard") { BooksScreen(open = { id, name -> nav.navigate("profile/${Uri.encode(id)}/${Uri.encode(name)}") }, favs = { nav.navigate("favs") }, comment = { nav.navigate("comment") }) }
-            composable("chats") { GroupsPage(openProfile = { id, name -> nav.navigate("profile/${Uri.encode(id)}/${Uri.encode(name)}") }) }
+            composable("chats") { GroupsPage(openProfile = { id, name -> nav.navigate("profile/${Uri.encode(id)}/${Uri.encode(name)}") }, back = { nav.popBackStack() }) }
             composable("accounts") { AccountsScreen { nav.navigate("create") } }
             composable("create") { CreateScreen { nav.popBackStack() } }
             composable("history") { HistoryScreen { nav.popBackStack() } }
             composable("settings") { SettingsScreen(open = { nav.navigate("set/$it") }, me = { nav.navigate("me") }, back = { nav.popBackStack() }) }
-            composable("feed") { FeedScreen(openProfile = { id, name -> nav.navigate("profile/${Uri.encode(id)}/${Uri.encode(name)}") }, search = { nav.navigate("search") }) }
+            composable("feed") { FeedScreen(openProfile = { id, name -> nav.navigate("profile/${Uri.encode(id)}/${Uri.encode(name)}") }, search = { nav.navigate("search") }, write = { nav.navigate("newpost") }) }
+            composable("newpost") { NewPostScreen { nav.popBackStack() } }
             composable("search") { SearchScreen { nav.popBackStack() } }
             composable("set/{id}") { b -> SettingsPage(b.arguments?.getString("id").orEmpty()) { nav.popBackStack() } }
             composable("me") { MeScreen(null, { k -> nav.navigate("list/${Uri.encode(Me.uid)}/$k/${Uri.encode(Me.name)}") }, { nav.navigate(it) }) }
+            composable("profile") { ProfileScreen(Me.uid, Me.name, { nav.popBackStack() }, { k -> nav.navigate("list/${Uri.encode(Me.uid)}/$k/${Uri.encode(Me.name)}") }, { pid, pn -> nav.navigate("profile/${Uri.encode(pid)}/${Uri.encode(pn)}") }, mine = true, edit = { nav.navigate("edit") }, write = { nav.navigate("newpost") }) }
+            composable("edit") { MeScreen({ nav.popBackStack() }, startEdit = true) }
             composable("favs") { FavsScreen({ nav.popBackStack() }) { id, name -> nav.navigate("profile/${Uri.encode(id)}/${Uri.encode(name)}") } }
             composable("comment") { CommentScreen { nav.popBackStack() } }
             composable("profile/{id}/{name}", listOf(navArgument("id") { type = NavType.StringType }, navArgument("name") { type = NavType.StringType })) { b ->
                 val id = b.arguments?.getString("id").orEmpty(); val name = b.arguments?.getString("name").orEmpty()
-                ProfileScreen(id, name, { nav.popBackStack() }, { k -> nav.navigate("list/${Uri.encode(id)}/$k/${Uri.encode(name)}") }, { pid, pn -> nav.navigate("profile/${Uri.encode(pid)}/${Uri.encode(pn)}") })
+                ProfileScreen(id, name, { nav.popBackStack() }, { k -> nav.navigate("list/${Uri.encode(id)}/$k/${Uri.encode(name)}") }, { pid, pn -> nav.navigate("profile/${Uri.encode(pid)}/${Uri.encode(pn)}") }, mine = id == Me.uid, edit = { nav.navigate("edit") }, write = { nav.navigate("newpost") })
             }
             composable("list/{id}/{kind}/{name}") { b ->
                 val id = b.arguments?.getString("id").orEmpty(); val kind = b.arguments?.getString("kind").orEmpty(); val name = b.arguments?.getString("name").orEmpty()

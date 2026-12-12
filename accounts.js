@@ -64,12 +64,12 @@ function syncPrimary() {
   if (!s || !s.token) return;
   const email = s.email || 'primary';
   let a = accounts.find((x) => norm(x.email) === norm(email));
-  if (!a) {
-    a = { email, password: '' };
+  const fresh = !a;
+  if (fresh) {
+    a = { email, password: '', primary: true };
     accounts.unshift(a);
   }
   Object.assign(a, {
-    primary: true,
     token: s.token,
     uid: s.uid || a.uid || '',
     nickname: s.nickname || a.nickname || '',
@@ -350,12 +350,46 @@ function usable(emails, includeGrabOnly) {
 }
 
 // Every account (not the main one) with whether it is logged in right now, so lists never lose an account that is busy logging in.
+// Credentials of one stored account (used to switch the session to it).
+function credsOf(email) {
+  const a = accounts.find((x) => norm(x.email) === norm(email));
+  return a ? { email: a.email, password: a.password || '', token: a.token || '', uid: String(a.uid || ''), nickname: a.nickname || '', device: a.device } : null;
+}
+// The account that was only the signed-in session becomes a normal stored account, so switching away does not delete it.
+function demotePrimary() { accounts.forEach((a) => { if (a.primary) a.primary = false; }); save(); }
+
 function everyone() {
   syncPrimary();
   const mainLib = require('./main');
-  return accounts.filter((x) => !mainLib.isMain(x.email)).map((x) => ({ email: x.email, uid: String(x.uid || ''), nickname: x.nickname || '', ready: x.status === 'ok' && !!x.token }));
+  return accounts.filter((x) => !mainLib.isMain(x.email)).map((x) => ({ email: x.email, uid: String(x.uid || ''), nickname: x.nickname || '', image: x.image || '', ready: x.status === 'ok' && !!x.token }));
 }
 
 syncPrimary();
 
-module.exports = { everyone, exportText, editProfile, randomName, syncFromCloud, parseText, addMany, addCreated, remove, startLogin, stopLogin, summary, view, usable, classify };
+// Names and pictures of every account, read once from Mobi and kept in .accounts.json. A slow background pass
+// (one lookup every 2 to 3 seconds, through the main account) fills what is missing and refreshes old ones.
+let profilesBusy = false;
+async function refreshProfiles(maxAge = 3 * 86400000) {
+  if (profilesBusy) return;
+  profilesBusy = true;
+  try {
+    const mainLib = require('./main');
+    const todo = accounts.filter((a) => a.uid && !a.primary && (!a.image || !a.checkedAt || Date.now() - a.checkedAt > maxAge));
+    let n = 0;
+    for (const a of todo) {
+      try {
+        const i = await mainLib.userInfo(a.uid);
+        if (i.name) a.nickname = i.name;
+        a.image = i.image || a.image || '';
+        a.checkedAt = Date.now();
+        if (++n % 10 === 0) save();
+      } catch (e) { if (/login|token|session/i.test(String(e.message))) break; }
+      await new Promise((r) => setTimeout(r, 2000 + Math.random() * 1000));
+    }
+    if (n) save();
+  } catch {}
+  profilesBusy = false;
+}
+setTimeout(() => { refreshProfiles(); setInterval(() => refreshProfiles(), 6 * 3600000); }, 90000).unref();
+
+module.exports = { credsOf, demotePrimary, refreshProfiles, everyone, exportText, editProfile, randomName, syncFromCloud, parseText, addMany, addCreated, remove, startLogin, stopLogin, summary, view, usable, classify };

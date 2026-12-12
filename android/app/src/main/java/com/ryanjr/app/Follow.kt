@@ -127,7 +127,7 @@ fun FollowScreen(open: (String, String) -> Unit, favs: () -> Unit, comment: () -
 }
 
 @Composable
-fun ProfileScreen(id: String, name: String, back: () -> Unit, openList: (String) -> Unit, openPerson: (String, String) -> Unit = { _, _ -> }) {
+fun ProfileScreen(id: String, name: String, back: () -> Unit, openList: (String) -> Unit, openPerson: (String, String) -> Unit = { _, _ -> }, mine: Boolean = false, edit: () -> Unit = {}, write: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val live = SocialLive()
     val run = rememberRunner()
@@ -140,7 +140,7 @@ fun ProfileScreen(id: String, name: String, back: () -> Unit, openList: (String)
     var worksLoaded by remember { mutableStateOf(false) }
     var moments by remember { mutableStateOf(listOf<JSONObject>()) }
     var momentsLoaded by remember { mutableStateOf(false) }
-    LaunchedEffect(id) { try { moments = Api.get("/api/posts?id=${Api.enc(id)}").arr("items") } catch (_: ApiError) {}; momentsLoaded = true }
+    LaunchedEffect(id) { try { moments = Api.get("/api/people/posts?id=${Api.enc(id)}").arr("items") } catch (_: ApiError) {}; momentsLoaded = true }
     LaunchedEffect(id) { try { works = Api.get("/api/people/works?id=${Api.enc(id)}").arr("items") } catch (_: ApiError) {}; worksLoaded = true }
     if (viewer) PictureViewer(i0 = info, fallbackName = name) { viewer = false }
     LaunchedEffect(id) {
@@ -160,7 +160,7 @@ fun ProfileScreen(id: String, name: String, back: () -> Unit, openList: (String)
         item {
             ProfileHead(i, name, err, { viewer = true }, openList)
             Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (mine) Button(edit, Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Edit, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Edit profile") } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Button({ run("follow", listOf(me)) }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Follow", maxLines = 1, fontSize = 14.sp) }
                 FilledTonalIconButton({ run("followunfollow", listOf(me)) }) { Icon(Icons.Rounded.SwapHoriz, "Follow then unfollow") }
                 OutlinedButton({ run("unfollow", listOf(me)) }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Unfollow", maxLines = 1, fontSize = 14.sp) }
@@ -181,7 +181,7 @@ fun ProfileScreen(id: String, name: String, back: () -> Unit, openList: (String)
                     if (w.optString("views").isNotBlank()) Text(w.optString("views"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-        } else momentItems(moments, momentsLoaded) { pid, pn -> if (pid != id) openPerson(pid, pn) }
+        } else { if (mine) item { Button(write, Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("New post") } }; momentItems(moments, momentsLoaded) { pid, pn -> if (pid != id) openPerson(pid, pn) } }
     }
 }
 

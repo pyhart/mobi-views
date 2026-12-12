@@ -118,6 +118,6 @@ After 6 wrong passwords from one address, sign in is paused for 2 minutes.
 ## People pages
 
 - `GET /api/people/works?id=` a person's books as `{items:[{id,title,image,views,tags,kind}], lang}`. Mobi lists works in the viewer's language, so the server tries en, id, fr, es, pt, th, vi until one has results.
-- `GET /api/posts?id=` a person's posts, or the following feed when `id` is empty. `{items:[{id,text,at,likes,comments,liked,user,images}], next}`.
-- `GET /api/find?word=&page=` book search `{items,next,total}`. `GET /api/find/hot` the popular search words.
+- `GET /api/people/posts?id=` a person's posts, or the following feed when `id` is empty. `{items:[{id,text,at,likes,comments,liked,user,images}], next}`.
+- `GET /api/people/find?word=&page=` book search `{items,next,total}`. `GET /api/people/find/hot` the popular search words.
 - `GET /api/people/user?id=` also returns `cover, frame, gender, vip, chat, mutual`.

@@ -73,15 +73,15 @@ fun PostCard(p: JSONObject, openProfile: (String, String) -> Unit) {
 
 /** Moments: the posts of the people the main account follows. A page of its own, also a tab. */
 @Composable
-fun FeedScreen(openProfile: (String, String) -> Unit, search: () -> Unit) {
+fun FeedScreen(openProfile: (String, String) -> Unit, search: () -> Unit, write: () -> Unit) {
     var items by remember { mutableStateOf(listOf<JSONObject>()) }
     var loaded by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
-        try { items = Api.get("/api/posts").arr("items") } catch (e: ApiError) { err = e.message ?: "" }
+        try { items = Api.get("/api/people/posts").arr("items") } catch (e: ApiError) { err = e.message ?: "" }
         loaded = true
     }
-    Screen("Moments", actions = { IconButton(search) { Icon(Icons.Rounded.Search, "Search") } }) {
+    Screen("Moments", actions = { IconButton(write) { Icon(Icons.Rounded.Add, "New post") }; IconButton(search) { Icon(Icons.Rounded.Search, "Search") } }) {
         item { ErrorLine(err) }
         if (items.isEmpty()) item { Text(if (loaded) "No posts yet" else "Loading", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
         items(items.size) { k -> PostCard(items[k], openProfile); Spacer(Modifier.height(8.dp)) }
@@ -97,11 +97,11 @@ fun SearchScreen(back: () -> Unit) {
     var res by remember { mutableStateOf(listOf<JSONObject>()) }
     var busy by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { try { val a = Api.get("/api/find/hot").optJSONArray("words"); if (a != null) hot = (0 until a.length()).map { a.optString(it) } } catch (_: ApiError) {} }
+    LaunchedEffect(Unit) { try { val a = Api.get("/api/people/find/hot").optJSONArray("words"); if (a != null) hot = (0 until a.length()).map { a.optString(it) } } catch (_: ApiError) {} }
     fun go(w: String) {
         if (w.isBlank()) return
         word = w; busy = true
-        scope.launch { try { res = Api.get("/api/find?word=" + Api.enc(w)).arr("items") } catch (_: ApiError) { res = emptyList() }; busy = false; done = true }
+        scope.launch { try { res = Api.get("/api/people/find?word=" + Api.enc(w)).arr("items") } catch (_: ApiError) { res = emptyList() }; busy = false; done = true }
     }
     Screen("Search", back) {
         item {
@@ -136,4 +136,63 @@ fun SearchScreen(back: () -> Unit) {
 fun LazyListScope.momentItems(posts: List<JSONObject>, loaded: Boolean, openProfile: (String, String) -> Unit) {
     if (posts.isEmpty()) item { Text(if (loaded) "No posts yet" else "Loading", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
     items(posts.size) { k -> PostCard(posts[k], openProfile); Spacer(Modifier.height(8.dp)) }
+}
+
+/** Pick any stored account (the main one too) and make it the signed-in session. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AccountPicker(current: String, close: () -> Unit, done: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var all by remember { mutableStateOf(listOf<JSONObject>()) }
+    var q by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { try { all = Api.get("/api/grabber").arr("choices") } catch (_: ApiError) {} }
+    val shown = all.filter { q.isBlank() || it.optString("email").contains(q.trim(), true) || it.optString("nickname").contains(q.trim(), true) || it.optString("uid").contains(q.trim(), true) }
+    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxHeight(0.92f).imePadding().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+            Text("Switch account", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+            OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(28.dp), leadingIcon = { Icon(Icons.Rounded.Search, null) }, placeholder = { Text("Search") })
+            Spacer(Modifier.height(8.dp))
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                items(shown.size) { k ->
+                    val a = shown[k]; val em = a.optString("email"); val nm = a.optString("nickname").ifBlank { em }
+                    Seg(k, shown.size, {
+                        if (busy.isBlank() && !em.equals(current, true)) { busy = em; scope.launch {
+                            try { Api.post("/api/session/switch", obj("email" to em, "main" to false)); done() } catch (e: ApiError) { toast(ctx, e.message ?: "Could not switch") }
+                            busy = ""
+                        } }
+                    }) {
+                        Avatar(a.optString("image"), nm, 40.dp); Spacer(Modifier.width(12.dp))
+                        TitleSub(nm + if (a.optBoolean("main")) " (main)" else "", em)
+                        if (busy == em) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else RadioButton(em.equals(current, true), null)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Write a post (text) as the main account. */
+@Composable
+fun NewPostScreen(back: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var text by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf("") }
+    Screen("New post", back, actions = {
+        TextButton({
+            busy = true; err = ""
+            scope.launch {
+                try { Api.post("/api/people/post", obj("text" to text)); toast(ctx, "Posted"); back() } catch (e: ApiError) { err = e.message ?: "Could not post" }
+                busy = false
+            }
+        }, enabled = text.isNotBlank() && !busy) { Text("Post") }
+    }) {
+        item {
+            OutlinedTextField(text, { text = it.take(2000) }, Modifier.fillMaxWidth().heightIn(min = 200.dp), shape = RoundedCornerShape(20.dp), placeholder = { Text("What is on your mind?") })
+            ErrorLine(err)
+        }
+    }
 }

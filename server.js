@@ -748,7 +748,7 @@ const server = http.createServer(async (req, res) => {
       const g = require('./grabber');
       if (req.method === 'POST') g.setConfig(await readBody(req));
       const mn = mainLib.stored();
-      const choices = (mn ? [{ email: mn.email, uid: String(mn.uid || ''), nickname: mn.nickname || '', main: true }] : []).concat(accountsLib.everyone());
+      const choices = (mn ? [{ email: mn.email, uid: String(mn.uid || ''), nickname: mn.nickname || '', image: mn.image || '', main: true }] : []).concat(accountsLib.everyone());
       return json(res, 200, { ...g.status(), choices });
     }
     // Groups the skip list can pick from: the groups joined by the accounts that grab (the same accounts that read the live feed).
@@ -797,6 +797,26 @@ const server = http.createServer(async (req, res) => {
         nickname: s.nickname || '',
         uid: s.uid || ''
       });
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/session/switch') {
+      const b = await readBody(req);
+      let a = accountsLib.credsOf(b.email);
+      const mst = mainLib.stored();
+      if (!a && mst && String(mst.email).toLowerCase() === String(b.email || '').toLowerCase()) a = { email: mst.email, password: mst.password || '', token: mst.token, uid: String(mst.uid || ''), nickname: mst.nickname || '', device: mst.device };
+      if (!a) return json(res, 404, { ok: false, message: 'Unknown account' });
+      let token = '', uid = a.uid, nick = a.nickname;
+      if (a.token) { const p = await mt.profile(a.token, undefined, a.device); if (p.status === 'success') { token = a.token; nick = p.data?.nickname || nick; uid = String(p.data?.id || uid); } }
+      if (!token) {
+        if (!a.password) return json(res, 401, { ok: false, message: 'This account has no saved password' });
+        const l = await mt.login(a.email, a.password, undefined, a.device);
+        if (!l.ok) return json(res, 401, { ok: false, message: l.message || 'Sign in failed' });
+        token = l.token; uid = l.uid || uid;
+      }
+      accountsLib.demotePrimary();
+      saveSession({ token, email: a.email, nickname: nick, uid, device: a.device });
+      if (b.main && a.password) { try { await mainLib.login(a.email, a.password); } catch {} }
+      return json(res, 200, { ok: true, email: a.email, nickname: nick, uid });
     }
 
     if (req.method === 'POST' && url.pathname === '/api/login') {
@@ -1189,9 +1209,11 @@ const server = http.createServer(async (req, res) => {
         }
         if (p === '/api/people/members' && req.method === 'GET') return json(res, 200, mainLib.membersStatus());
         if (p === '/api/people/members/refresh' && req.method === 'POST') { mainLib.buildMembers(); return json(res, 200, mainLib.membersStatus()); }
-        if (p === '/api/posts' && req.method === 'GET') return json(res, 200, await mainLib.posts(url.searchParams.get('id') || '', url.searchParams.get('page')));
-        if (p === '/api/find' && req.method === 'GET') return json(res, 200, await mainLib.find(url.searchParams.get('word') || '', url.searchParams.get('page')));
-        if (p === '/api/find/hot' && req.method === 'GET') return json(res, 200, await mainLib.hotWords());
+        if (p === '/api/people/post' && req.method === 'POST') { const b = await readBody(req); return json(res, 200, await mainLib.createPost(b.text)); }
+        if (p === '/api/people/post/delete' && req.method === 'POST') { const b = await readBody(req); return json(res, 200, await mainLib.deletePost(b.id)); }
+        if (p === '/api/people/posts' && req.method === 'GET') return json(res, 200, await mainLib.posts(url.searchParams.get('id') || '', url.searchParams.get('page')));
+        if (p === '/api/people/find' && req.method === 'GET') return json(res, 200, await mainLib.find(url.searchParams.get('word') || '', url.searchParams.get('page')));
+        if (p === '/api/people/find/hot' && req.method === 'GET') return json(res, 200, await mainLib.hotWords());
         if (p === '/api/people/works' && req.method === 'GET') return json(res, 200, await mainLib.works(url.searchParams.get('id')));
         if (p === '/api/people/user' && req.method === 'GET') return json(res, 200, await mainLib.userInfo(url.searchParams.get('id')));
         if (p === '/api/people/list' && req.method === 'GET') return json(res, 200, await mainLib.userList(url.searchParams.get('kind') === 'follows' ? 'follows' : 'followers', url.searchParams.get('id'), Number(url.searchParams.get('page') || 0)));

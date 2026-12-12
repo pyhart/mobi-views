@@ -176,6 +176,22 @@ async function hotWords() {
   return { words: (Array.isArray(d.data) ? d.data : []).map((w) => (typeof w === 'string' ? w : String(w.word || w.name || ''))).filter(Boolean) };
 }
 
+// Write a text post as the main account, or delete one of its posts.
+const form = (o) => Object.entries(o).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+async function createPost(text) {
+  const t = String(text || '').trim();
+  if (!t) throw new Error('Write something first.');
+  const d = await withToken((tk, dev) => mt.call('/api/post/create', { _token: tk }, form({ content: t.slice(0, 2000), type: '1', content_id: '0', topic_ids: '' }), undefined, dev).then((x) => x.data));
+  if (d.status !== 'success') throw new Error(d.message || 'Mobi did not accept the post.');
+  const x = d.data || {};
+  return { ok: true, id: String(x.id || x.post_id || d.id || '') };
+}
+async function deletePost(id) {
+  const d = await withToken((tk, dev) => mt.call('/api/post/delete', { _token: tk }, form({ id: String(id) }), undefined, dev).then((x) => x.data));
+  if (d.status !== 'success') throw new Error(d.message || 'Could not delete.');
+  return { ok: true };
+}
+
 async function userInfo(id) {
   const d = await call('/api/users/info', { user_id: String(id) });
   if (d.status !== 'success') throw new Error(d.message || 'User not found');
@@ -261,4 +277,4 @@ async function comments(contentId, episodeId, page = 0) {
   return withToken((tk, dev) => mt.listComments(tk, contentId, episodeId, page)).then((r) => (Array.isArray(r) ? r : []));
 }
 
-module.exports = { stored: () => (main && main.token ? main : null), setSessionProvider, comments, syncFromCloud, login, logout, status, updateProfile, isMain, emailOf, search, searchAuthors, userInfo, works, posts, find, hotWords, userList, buildMembers, membersStatus, plain };
+module.exports = { stored: () => (main && main.token ? main : null), setSessionProvider, comments, syncFromCloud, login, logout, status, updateProfile, isMain, emailOf, search, searchAuthors, userInfo, works, createPost, deletePost, posts, find, hotWords, userList, buildMembers, membersStatus, plain };
