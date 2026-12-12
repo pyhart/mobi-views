@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -45,6 +46,10 @@ fun PostCard(p: JSONObject, openProfile: (String, String) -> Unit) {
     val u = p.optJSONObject("user")
     val uid = u?.optString("id").orEmpty()
     val name = u?.optString("name").orEmpty()
+    val scope = rememberCoroutineScope()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var liked by remember(p) { mutableStateOf(p.optBoolean("liked")) }
+    var likes by remember(p) { mutableLongStateOf(p.optLong("likes")) }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(14.dp)) {
         Row(Modifier.clickable { if (uid.isNotBlank()) openProfile(uid, name) }, verticalAlignment = Alignment.CenterVertically) {
             Avatar(u?.optString("image"), name.ifBlank { "?" }, 38.dp)
@@ -66,7 +71,10 @@ fun PostCard(p: JSONObject, openProfile: (String, String) -> Unit) {
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.ChatBubbleOutline, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.width(4.dp)); Text(fmt(p.optLong("comments")), style = MaterialTheme.typography.labelMedium) }
-            Row(verticalAlignment = Alignment.CenterVertically) { Icon(if (p.optBoolean("liked")) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, null, Modifier.size(18.dp), tint = if (p.optBoolean("liked")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.width(4.dp)); Text(fmt(p.optLong("likes")), style = MaterialTheme.typography.labelMedium) }
+            Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable {
+                val on = !liked; liked = on; likes += if (on) 1 else -1
+                scope.launch { try { Api.post("/api/people/post/like", obj("id" to p.optString("id"), "on" to on)) } catch (e: ApiError) { liked = !on; likes += if (on) -1 else 1; toast(ctx, e.message ?: "Not accepted") } }
+            }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) { Icon(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, null, Modifier.size(18.dp), tint = if (liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.width(4.dp)); Text(fmt(likes), style = MaterialTheme.typography.labelMedium) }
         }
     }
 }
@@ -173,26 +181,168 @@ fun AccountPicker(current: String, close: () -> Unit, done: () -> Unit) {
     }
 }
 
-/** Write a post (text) as the main account. */
+private fun pictureB64(ctx: android.content.Context, uri: android.net.Uri): String {
+    val bmp = ctx.contentResolver.openInputStream(uri)!!.use { android.graphics.BitmapFactory.decodeStream(it) }
+    val s = minOf(1f, 1600f / maxOf(bmp.width, bmp.height))
+    val out = if (s < 1f) android.graphics.Bitmap.createScaledBitmap(bmp, (bmp.width * s).toInt(), (bmp.height * s).toInt(), true) else bmp
+    val bo = java.io.ByteArrayOutputStream()
+    out.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, bo)
+    return "data:image/jpeg;base64," + android.util.Base64.encodeToString(bo.toByteArray(), android.util.Base64.NO_WRAP)
+}
+
+/** Search for a hashtag (topic): the hot list first, then results while you type. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TopicPicker(close: () -> Unit, pick: (JSONObject) -> Unit) {
+    var q by remember { mutableStateOf("") }
+    var items by remember { mutableStateOf(listOf<JSONObject>()) }
+    LaunchedEffect(q) {
+        kotlinx.coroutines.delay(350)
+        try { items = Api.get("/api/people/topics?word=" + Api.enc(q.trim())).arr("items") } catch (_: ApiError) {}
+    }
+    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxHeight(0.92f).imePadding().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+            Text("Select topic", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+            OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(28.dp), leadingIcon = { Text("#", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 12.dp)) }, placeholder = { Text("Insert topic") })
+            Spacer(Modifier.height(8.dp))
+            if (q.isBlank()) Text("Recommended", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (items.isEmpty()) item { Text(if (q.isBlank()) "Loading" else "No topics found", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp)) }
+                items(items.size) { k -> val t = items[k]; Seg(k, items.size, { pick(t) }) { Text("#", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium); Spacer(Modifier.width(10.dp)); Text(t.optString("name"), Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis) } }
+            }
+        }
+    }
+}
+
+/** Pick a book to recommend or link to a post. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WorkPicker(close: () -> Unit, pick: (JSONObject) -> Unit) {
+    var q by remember { mutableStateOf("") }
+    var items by remember { mutableStateOf(listOf<JSONObject>()) }
+    LaunchedEffect(q) {
+        if (q.isBlank()) { items = emptyList(); return@LaunchedEffect }
+        kotlinx.coroutines.delay(450)
+        try { items = Api.get("/api/people/find?word=" + Api.enc(q.trim())).arr("items") } catch (_: ApiError) {}
+    }
+    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxHeight(0.92f).imePadding().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+            Text("Add a work", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+            OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(28.dp), leadingIcon = { Icon(Icons.Rounded.Search, null) }, placeholder = { Text("Search title") })
+            Spacer(Modifier.height(8.dp))
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                items(items.size) { k -> val b = items[k]; Seg(k, items.size, { pick(b) }) { Cover(b.optString("image"), 44.dp, 60.dp); Spacer(Modifier.width(12.dp)); TitleSub(b.optString("title"), "${fmt(b.optLong("watch"))} views") } }
+            }
+        }
+    }
+}
+
+/** Create a post like MangaToon: Picture, Recommended or YouTube, with hashtags and a linked work. */
 @Composable
 fun NewPostScreen(back: () -> Unit) {
     val scope = rememberCoroutineScope()
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    var kind by remember { mutableStateOf("picture") }
+    var menu by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
+    var yt by remember { mutableStateOf("") }
+    var pics by remember { mutableStateOf(listOf<android.net.Uri>()) }
+    var topics by remember { mutableStateOf(listOf<JSONObject>()) }
+    var work by remember { mutableStateOf<JSONObject?>(null) }
+    var topicSheet by remember { mutableStateOf(false) }
+    var workSheet by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf("") }
-    Screen("New post", back, actions = {
-        TextButton({
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetMultipleContents()) { l -> pics = (pics + l).distinct().take(9) }
+    if (topicSheet) TopicPicker({ topicSheet = false }) { t -> if (topics.none { it.optString("id") == t.optString("id") }) topics = topics + t; topicSheet = false }
+    if (workSheet) WorkPicker({ workSheet = false }) { b -> work = b; workSheet = false }
+    val kinds = listOf("picture" to "Picture", "work" to "Recommended", "youtube" to "YouTube")
+    val ok = !busy && when (kind) { "youtube" -> yt.isNotBlank(); "work" -> work != null; else -> text.isNotBlank() || pics.isNotEmpty() }
+    Screen("Create a post", back, actions = {
+        Button({
             busy = true; err = ""
             scope.launch {
-                try { Api.post("/api/people/post", obj("text" to text)); toast(ctx, "Posted"); back() } catch (e: ApiError) { err = e.message ?: "Could not post" }
+                try {
+                    val body = obj("text" to text, "topics" to JSONArray(topics.map { it.optString("id") }))
+                    if (kind == "youtube") body.put("youtube", yt)
+                    if (kind == "work") body.put("work", work?.optString("id") ?: "")
+                    if (kind == "picture" && pics.isNotEmpty()) {
+                        val list = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { pics.map { pictureB64(ctx, it) } }
+                        body.put("images", JSONArray(list))
+                    }
+                    Api.post("/api/people/post", body); toast(ctx, "Posted"); back()
+                } catch (e: ApiError) { err = e.message ?: "Could not post" } catch (e: Exception) { err = "Could not read a picture" }
                 busy = false
             }
-        }, enabled = text.isNotBlank() && !busy) { Text("Post") }
+        }, enabled = ok, shape = RoundedCornerShape(20.dp), modifier = Modifier.padding(end = 8.dp)) { Text(if (busy) "..." else "Post") }
     }) {
         item {
-            OutlinedTextField(text, { text = it.take(2000) }, Modifier.fillMaxWidth().heightIn(min = 200.dp), shape = RoundedCornerShape(20.dp), placeholder = { Text("What is on your mind?") })
+            Box {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable { menu = true }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(when (kind) { "work" -> Icons.Rounded.MenuBook; "youtube" -> Icons.Rounded.PlayCircle; else -> Icons.Rounded.Image }, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text(kinds.first { it.first == kind }.second, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Icon(Icons.Rounded.ExpandMore, null)
+                }
+                DropdownMenu(menu, { menu = false }) { kinds.forEach { (k, n) -> DropdownMenuItem({ Text(n) }, { kind = k; menu = false }) } }
+            }
+            Spacer(Modifier.height(8.dp))
+            when (kind) {
+                "picture" -> {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(pics.size) { k -> Box { AsyncImage(pics[k], null, Modifier.size(96.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop); IconButton({ pics = pics.filterIndexed { i, _ -> i != k } }, Modifier.align(Alignment.TopEnd).size(28.dp)) { Icon(Icons.Rounded.Close, "Remove", tint = androidx.compose.ui.graphics.Color.White) } } }
+                        if (pics.size < 9) item { Box(Modifier.size(96.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable { pick.launch("image/*") }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, "Add pictures") } }
+                    }
+                }
+                "youtube" -> OutlinedTextField(yt, { yt = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(20.dp), leadingIcon = { Icon(Icons.Rounded.Link, null) }, placeholder = { Text("YouTube link") })
+                else -> Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable { workSheet = true }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (work != null) { Cover(work!!.optString("image"), 36.dp, 48.dp); Spacer(Modifier.width(12.dp)); Text(work!!.optString("title"), Modifier.weight(1f), maxLines = 2) } else { Icon(Icons.Rounded.Search, null); Spacer(Modifier.width(12.dp)); Text("Choose a comic or novel to recommend", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(text, { text = it.take(2000) }, Modifier.fillMaxWidth().heightIn(min = 160.dp), shape = RoundedCornerShape(20.dp), placeholder = { Text("You wanna say...") })
+            Spacer(Modifier.height(10.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(topics.size) { k -> InputChip(true, { topics = topics.filterIndexed { i, _ -> i != k } }, { Text("# " + topics[k].optString("name"), maxLines = 1) }, trailingIcon = { Icon(Icons.Rounded.Close, null, Modifier.size(16.dp)) }) }
+                item { AssistChip({ topicSheet = true }, { Text("Add a topic") }, leadingIcon = { Text("#", color = MaterialTheme.colorScheme.primary) }) }
+                if (kind != "work") item { AssistChip({ workSheet = true }, { Text(if (work != null) work!!.optString("title") else "Add a work", maxLines = 1) }, leadingIcon = { Icon(Icons.Rounded.MenuBook, null, Modifier.size(18.dp)) }) }
+            }
             ErrorLine(err)
+        }
+    }
+}
+
+/** Library: what the main account read lately. */
+@Composable
+fun LibraryScreen(back: () -> Unit) {
+    var items by remember { mutableStateOf(listOf<JSONObject>()) }
+    var loaded by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { try { items = Api.get("/api/people/library").arr("items") } catch (e: ApiError) { err = e.message ?: "" }; loaded = true }
+    Screen("Library", back) {
+        item { ErrorLine(err) }
+        if (items.isEmpty()) item { Text(if (loaded) "Nothing read yet" else "Loading", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
+        items(items.size) { k -> val b = items[k]; Seg(k, items.size) { Cover(b.optString("image"), 52.dp, 72.dp); Spacer(Modifier.width(12.dp)); TitleSub(b.optString("title"), b.optString("sub")) } }
+    }
+}
+
+private val storyLangs = listOf("en" to "English", "id" to "Bahasa Indonesia", "vi" to "Tiếng Việt", "th" to "ภาษาไทย", "es" to "Español", "pt" to "Português", "fr" to "Français", "zh" to "简体中文", "tw" to "繁體中文", "ar" to "عربى", "de" to "Deutsch", "it" to "Italiano", "nl" to "Nederlands")
+
+/** Story language: the language of the works and posts the main account sees. */
+@Composable
+fun StoryLanguagePage(back: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var cur by remember { mutableStateOf("") }
+    var err by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { try { cur = Api.get("/api/people/language").optString("lang") } catch (_: ApiError) {} }
+    Screen("Story language", back) {
+        item { ErrorLine(err) }
+        items(storyLangs.size) { k ->
+            val (code, name) = storyLangs[k]
+            Seg(k, storyLangs.size, { scope.launch { try { cur = Api.post("/api/people/language", obj("lang" to code)).optString("lang"); err = "" } catch (e: ApiError) { err = e.message ?: "" } } }) {
+                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                RadioButton(cur == code, null)
+            }
         }
     }
 }

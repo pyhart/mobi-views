@@ -38,3 +38,6 @@ android/build/
 android/app/build/
 android/local.properties
 .github-token
+
+# Gmail address and app password for new accounts
+.gmail.json

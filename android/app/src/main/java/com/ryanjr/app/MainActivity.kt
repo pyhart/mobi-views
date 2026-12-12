@@ -101,6 +101,7 @@ fun Root() {
             composable("settings") { SettingsScreen(open = { nav.navigate("set/$it") }, me = { nav.navigate("me") }, back = { nav.popBackStack() }) }
             composable("feed") { FeedScreen(openProfile = { id, name -> nav.navigate("profile/${Uri.encode(id)}/${Uri.encode(name)}") }, search = { nav.navigate("search") }, write = { nav.navigate("newpost") }) }
             composable("newpost") { NewPostScreen { nav.popBackStack() } }
+            composable("library") { LibraryScreen { nav.popBackStack() } }
             composable("search") { SearchScreen { nav.popBackStack() } }
             composable("set/{id}") { b -> SettingsPage(b.arguments?.getString("id").orEmpty()) { nav.popBackStack() } }
             composable("me") { MeScreen(null, { k -> nav.navigate("list/${Uri.encode(Me.uid)}/$k/${Uri.encode(Me.name)}") }, { nav.navigate(it) }) }

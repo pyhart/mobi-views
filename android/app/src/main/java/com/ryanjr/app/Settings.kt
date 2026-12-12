@@ -50,6 +50,7 @@ private fun LazyListScope.gap() = item { Spacer(Modifier.height(16.dp)) }
 private val menu = listOf(
     Triple("grabber", "Grabber", Icons.Rounded.Inventory2),
     Triple("look", "Appearance and behaviour", Icons.Rounded.Palette),
+    Triple("storylang", "Story language", Icons.Rounded.Language),
     Triple("speed", "Performance", Icons.Rounded.Speed),
     Triple("follow", "Follow", Icons.Rounded.PersonAdd),
     Triple("proxies", "Proxies", Icons.Rounded.VpnLock),
@@ -57,6 +58,7 @@ private val menu = listOf(
     Triple("license", "License", Icons.Rounded.Key),
     Triple("newacct", "New accounts", Icons.Rounded.PersonAdd),
     Triple("kuku", "Mailbox account (kuku)", Icons.Rounded.Mail),
+    Triple("gmail", "Gmail for new accounts", Icons.Rounded.AlternateEmail),
     Triple("login", "App login", Icons.Rounded.Lock),
     Triple("logs", "Logs", Icons.Rounded.Article),
     Triple("workers", "Export and import", Icons.Rounded.SwapVert),
@@ -67,7 +69,7 @@ private val menu = listOf(
 fun SettingsScreen(open: (String) -> Unit, me: () -> Unit, back: (() -> Unit)? = null) {
     var admin by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { try { admin = Api.get("/api/auth/state").optBoolean("admin") } catch (_: ApiError) {} }
-    val rows = menu.filter { admin || it.first !in listOf("logs", "workers", "users") }
+    val rows = menu.filter { admin || it.first !in listOf("logs", "workers", "users", "gmail") }
     Screen("Settings", back) {
         item { IconRow(0, 1, Icons.Rounded.AccountCircle, "Profile", Api.user, onClick = me) }
         gap()
@@ -79,6 +81,7 @@ fun SettingsScreen(open: (String) -> Unit, me: () -> Unit, back: (() -> Unit)? =
 fun SettingsPage(id: String, back: () -> Unit) {
     when (id) {
         "look" -> LookPage(back)
+        "storylang" -> StoryLanguagePage(back)
         "speed" -> SpeedPage(back)
         "grabber" -> GrabberPage(back)
         "follow" -> FollowSettingsPage(back)
@@ -87,6 +90,7 @@ fun SettingsPage(id: String, back: () -> Unit) {
         "update" -> UpdatePage(back)
         "newacct" -> NewAcctPage(back)
         "kuku" -> KukuPage(back)
+        "gmail" -> GmailPage(back)
         "login" -> LoginPage(back)
         "logs" -> LogsScreen(back)
         "workers" -> WorkersPage(back)
@@ -763,6 +767,39 @@ fun GrabberPage(back: () -> Unit) {
                 else -> "Failed · ${e.optString("msg").ifBlank { e.optString("why") }}"
             }
             Seg(k, log.size.coerceAtMost(12)) { TitleSub(txt, t) }
+        }
+    }
+}
+
+/** Gmail with plus addresses as the mailbox for new accounts; the code is read with an app password. */
+@Composable
+fun GmailPage(back: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var st by remember { mutableStateOf<JSONObject?>(null) }
+    var mail by remember { mutableStateOf("") }
+    var pw by remember { mutableStateOf("") }
+    var err by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { try { val g = Api.get("/api/gmail"); st = g; mail = g.optString("email") } catch (_: ApiError) {} }
+    val has = st?.optBoolean("has") == true
+    Screen("Gmail for new accounts", back) {
+        item {
+            OutlinedTextField(mail, { mail = it.trim() }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Gmail address") })
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(pw, { pw = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(if (has) "App password (saved)" else "App password") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+            ErrorLine(err)
+            Spacer(Modifier.height(8.dp))
+            Button({
+                busy = true; err = ""
+                scope.launch { try { st = Api.post("/api/gmail", obj("email" to mail, "password" to pw)); pw = "" } catch (e: ApiError) { err = e.message ?: "Could not connect" }; busy = false }
+            }, Modifier.fillMaxWidth(), enabled = !busy && mail.isNotBlank() && pw.isNotBlank()) { Text(if (busy) "Checking" else "Save") }
+        }
+        if (has) {
+            item { Spacer(Modifier.height(12.dp)) }
+            item { SwitchRow(0, 2, "Use Gmail for new accounts", st?.optBoolean("use") == true) { on -> scope.launch { try { st = Api.post("/api/gmail", obj("use" to on)) } catch (e: ApiError) { err = e.message ?: "" } } } }
+            item { IconRow(1, 2, Icons.Rounded.AlternateEmail, "Next address", (st?.optString("email") ?: "").substringBefore("@") + "+" + st?.optString("tag") + st?.optInt("next") + "@gmail.com") }
+            item { Spacer(Modifier.height(12.dp)) }
+            item { IconRow(0, 1, Icons.Rounded.Delete, "Remove Gmail", tint = MaterialTheme.colorScheme.error) { scope.launch { try { st = Api.post("/api/gmail", obj("remove" to true)); mail = ""; pw = "" } catch (_: ApiError) {} } } }
         }
     }
 }

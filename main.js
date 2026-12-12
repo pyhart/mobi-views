@@ -178,13 +178,73 @@ async function hotWords() {
 
 // Write a text post as the main account, or delete one of its posts.
 const form = (o) => Object.entries(o).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
-async function createPost(text) {
+const YT = /(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/|live\/))([A-Za-z0-9_-]{6,})/;
+// A post: text, plus pictures (base64), a YouTube link, a recommended book, topics (hashtags).
+async function createPost({ text, images, youtube, work, topics } = {}) {
   const t = String(text || '').trim();
-  if (!t) throw new Error('Write something first.');
-  const d = await withToken((tk, dev) => mt.call('/api/post/create', { _token: tk }, form({ content: t.slice(0, 2000), type: '1', content_id: '0', topic_ids: '' }), undefined, dev).then((x) => x.data));
+  const fields = { content: t.slice(0, 2000), content_id: String(work || 0), topic_ids: (topics || []).join(',') };
+  const pics = Array.isArray(images) ? images.slice(0, 9) : [];
+  const yt = String(youtube || '').trim();
+  if (yt) {
+    const k = yt.match(YT);
+    fields.youtube_video_id = k ? k[1] : yt;
+    fields.type = '3';
+  } else if (pics.length) {
+    const cur0 = cur();
+    if (!cur0) throw new Error('Add the main account first.');
+    const list = [];
+    for (const b64 of pics) {
+      const bytes = Buffer.from(String(b64).replace(/^data:[^,]+,/, ''), 'base64');
+      const up = await mt.uploadImage(cur0.token, bytes, { uid: cur0.uid, device: cur0.device });
+      if (!up.ok) throw new Error('Picture upload failed: ' + up.message);
+      list.push({ path: up.key, width: 0, height: 0, size: bytes.length });
+    }
+    fields.images = JSON.stringify(list);
+    fields.type = '1';
+  } else {
+    if (!t && !work) throw new Error('Write something first.');
+    fields.type = work ? '2' : '1';
+  }
+  const d = await withToken((tk, dev) => mt.call('/api/post/create', { _token: tk }, form(fields), undefined, dev).then((x) => x.data));
   if (d.status !== 'success') throw new Error(d.message || 'Mobi did not accept the post.');
   const x = d.data || {};
   return { ok: true, id: String(x.id || x.post_id || d.id || '') };
+}
+// Hashtags (topics): the hot list, or a search.
+async function topics(word) {
+  const w = String(word || '').trim();
+  const d = w ? await call('/api/post/searchTopic', { word: w }) : await call('/api/post/hotTopics', {});
+  return { items: (Array.isArray(d.data) ? d.data : []).map((o) => ({ id: String(o.id), name: String(o.name || '') })).filter((o) => o.name) };
+}
+// What the main account read lately (the Library page).
+async function library() {
+  const d = await call('/api/v2/mangatoon-api/contentReadHistory/getHistories', {});
+  const out = [];
+  for (const o of Array.isArray(d.data) ? d.data : []) {
+    const c = o.content || o;
+    out.push({ id: String(c.content_id || c.id || o.content_id || ''), title: String(c.title || c.content_title || o.title || ''), image: https(c.image_url || c.cover_url || c.cover || o.image_url || ''), sub: String(o.episode_title || o.last_read_episode_title || (o.episode_weight ? 'Ep. ' + o.episode_weight : '') || '') });
+  }
+  return { items: out.filter((x) => x.title) };
+}
+async function likePost(id, on) {
+  const r = await withToken((tk, dev) => mt.call(on ? '/api/post/like' : '/api/post/unLike', { _token: tk }, form({ post_id: String(id) }), undefined, dev).then((x) => x.data));
+  if (r.status !== 'success') throw new Error(r.message || 'Not accepted.');
+  return { ok: true };
+}
+async function blockUser(id, on) {
+  const r = await withToken((tk, dev) => mt.call(on ? '/api/relationship/block' : '/api/relationship/unBlock', { _token: tk }, form({ user_id: String(id) }), undefined, dev).then((x) => x.data));
+  if (r.status !== 'success') throw new Error(r.message || 'Not accepted.');
+  return { ok: true };
+}
+// Story language of the main account: Mobi shows works and posts in this language.
+function language() { const m = cur(); const d = (m && m.device) || {}; return { lang: d._locale === 'zh_TW' ? 'tw' : d._language || 'en' }; }
+function setLanguage(lang) {
+  const m = cur(); if (!m) throw new Error('Add the main account first.');
+  const map = { en: 'en_US', id: 'in_ID', vi: 'vi_VN', th: 'th_TH', es: 'es_ES', pt: 'pt_BR', fr: 'fr_FR', ar: 'ar_SA', de: 'de_DE', it: 'it_IT', nl: 'nl_NL', zh: 'zh_CN', tw: 'zh_TW' };
+  if (!map[lang]) throw new Error('Unknown language');
+  m.device = { ...(m.device || mt.englishDevice()), _language: lang === 'tw' ? 'zh' : lang, _locale: map[lang] };
+  save();
+  return language();
 }
 async function deletePost(id) {
   const d = await withToken((tk, dev) => mt.call('/api/post/delete', { _token: tk }, form({ id: String(id) }), undefined, dev).then((x) => x.data));
@@ -277,4 +337,4 @@ async function comments(contentId, episodeId, page = 0) {
   return withToken((tk, dev) => mt.listComments(tk, contentId, episodeId, page)).then((r) => (Array.isArray(r) ? r : []));
 }
 
-module.exports = { stored: () => (main && main.token ? main : null), setSessionProvider, comments, syncFromCloud, login, logout, status, updateProfile, isMain, emailOf, search, searchAuthors, userInfo, works, createPost, deletePost, posts, find, hotWords, userList, buildMembers, membersStatus, plain };
+module.exports = { stored: () => (main && main.token ? main : null), setSessionProvider, comments, syncFromCloud, login, logout, status, updateProfile, isMain, emailOf, search, searchAuthors, userInfo, works, createPost, deletePost, topics, library, likePost, blockUser, language, setLanguage, posts, find, hotWords, userList, buildMembers, membersStatus, plain };

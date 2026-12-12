@@ -15,27 +15,27 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 // Same look as Metrolist: Material 3, purple seed, system colours when available, big rounded shapes.
-private val Seed = Color(0xFF6750A4)
+// MangaToon's palette: pink-red accent, white and light grey in day mode, charcoal in night mode.
+private val Seed = Color(0xFFE02A55)
 private val Light = lightColorScheme(
-    primary = Seed, onPrimary = Color.White, primaryContainer = Color(0xFFEADDFF), onPrimaryContainer = Color(0xFF21005D),
-    secondary = Color(0xFF625B71), onSecondary = Color.White, secondaryContainer = Color(0xFFE8DEF8), onSecondaryContainer = Color(0xFF1D192B),
-    tertiary = Color(0xFF7D5260), onTertiary = Color.White, tertiaryContainer = Color(0xFFFFD8E4), onTertiaryContainer = Color(0xFF31111D),
-    background = Color(0xFFFEF7FF), onBackground = Color(0xFF1D1B20),
-    surface = Color(0xFFFEF7FF), onSurface = Color(0xFF1D1B20), surfaceVariant = Color(0xFFE7E0EC), onSurfaceVariant = Color(0xFF49454F),
-    surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFF7F2FA), surfaceContainer = Color(0xFFF3EDF7),
-    surfaceContainerHigh = Color(0xFFECE6F0), surfaceContainerHighest = Color(0xFFE6E0E9),
-    outline = Color(0xFF79747E), outlineVariant = Color(0xFFCAC4D0), error = Color(0xFFB3261E), onError = Color.White,
+    primary = Seed, onPrimary = Color.White, primaryContainer = Color(0xFFFFE1E7), onPrimaryContainer = Color(0xFF5C0A1D),
+    secondary = Color(0xFF5E5A60), onSecondary = Color.White, secondaryContainer = Color(0xFFFFE9ED), onSecondaryContainer = Color(0xFF3E0A16),
+    tertiary = Color(0xFFFF7A59), onTertiary = Color.White, tertiaryContainer = Color(0xFFFFE3DB), onTertiaryContainer = Color(0xFF4A1405),
+    background = Color(0xFFF5F5F7), onBackground = Color(0xFF1B1B1F),
+    surface = Color(0xFFF5F5F7), onSurface = Color(0xFF1B1B1F), surfaceVariant = Color(0xFFEDEDF0), onSurfaceVariant = Color(0xFF55555C),
+    surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFFFFFFF), surfaceContainer = Color(0xFFFFFFFF),
+    surfaceContainerHigh = Color(0xFFF0F0F3), surfaceContainerHighest = Color(0xFFE9E9ED),
+    outline = Color(0xFF8B8B93), outlineVariant = Color(0xFFDADADF), error = Color(0xFFD32F2F), onError = Color.White,
 )
-// Dark like Metrolist's black theme: near-black background, flat dark grey cards, one soft lavender accent.
 private val Dark = darkColorScheme(
-    primary = Color(0xFFD0BCFF), onPrimary = Color(0xFF381E72), primaryContainer = Color(0xFF3B2A63), onPrimaryContainer = Color(0xFFEADDFF),
-    secondary = Color(0xFFCCC2DC), onSecondary = Color(0xFF332D41), secondaryContainer = Color(0xFF2E2A3A), onSecondaryContainer = Color(0xFFE8DEF8),
-    tertiary = Color(0xFFEFB8C8), onTertiary = Color(0xFF492532), tertiaryContainer = Color(0xFF4A2D39), onTertiaryContainer = Color(0xFFFFD8E4),
-    background = Color(0xFF08080A), onBackground = Color(0xFFE9E5EE),
-    surface = Color(0xFF08080A), onSurface = Color(0xFFE9E5EE), surfaceVariant = Color(0xFF2A2A2F), onSurfaceVariant = Color(0xFFB9B5C0),
-    surfaceContainerLowest = Color(0xFF000000), surfaceContainerLow = Color(0xFF0F0F12), surfaceContainer = Color(0xFF141417),
-    surfaceContainerHigh = Color(0xFF1C1C20), surfaceContainerHighest = Color(0xFF26262B),
-    outline = Color(0xFF8A8791), outlineVariant = Color(0xFF2E2E33), error = Color(0xFFF2B8B5), onError = Color(0xFF601410),
+    primary = Color(0xFFFF4D74), onPrimary = Color(0xFF3A0013), primaryContainer = Color(0xFF5A1527), onPrimaryContainer = Color(0xFFFFD9E0),
+    secondary = Color(0xFFC9C5CA), onSecondary = Color(0xFF302D31), secondaryContainer = Color(0xFF3A2A2F), onSecondaryContainer = Color(0xFFFFD9E0),
+    tertiary = Color(0xFFFF8A6B), onTertiary = Color(0xFF4A1405), tertiaryContainer = Color(0xFF5A2B1D), onTertiaryContainer = Color(0xFFFFDBD0),
+    background = Color(0xFF1B1B1D), onBackground = Color(0xFFEDEDEF),
+    surface = Color(0xFF1B1B1D), onSurface = Color(0xFFEDEDEF), surfaceVariant = Color(0xFF2E2E31), onSurfaceVariant = Color(0xFFB4B4BA),
+    surfaceContainerLowest = Color(0xFF141415), surfaceContainerLow = Color(0xFF212123), surfaceContainer = Color(0xFF262628),
+    surfaceContainerHigh = Color(0xFF2E2E31), surfaceContainerHighest = Color(0xFF38383C),
+    outline = Color(0xFF8E8E95), outlineVariant = Color(0xFF3A3A3E), error = Color(0xFFFF8A80), onError = Color(0xFF601410),
 )
 
 val AppShapes = Shapes(

@@ -8,6 +8,7 @@ const mt = require('./mt');
 const { ViewRunner } = require('./runner');
 const proxyLib = require('./proxy');
 const accountsLib = require('./accounts');
+const gmailLib = require('./gmail');
 const mailbox = require('./mailbox');
 const license = require('./keycheck');
 const cloud = require('./cloud');
@@ -390,7 +391,9 @@ async function createOne(body, ctl) {
   const json = (_r, status, data) => ({ status, body: data });
   let name = String(body.name || '').trim().toLowerCase();
   const cfgNow = mailbox.config();
-  const domain = String(body.domain || cfgNow.last || '').trim().toLowerCase();
+  const viaGmail = gmailLib.enabled();
+  const domain = viaGmail ? 'gmail.com' : String(body.domain || cfgNow.last || '').trim().toLowerCase();
+  if (viaGmail) name = '';
   if (name && !/^[a-z0-9][a-z0-9._-]{2,30}$/.test(name)) {
     return json(res, 400, { ok: false, step: 'input', message: 'Name: 3 to 31 letters, numbers, dot, dash or underscore.' });
   }
@@ -411,7 +414,10 @@ async function createOne(body, ctl) {
   let madeEmail = '', signedUp = false;
   try {
     let email;
-    if (name) {
+    if (viaGmail) {
+      email = gmailLib.nextAlias();                                   // 1. next plus address of the Gmail inbox
+      name = email.split('@')[0];
+    } else if (name) {
       email = await mailbox.createAddress(name, domain);              // 1. make the address the user typed
     } else {
       // No name typed: prefix + next number, skipping any that are already taken.
@@ -428,8 +434,8 @@ async function createOne(body, ctl) {
       email = em;
       name = made;
     }
-    madeEmail = email;
-    mailbox.saveSettings({ last: domain });
+    madeEmail = viaGmail ? '' : email;
+    if (!viaGmail) mailbox.saveSettings({ last: domain });
     step = 'otp';
     const device = mt.randomDevice();                                 // always a brand-new phone (id, model, region, network)
     // Sign up from a proxy too, so accounts do not all share your IP. Same proxy for the code and the signup.
@@ -439,7 +445,7 @@ async function createOne(body, ctl) {
     const knownDead = (k) => { const c = proxyOkCache.get(k); return Boolean(c && !c.ok && Date.now() - c.at < 300000); };
     const free = () => pc.proxies.filter((p) => { const k = proxyLib.keyOf(p); return !coolingDown(k) && !proxyBusy.has(k) && !knownDead(k); });
     if (ctl && ctl.stopped) throw new Error('Stopped.');
-    const waiting = mailbox.waitOtp(email);                           // 2. start listening first
+    const waiting = viaGmail ? gmailLib.waitOtp(email) : mailbox.waitOtp(email);   // 2. start listening first
     waiting.catch(() => {});
     let sent = null, lastErr = null;
     const limited = (r) => r && !r.ok && /try again|later|too many|frequent/i.test(r.message || '');
@@ -485,7 +491,7 @@ async function createOne(body, ctl) {
         const probe = await mt.sendCode(`probe${Date.now().toString(36)}@${dom}`, mt.englishDevice()).catch(() => null);
         refused = Boolean(probe && !probe.ok && /not supported/i.test(probe.message || ''));
       }
-      if (refused) mailbox.markBlocked(dom);
+      if (refused && !viaGmail) mailbox.markBlocked(dom);
       return json(res, 400, { ok: false, step, email, blocked: refused ? (domain || email.split('@')[1]) : '', message: refused ? `Mobi does not accept ${email.split('@')[1]}. It is now greyed out in Settings. Pick another domain.` : `Mobi would not send the code: ${sent.message || 'unknown reason'}` });
     }
     if (ctl && ctl.stopped) throw new Error('Stopped.');
@@ -1075,6 +1081,18 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true, checked: todo.length, blocked });
     }
 
+    if (url.pathname === '/api/gmail') {
+      if (req.method === 'GET') return json(res, 200, gmailLib.status());
+      if (req.method === 'POST') {
+        const b = await readBody(req);
+        try {
+          if (b.remove) return json(res, 200, gmailLib.remove());
+          if (b.use !== undefined && !b.email) return json(res, 200, gmailLib.setUse(b.use));
+          return json(res, 200, await gmailLib.save(b.email, b.password));
+        } catch (e) { return json(res, 400, { ok: false, error: e.message }); }
+      }
+    }
+
     if (req.method === 'POST' && url.pathname === '/api/accounts/create/start') {
       return json(res, 200, { ok: true, result: await mailbox.ensureInstaddr() });
     }
@@ -1209,7 +1227,13 @@ const server = http.createServer(async (req, res) => {
         }
         if (p === '/api/people/members' && req.method === 'GET') return json(res, 200, mainLib.membersStatus());
         if (p === '/api/people/members/refresh' && req.method === 'POST') { mainLib.buildMembers(); return json(res, 200, mainLib.membersStatus()); }
-        if (p === '/api/people/post' && req.method === 'POST') { const b = await readBody(req); return json(res, 200, await mainLib.createPost(b.text)); }
+        if (p === '/api/people/post' && req.method === 'POST') { const b = await readBody(req); return json(res, 200, await mainLib.createPost(b)); }
+        if (p === '/api/people/topics' && req.method === 'GET') return json(res, 200, await mainLib.topics(url.searchParams.get('word') || ''));
+        if (p === '/api/people/library' && req.method === 'GET') return json(res, 200, await mainLib.library());
+        if (p === '/api/people/post/like' && req.method === 'POST') { const b = await readBody(req); return json(res, 200, await mainLib.likePost(b.id, b.on !== false)); }
+        if (p === '/api/people/block' && req.method === 'POST') { const b = await readBody(req); return json(res, 200, await mainLib.blockUser(b.id, b.on !== false)); }
+        if (p === '/api/people/language' && req.method === 'GET') return json(res, 200, mainLib.language());
+        if (p === '/api/people/language' && req.method === 'POST') { const b = await readBody(req); return json(res, 200, mainLib.setLanguage(b.lang)); }
         if (p === '/api/people/post/delete' && req.method === 'POST') { const b = await readBody(req); return json(res, 200, await mainLib.deletePost(b.id)); }
         if (p === '/api/people/posts' && req.method === 'GET') return json(res, 200, await mainLib.posts(url.searchParams.get('id') || '', url.searchParams.get('page')));
         if (p === '/api/people/find' && req.method === 'GET') return json(res, 200, await mainLib.find(url.searchParams.get('word') || '', url.searchParams.get('page')));

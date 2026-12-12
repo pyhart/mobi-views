@@ -328,13 +328,14 @@ fun MeScreen(back: (() -> Unit)?, openList: (String) -> Unit = {}, go: (String) 
             }
             Spacer(Modifier.height(8.dp))
         }
-        item { IconRow(0, 7, Icons.Rounded.SwapHoriz, "Switch account") { switchOpen = true } }
-        item { IconRow(1, 7, Icons.Rounded.MailOutline, "Messages and groups") { go("chats") } }
-        item { IconRow(2, 7, Icons.Rounded.PersonAdd, "Following") { openList("follows") } }
-        item { IconRow(3, 7, Icons.Rounded.Group, "Followers") { openList("followers") } }
-        item { IconRow(4, 7, Icons.Rounded.Favorite, "Favourites") { go("favs") } }
-        item { IconRow(5, 7, Icons.Rounded.Search, "Search") { go("search") } }
-        item { IconRow(6, 7, Icons.Rounded.History, "History") { go("history") } }
+        item { IconRow(0, 8, Icons.Rounded.SwapHoriz, "Switch account") { switchOpen = true } }
+        item { IconRow(1, 8, Icons.Rounded.MailOutline, "Messages and groups") { go("chats") } }
+        item { IconRow(2, 8, Icons.Rounded.Bookmarks, "Library") { go("library") } }
+        item { IconRow(3, 8, Icons.Rounded.PersonAdd, "Following") { openList("follows") } }
+        item { IconRow(4, 8, Icons.Rounded.Group, "Followers") { openList("followers") } }
+        item { IconRow(5, 8, Icons.Rounded.Favorite, "Favourites") { go("favs") } }
+        item { IconRow(6, 8, Icons.Rounded.Search, "Search") { go("search") } }
+        item { IconRow(7, 8, Icons.Rounded.History, "History") { go("history") } }
         item { SectionTitle("Session") }
         if (sIn) {
             item { IconRow(0, 4, Icons.Rounded.Badge, "User ID", Me.uid) }

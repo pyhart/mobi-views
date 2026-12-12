@@ -129,6 +129,7 @@ fun FollowScreen(open: (String, String) -> Unit, favs: () -> Unit, comment: () -
 @Composable
 fun ProfileScreen(id: String, name: String, back: () -> Unit, openList: (String) -> Unit, openPerson: (String, String) -> Unit = { _, _ -> }, mine: Boolean = false, edit: () -> Unit = {}, write: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val live = SocialLive()
     val run = rememberRunner()
     var info by remember { mutableStateOf<JSONObject?>(null) }
@@ -155,6 +156,16 @@ fun ProfileScreen(id: String, name: String, back: () -> Unit, openList: (String)
                 try { fav = Api.post("/api/favorites", obj("id" to id, "name" to me.optString("name"), "image" to (i?.optString("image") ?: ""))).optBoolean("on") } catch (_: ApiError) {}
             }
         }) { Icon(if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favourite", tint = if (fav) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }
+        var more by remember { mutableStateOf(false) }
+        var askBlock by remember { mutableStateOf(false) }
+        if (askBlock) Confirm("Block ${i?.optString("name")?.ifBlank { name } ?: name}?", { askBlock = false; scope.launch { try { Api.post("/api/people/block", obj("id" to id, "on" to true)); toast(ctx, "Blocked") } catch (e: ApiError) { toast(ctx, e.message ?: "Not accepted") } } }, { askBlock = false })
+        if (!mine) Box {
+            IconButton({ more = true }) { Icon(Icons.Rounded.MoreVert, "More") }
+            DropdownMenu(more, { more = false }) {
+                DropdownMenuItem({ Text("Block") }, { more = false; askBlock = true })
+                DropdownMenuItem({ Text("Unblock") }, { more = false; scope.launch { try { Api.post("/api/people/block", obj("id" to id, "on" to false)); toast(ctx, "Unblocked") } catch (e: ApiError) { toast(ctx, e.message ?: "Not accepted") } } })
+            }
+        }
     }) {
         liveItem(live, scope)
         item {
@@ -330,6 +341,8 @@ fun ProfileHead(i: JSONObject?, name: String, err: String, onAvatar: () -> Unit,
                     Text(i?.optString("name")?.ifBlank { name } ?: name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val g = i?.optInt("gender") ?: 0
                     val vip = i?.optInt("vip") ?: 0
+                    val bd = i?.optJSONArray("badges")
+                    if (bd != null && bd.length() > 0) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 2.dp)) { for (k in 0 until minOf(4, bd.length())) coil.compose.AsyncImage(bd.optString(k).replace("http://", "https://"), null, Modifier.height(18.dp).widthIn(max = 40.dp)) }
                     if (g > 0 || vip > 0) Text(listOfNotNull(if (g == 1) "Male" else if (g == 2) "Female" else null, if (vip > 0) "Lv $vip" else null).joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 }
             }
