@@ -579,6 +579,7 @@ fun GrabberPage(back: () -> Unit) {
         try { g = Api.post("/api/grabber", obj("scope" to sc, "only" to JSONArray(only))) } catch (_: ApiError) {}
         busy = false
     }
+    val ctx = LocalContext.current
     val safe = g?.optJSONObject("safe")
     fun saveSafe(patch: JSONObject) = scope.launch {
         busy = true
