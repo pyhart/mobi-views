@@ -1,5 +1,6 @@
 package com.ryanjr.app
 
+import androidx.compose.ui.res.painterResource
 import androidx.activity.compose.BackHandler
 import android.net.Uri
 import android.util.Base64
@@ -207,14 +208,14 @@ fun CreateScreen(back: () -> Unit) {
 }
 
 @Composable
-fun HistoryScreen() {
+fun HistoryScreen(back: (() -> Unit)? = null) {
     val scope = rememberCoroutineScope()
     var items by remember { mutableStateOf(listOf<JSONObject>()) }
     var ask by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { try { items = Api.get("/api/history").arr("items") } catch (_: ApiError) {} }
     if (ask) Confirm("Clear the history?", { ask = false; scope.launch { try { Api.post("/api/history/clear"); items = emptyList() } catch (_: ApiError) {} } }, { ask = false })
     val df = remember { SimpleDateFormat("d MMM, HH:mm", Locale.getDefault()) }
-    Screen("History", actions = { IconButton({ ask = true }) { Icon(Icons.Rounded.DeleteOutline, "Clear") } }) {
+    Screen("History", back, actions = { IconButton({ ask = true }) { Icon(Icons.Rounded.DeleteOutline, "Clear") } }) {
         items(items.size) { i ->
             val h = items[i]
             Seg(i, items.size) {
@@ -228,7 +229,7 @@ fun HistoryScreen() {
 
 /** Profile: the Mobi session this app uses, the main account (search only), and numbers from your runs. */
 @Composable
-fun MeScreen(back: () -> Unit, openList: (String) -> Unit = {}) {
+fun MeScreen(back: (() -> Unit)?, openList: (String) -> Unit = {}, go: (String) -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     var main by remember { mutableStateOf<JSONObject?>(null) }
@@ -298,23 +299,29 @@ fun MeScreen(back: () -> Unit, openList: (String) -> Unit = {}) {
             item { IconRow(4, 5, Icons.Rounded.Logout, "Log out of the main account", tint = MaterialTheme.colorScheme.error) { outAsk = true } }
         } else item { IconRow(0, 1, Icons.Rounded.Login, "Log in a main account") { loginDlg = true } }
     } else {
-    Screen("Profile", back) {
+    var myWorks by remember { mutableStateOf(listOf<JSONObject>()) }
+    LaunchedEffect(Me.uid) { if (Me.uid.isNotBlank()) try { myWorks = Api.get("/api/people/works?id=" + Api.enc(Me.uid)).arr("items") } catch (_: ApiError) {} }
+    Screen("Profile", back, actions = { IconButton({ go("search") }) { Icon(Icons.Rounded.Search, "Search") }; IconButton({ go("settings") }) { Icon(Icons.Rounded.Settings, "Settings") } }) {
         item {
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Avatar(Me.avatar, Me.name.ifBlank { Me.email }.ifBlank { "?" }, 72.dp)
-                Spacer(Modifier.width(16.dp))
-                Column {
-                    Text(if (!Me.loaded) "…" else if (sIn) Me.name.ifBlank { Me.email } else "Not signed in", style = MaterialTheme.typography.titleLarge)
-                    if (sIn) Text(Me.email, style = MaterialTheme.typography.bodySmall)
-                }
+            ProfileHead(if (sIn) myInfo else null, Me.name.ifBlank { Me.email }.ifBlank { "Not signed in" }, "", {}, openList)
+            if (sIn) Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile("Points", fmt(Me.points.toLong()), Modifier.weight(1f), R.drawable.ic_coins)
+                StatTile("Daily", "Claim", Modifier.weight(1f), R.drawable.ic_star) { scope.launch { try { val r = Api.post("/api/daily"); toast(ctx, if (r.optInt("total") == 0) "Nothing to claim" else "Daily coupons claimed") } catch (e: ApiError) { toast(ctx, e.message ?: "") } } }
+                StatTile("Edit", "Profile", Modifier.weight(1f), R.drawable.ic_pencil) { editOpen = true }
             }
-            if (sIn) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatTile("Followers", myInfo?.let { fmt(it.optLong("followers")) } ?: "-", Modifier.weight(1f)) { if (Me.uid.isNotBlank()) openList("followers") }
-                StatTile("Following", myInfo?.let { fmt(it.optLong("following")) } ?: "-", Modifier.weight(1f)) { if (Me.uid.isNotBlank()) openList("follows") }
-                StatTile("Points", fmt(Me.points.toLong()), Modifier.weight(1f))
-            }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
         }
+        if (sIn && myWorks.isNotEmpty()) {
+            item { SectionTitle("Works") }
+            items(myWorks.size) { k ->
+                val w = myWorks[k]
+                Seg(k, myWorks.size) { Cover(w.optString("image"), 52.dp, 72.dp); Spacer(Modifier.width(12.dp)); TitleSub(w.optString("title"), listOf(w.optString("kind"), w.optString("tags")).filter { it.isNotBlank() }.joinToString(" · ")) }
+            }
+        }
+        item { SectionTitle("More") }
+        item { IconRow(0, 3, Icons.Rounded.History, "History") { go("history") } }
+        item { IconRow(1, 3, Icons.Rounded.Favorite, "Favourites") { go("favs") } }
+        item { IconRow(2, 3, Icons.Rounded.Settings, "Settings") { go("settings") } }
         item { SectionTitle("Session") }
         if (sIn) {
             item { IconRow(0, 4, Icons.Rounded.Badge, "User ID", Me.uid) }
@@ -322,7 +329,6 @@ fun MeScreen(back: () -> Unit, openList: (String) -> Unit = {}) {
             item { IconRow(2, 4, Icons.Rounded.Refresh, "Refresh") { load() } }
             item { IconRow(3, 4, Icons.Rounded.Logout, "Sign out", tint = MaterialTheme.colorScheme.error) { sessOut = true } }
         } else item { IconRow(0, 1, Icons.Rounded.Login, "Sign in") { sessDlg = true } }
-        if (sIn) item { IconRow(0, 1, Icons.Rounded.Edit, "Edit profile") { editOpen = true } }
     }
     }
 }

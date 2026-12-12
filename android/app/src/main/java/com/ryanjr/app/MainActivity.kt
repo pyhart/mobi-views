@@ -51,9 +51,9 @@ class MainActivity : ComponentActivity() {
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
 private val tabs = listOf(
-    Tab("dashboard", "Books", Icons.Rounded.Dashboard), Tab("chats", "Chats", Icons.Rounded.Forum),
-    Tab("accounts", "Accounts", Icons.Rounded.Groups),
-    Tab("history", "History", Icons.Rounded.History), Tab("settings", "Settings", Icons.Rounded.Settings),
+    Tab("dashboard", "Home", Icons.Rounded.Home), Tab("chats", "Chats", Icons.Rounded.Forum),
+    Tab("feed", "Moments", Icons.Rounded.DynamicFeed),
+    Tab("accounts", "Accounts", Icons.Rounded.Groups), Tab("me", "Mine", Icons.Rounded.Person),
 )
 
 @Composable
@@ -62,13 +62,20 @@ fun Root() {
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route ?: "dashboard"
     LaunchedEffect(Unit) { Prefs.sync(); Me.refresh() }
+    LaunchedEffect(Me.signedIn) {
+        // Claim the daily coupons once a day on its own.
+        if (Me.signedIn) {
+            val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+            if (Api.prefs.getString("daily_day", "") != day) { try { Api.post("/api/daily"); Api.prefs.edit().putString("daily_day", day).apply() } catch (_: ApiError) {} }
+        }
+    }
     UpdatePrompt()
     val isTab = tabs.any { it.route == route } && !ChatState.open
     CompositionLocalProvider(LocalOpenProfile provides { nav.navigate("me") }) {
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            AnimatedVisibility(isTab, enter = slideInVertically(tween(260)) { it } + fadeIn(tween(220)), exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(160))) { NavigationBar(containerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.82f)) {
+            AnimatedVisibility(isTab, enter = slideInVertically(tween(260)) { it } + fadeIn(tween(220)), exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(160))) { NavigationBar(containerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.94f)) {
                 tabs.forEach { t ->
                     NavigationBarItem(
                         selected = route == t.route, label = { Text(t.label, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
@@ -90,15 +97,17 @@ fun Root() {
             composable("chats") { GroupsPage(openProfile = { id, name -> nav.navigate("profile/${Uri.encode(id)}/${Uri.encode(name)}") }) }
             composable("accounts") { AccountsScreen { nav.navigate("create") } }
             composable("create") { CreateScreen { nav.popBackStack() } }
-            composable("history") { HistoryScreen() }
-            composable("settings") { SettingsScreen(open = { nav.navigate("set/$it") }, me = { nav.navigate("me") }) }
+            composable("history") { HistoryScreen { nav.popBackStack() } }
+            composable("settings") { SettingsScreen(open = { nav.navigate("set/$it") }, me = { nav.navigate("me") }, back = { nav.popBackStack() }) }
+            composable("feed") { FeedScreen(openProfile = { id, name -> nav.navigate("profile/${Uri.encode(id)}/${Uri.encode(name)}") }, search = { nav.navigate("search") }) }
+            composable("search") { SearchScreen { nav.popBackStack() } }
             composable("set/{id}") { b -> SettingsPage(b.arguments?.getString("id").orEmpty()) { nav.popBackStack() } }
-            composable("me") { MeScreen({ nav.popBackStack() }) { k -> nav.navigate("list/${Uri.encode(Me.uid)}/$k/${Uri.encode(Me.name)}") } }
+            composable("me") { MeScreen(null, { k -> nav.navigate("list/${Uri.encode(Me.uid)}/$k/${Uri.encode(Me.name)}") }, { nav.navigate(it) }) }
             composable("favs") { FavsScreen({ nav.popBackStack() }) { id, name -> nav.navigate("profile/${Uri.encode(id)}/${Uri.encode(name)}") } }
             composable("comment") { CommentScreen { nav.popBackStack() } }
             composable("profile/{id}/{name}", listOf(navArgument("id") { type = NavType.StringType }, navArgument("name") { type = NavType.StringType })) { b ->
                 val id = b.arguments?.getString("id").orEmpty(); val name = b.arguments?.getString("name").orEmpty()
-                ProfileScreen(id, name, { nav.popBackStack() }, { k -> nav.navigate("list/${Uri.encode(id)}/$k/${Uri.encode(name)}") })
+                ProfileScreen(id, name, { nav.popBackStack() }, { k -> nav.navigate("list/${Uri.encode(id)}/$k/${Uri.encode(name)}") }, { pid, pn -> nav.navigate("profile/${Uri.encode(pid)}/${Uri.encode(pn)}") })
             }
             composable("list/{id}/{kind}/{name}") { b ->
                 val id = b.arguments?.getString("id").orEmpty(); val kind = b.arguments?.getString("kind").orEmpty(); val name = b.arguments?.getString("name").orEmpty()

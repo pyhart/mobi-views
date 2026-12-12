@@ -920,6 +920,16 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    // Daily coupon: status and claim for the signed-in account (Mobi's own daily claim).
+    if (url.pathname === '/api/daily' && (req.method === 'GET' || req.method === 'POST')) {
+      const s = loadSession(); if (!s?.token) return json(res, 401, { error: 'Not signed in' });
+      const take = req.method === 'POST';
+      const r = await mt.call(take ? '/api/activityDailyCoupon/takeCoupons' : '/api/activityDailyCoupon/index', { _token: s.token }, take ? '' : null, undefined, s.device).catch(() => ({ data: {} }));
+      const d = r.data || {}; const list = Array.isArray(d.data) ? d.data : [];
+      const left = list.filter((t) => t && t.is_received === false).length;
+      return json(res, 200, { ok: d.status === 'success', total: list.length, left, claimed: take ? d.status === 'success' : left === 0 && list.length > 0, message: String(d.message || '') });
+    }
+
     if (req.method === 'GET' && url.pathname === '/api/history') {
       return json(res, 200, { items: loadHistory() });
     }
@@ -1179,6 +1189,10 @@ const server = http.createServer(async (req, res) => {
         }
         if (p === '/api/people/members' && req.method === 'GET') return json(res, 200, mainLib.membersStatus());
         if (p === '/api/people/members/refresh' && req.method === 'POST') { mainLib.buildMembers(); return json(res, 200, mainLib.membersStatus()); }
+        if (p === '/api/posts' && req.method === 'GET') return json(res, 200, await mainLib.posts(url.searchParams.get('id') || '', url.searchParams.get('page')));
+        if (p === '/api/find' && req.method === 'GET') return json(res, 200, await mainLib.find(url.searchParams.get('word') || '', url.searchParams.get('page')));
+        if (p === '/api/find/hot' && req.method === 'GET') return json(res, 200, await mainLib.hotWords());
+        if (p === '/api/people/works' && req.method === 'GET') return json(res, 200, await mainLib.works(url.searchParams.get('id')));
         if (p === '/api/people/user' && req.method === 'GET') return json(res, 200, await mainLib.userInfo(url.searchParams.get('id')));
         if (p === '/api/people/list' && req.method === 'GET') return json(res, 200, await mainLib.userList(url.searchParams.get('kind') === 'follows' ? 'follows' : 'followers', url.searchParams.get('id'), Number(url.searchParams.get('page') || 0)));
         if (p === '/api/people/comments' && req.method === 'GET') return json(res, 200, { items: await mainLib.comments(url.searchParams.get('contentId'), url.searchParams.get('episodeId'), Number(url.searchParams.get('page') || 0)) });

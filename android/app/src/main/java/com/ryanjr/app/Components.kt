@@ -1,5 +1,6 @@
 package com.ryanjr.app
 
+import androidx.compose.ui.res.painterResource
 import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -58,7 +59,7 @@ fun Screen(
 ) {
     val openProfile = LocalOpenProfile.current
     val inset = LocalBottomInset.current
-    val glass = MaterialTheme.colorScheme.background.copy(alpha = 0.80f)
+    val glass = MaterialTheme.colorScheme.background.copy(alpha = 0.92f)
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -107,9 +108,8 @@ fun Seg(i: Int, n: Int, onClick: (() -> Unit)? = null, content: @Composable RowS
         label = "segFill",
     )
     val haptic = LocalHapticFeedback.current
-    val press by animateFloatAsState(if (pressed && onClick != null) 0.978f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "segPress")
     Row(
-        Modifier.fillMaxWidth().graphicsLayer { scaleX = press; scaleY = press }.clip(shape).background(fill)
+        Modifier.fillMaxWidth().clip(shape).background(fill)
             .then(if (onClick != null) Modifier.clickable(interactionSource = src, indication = null, onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() }) else Modifier)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically, content = content,
@@ -140,12 +140,13 @@ fun Cover(url: String?, w: Dp = 48.dp, h: Dp = 64.dp) {
 }
 
 @Composable
-fun StatTile(label: String, value: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+fun StatTile(label: String, value: String, modifier: Modifier = Modifier, icon: Int? = null, onClick: (() -> Unit)? = null) {
     Surface(
         shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = modifier.then(if (onClick != null) Modifier.clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick) else Modifier),
     ) {
         Column(Modifier.padding(14.dp)) {
+            if (icon != null) Icon(painterResource(icon), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, color = MaterialTheme.colorScheme.onSurface)
         }

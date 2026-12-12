@@ -1,5 +1,10 @@
 package com.ryanjr.app
 
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -122,7 +127,7 @@ fun FollowScreen(open: (String, String) -> Unit, favs: () -> Unit, comment: () -
 }
 
 @Composable
-fun ProfileScreen(id: String, name: String, back: () -> Unit, openList: (String) -> Unit) {
+fun ProfileScreen(id: String, name: String, back: () -> Unit, openList: (String) -> Unit, openPerson: (String, String) -> Unit = { _, _ -> }) {
     val scope = rememberCoroutineScope()
     val live = SocialLive()
     val run = rememberRunner()
@@ -130,6 +135,13 @@ fun ProfileScreen(id: String, name: String, back: () -> Unit, openList: (String)
     var fav by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf("") }
     var viewer by remember { mutableStateOf(false) }
+    var tab by remember { mutableStateOf("moments") }
+    var works by remember { mutableStateOf(listOf<JSONObject>()) }
+    var worksLoaded by remember { mutableStateOf(false) }
+    var moments by remember { mutableStateOf(listOf<JSONObject>()) }
+    var momentsLoaded by remember { mutableStateOf(false) }
+    LaunchedEffect(id) { try { moments = Api.get("/api/posts?id=${Api.enc(id)}").arr("items") } catch (_: ApiError) {}; momentsLoaded = true }
+    LaunchedEffect(id) { try { works = Api.get("/api/people/works?id=${Api.enc(id)}").arr("items") } catch (_: ApiError) {}; worksLoaded = true }
     if (viewer) PictureViewer(i0 = info, fallbackName = name) { viewer = false }
     LaunchedEffect(id) {
         try { info = Api.get("/api/people/user?id=${Api.enc(id)}") } catch (e: ApiError) { err = e.message ?: "" }
@@ -146,23 +158,30 @@ fun ProfileScreen(id: String, name: String, back: () -> Unit, openList: (String)
     }) {
         liveItem(live, scope)
         item {
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.clip(CircleShape).clickable { viewer = true }) { Avatar(i?.optString("image"), name, 72.dp) }
-                Spacer(Modifier.width(16.dp))
-                Column { Text(i?.optString("name")?.ifBlank { name } ?: name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis); if (i != null && i.optString("intro").isNotBlank()) Text(i.optString("intro"), style = MaterialTheme.typography.bodySmall, maxLines = 3) }
-            }
-            ErrorLine(err)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatTile("Followers", i?.let { fmt(it.optLong("followers")) } ?: "-", Modifier.weight(1f)) { openList("followers") }
-                StatTile("Following", i?.let { fmt(it.optLong("following")) } ?: "-", Modifier.weight(1f)) { openList("follows") }
-            }
+            ProfileHead(i, name, err, { viewer = true }, openList)
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Button({ run("follow", listOf(me)) }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Follow", maxLines = 1, fontSize = 14.sp) }
                 FilledTonalIconButton({ run("followunfollow", listOf(me)) }) { Icon(Icons.Rounded.SwapHoriz, "Follow then unfollow") }
                 OutlinedButton({ run("unfollow", listOf(me)) }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Unfollow", maxLines = 1, fontSize = 14.sp) }
             }
+            Spacer(Modifier.height(16.dp))
+            val tabs = listOf("moments" to "Moments", "works" to "Works")
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                tabs.forEachIndexed { k, (key, label) -> SegmentedButton(tab == key, { tab = key }, SegmentedButtonDefaults.itemShape(k, tabs.size)) { Text(label) } }
+            }
         }
+        if (tab == "works") {
+            if (works.isEmpty()) item { Text(if (worksLoaded) "No works yet" else "Loading", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
+            items(works.size) { k ->
+                val w = works[k]
+                Seg(k, works.size) {
+                    Cover(w.optString("image"), 52.dp, 72.dp); Spacer(Modifier.width(12.dp))
+                    TitleSub(w.optString("title"), listOf(w.optString("kind"), w.optString("tags")).filter { it.isNotBlank() }.joinToString(" · "))
+                    if (w.optString("views").isNotBlank()) Text(w.optString("views"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        } else momentItems(moments, momentsLoaded) { pid, pn -> if (pid != id) openPerson(pid, pn) }
     }
 }
 
@@ -292,5 +311,36 @@ fun PictureViewer(i0: JSONObject?, fallbackName: String, close: () -> Unit) {
                 }, Modifier.align(Alignment.TopEnd).padding(8.dp)) { Icon(Icons.Rounded.Download, "Download", tint = androidx.compose.ui.graphics.Color.White) }
             }
         }
+    }
+}
+
+/** The MangaToon style header: cover, avatar, name, bio and follow counts. */
+@Composable
+fun ProfileHead(i: JSONObject?, name: String, err: String, onAvatar: () -> Unit, openList: (String) -> Unit) {
+    Column {
+            Box(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                val cv = i?.optString("cover").orEmpty()
+                if (cv.isNotBlank()) coil.compose.AsyncImage(cv, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color.Transparent, MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)))))
+            }
+            Row(Modifier.fillMaxWidth().offset(y = (-40).dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.Bottom) {
+                Box(Modifier.clip(CircleShape).border(3.dp, MaterialTheme.colorScheme.surface, CircleShape).clickable { onAvatar() }) { Avatar(i?.optString("image"), name, 84.dp) }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f).padding(bottom = 4.dp)) {
+                    Text(i?.optString("name")?.ifBlank { name } ?: name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val g = i?.optInt("gender") ?: 0
+                    val vip = i?.optInt("vip") ?: 0
+                    if (g > 0 || vip > 0) Text(listOfNotNull(if (g == 1) "Male" else if (g == 2) "Female" else null, if (vip > 0) "Lv $vip" else null).joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            Column(Modifier.offset(y = (-28).dp).padding(horizontal = 8.dp)) {
+                if (i != null && i.optString("intro").isNotBlank()) Text(i.optString("intro"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                ErrorLine(err)
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                    Column(Modifier.clickable { openList("follows") }) { Text(i?.let { fmt(it.optLong("following")) } ?: "-", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold); Text("Following", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Column(Modifier.clickable { openList("followers") }) { Text(i?.let { fmt(it.optLong("followers")) } ?: "-", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold); Text("Followers", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+            }
     }
 }

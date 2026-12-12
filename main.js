@@ -123,6 +123,59 @@ async function searchAuthors(word, page = 0) {
   return withToken((tk, dev) => mt.call('/api/v2/mangatoon-api/search/authors', { _token: tk, word: String(word), page: String(page) }, null, undefined, dev).then((x) => x.data)).then((d) => (Array.isArray(d.data) ? d.data : []).map((u) => ({ id: String(u.user_id || u.id || ''), name: u.nickname || '', image: u.image_url || '', description: u.description || '', src: 'author' })).filter((u) => u.id));
 }
 
+
+// A person's works (comics, novels, chat stories) as sections of cards.
+async function works(id) {
+  // Mobi only lists a person's works in the viewer's language, so try the common ones until one has results.
+  const tries = [['en', 'en_US'], ['id', 'in_ID'], ['fr', 'fr_FR'], ['es', 'es_ES'], ['pt', 'pt_BR'], ['th', 'th_TH'], ['vi', 'vi_VN']];
+  for (const [lang, loc] of tries) {
+    const d = await withToken((tk, dev) => mt.call('/api/v2/mangatoon-api/userZone/contents', { _token: tk, user_id: String(id) }, null, undefined, { ...dev, _language: lang, _locale: loc }).then((x) => x.data));
+    const cards = [];
+    for (const sec of Array.isArray(d.data) ? d.data : []) {
+      for (const o of Array.isArray(sec.items) ? sec.items : []) {
+        cards.push({ id: String(o.content_id || ''), title: String(o.title || ''), image: String(o.image_url || '').replace(/^http:\/\//, 'https://'), views: String(o.watch_count || ''), tags: String(o.subtitle || ''), kind: String(sec.name || '') });
+      }
+    }
+    if (cards.length) return { items: cards, lang };
+  }
+  return { items: [] };
+}
+
+const https = (u) => String(u || '').replace(/^http:\/\//, 'https://');
+const postOf = (o) => ({
+  id: String(o.id), text: String(o.content || ''), title: String(o.title || ''), at: Number(o.created_at || 0),
+  likes: Number(o.like_count || 0), comments: Number(o.comment_count || 0), liked: Boolean(o.is_liked),
+  user: { id: String((o.user && o.user.id) || o.user_id || ''), name: String((o.user && o.user.nickname) || ''), image: https(o.user && o.user.image_url) },
+  images: (o.images || []).map((i) => https(i.image_middle_url || i.image_min2_url || i.image_min_url)).filter(Boolean).slice(0, 9),
+});
+// Posts: a person's moments (user id) or the following feed (no id).
+const LANGS = [['en', 'en_US'], ['id', 'in_ID'], ['fr', 'fr_FR'], ['es', 'es_ES'], ['pt', 'pt_BR'], ['th', 'th_TH'], ['vi', 'vi_VN']];
+// Mobi lists content in the viewer's language, so try the common ones until something comes back.
+async function inLangs(path, extra) {
+  let d = { data: [] };
+  for (const [lang, loc] of LANGS) {
+    d = await withToken((tk, dev) => mt.call(path, { _token: tk, ...extra }, null, undefined, { ...dev, _language: lang, _locale: loc }).then((x) => x.data));
+    if (Array.isArray(d.data) && d.data.length) return d;
+  }
+  return d;
+}
+async function posts(id, page) {
+  const d = id
+    ? await inLangs('/api/post/getUserPostList', { list_type: '1', user_id: String(id), page: String(page || 0) })
+    : await call('/api/post/feeds', { page: String(page || 0) });
+  return { items: (Array.isArray(d.data) ? d.data : []).map(postOf), next: d.next_page || 0 };
+}
+// Search books and the hot words shown under the search box.
+async function find(word, page) {
+  const d = await call('/api/v2/mangatoon-api/search/list', { word: String(word), type: '0', page: String(page || 0) });
+  const items = (Array.isArray(d.data) ? d.data : []).map((o) => ({ id: String(o.id), title: String(o.title || ''), image: https(o.image_url || o.cover), desc: String(o.description || ''), watch: Number(o.watch_count || 0), likes: Number(o.like_count || 0), score: Number(o.score || 0), comments: Number(o.comment_count || 0) }));
+  return { items, next: d.next_page || 0, total: Number(d.total_count || 0) };
+}
+async function hotWords() {
+  const d = await call('/api/search/hotWords', {});
+  return { words: (Array.isArray(d.data) ? d.data : []).map((w) => (typeof w === 'string' ? w : String(w.word || w.name || ''))).filter(Boolean) };
+}
+
 async function userInfo(id) {
   const d = await call('/api/users/info', { user_id: String(id) });
   if (d.status !== 'success') throw new Error(d.message || 'User not found');
@@ -132,7 +185,9 @@ async function userInfo(id) {
     points: Number(pick(i, ['attraction', 'points', 'score'])) || 0,
     followers: Number(pick(i, ['followers_count', 'fans_count', 'follower_count', 'fans'])) || 0,
     following: Number(pick(i, ['follows_count', 'following_count', 'follow_count'])) || 0,
-    isFollowing: Boolean(i.is_following), badges: (i.medals || []).map((m) => m.image_url).filter(Boolean).slice(0, 4), raw: undefined
+    isFollowing: Boolean(i.is_following), badges: (i.medals || []).map((m) => m.image_url).filter(Boolean).slice(0, 4), raw: undefined,
+    cover: String(i.big_image_url || i.original_image_url || '').replace(/^http:\/\//, 'https://'), frame: String(i.avatar_box_url || '').replace(/^http:\/\//, 'https://'),
+    gender: Number(i.gender || 0), vip: Number(i.vip_level || 0), chat: String(i.conversation_id || ''), mutual: Boolean(i.is_mutual_following)
   };
 }
 
@@ -206,4 +261,4 @@ async function comments(contentId, episodeId, page = 0) {
   return withToken((tk, dev) => mt.listComments(tk, contentId, episodeId, page)).then((r) => (Array.isArray(r) ? r : []));
 }
 
-module.exports = { stored: () => (main && main.token ? main : null), setSessionProvider, comments, syncFromCloud, login, logout, status, updateProfile, isMain, emailOf, search, searchAuthors, userInfo, userList, buildMembers, membersStatus, plain };
+module.exports = { stored: () => (main && main.token ? main : null), setSessionProvider, comments, syncFromCloud, login, logout, status, updateProfile, isMain, emailOf, search, searchAuthors, userInfo, works, posts, find, hotWords, userList, buildMembers, membersStatus, plain };

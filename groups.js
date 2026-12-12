@@ -119,7 +119,17 @@ async function feedAdvance(a) {
   return f.p;
 }
 const warm = (email) => { const a = pick(email ? [email] : 'all'); if (a) feedAdvance(a).catch(() => {}); };
-const rowOf = (m) => ({ id: Number(m.message_id || 0), at: Number(m.created_at || 0), type: Number(m.type || 0), from: String(m.from_user_id || ''), text: String(m.title || ''), image: m.image_url || m.original_image_url || '', media: m.media_url || '', dur: Number(m.media_duration || 0) });
+const extraOf = (m) => { try { return JSON.parse(m.extra_data || '{}') || {}; } catch { return {}; } };
+const rowOf = (m) => {
+  const x = extraOf(m); const rp = x.replied_info || null; const mn = x.mentioned_info || null;
+  return {
+    id: Number(m.message_id || 0), at: Number(m.created_at || 0), type: Number(m.type || 0), from: String(m.from_user_id || ''), text: String(m.title || ''), sub: String(m.subtitle || ''),
+    image: m.image_url || m.original_image_url || '', media: m.media_url || '', dur: Number(m.media_duration || 0),
+    box: Number(x.treasure_box_id || 0) || undefined,
+    reply: rp ? { id: Number(rp.replied_id || 0), text: String(rp.replied_text || ''), type: Number(rp.replied_type || 2) } : undefined,
+    mentions: mn && Array.isArray(mn.user_ids) ? mn.user_ids.map(String) : undefined
+  };
+};
 
 async function history(id, email) {
   const a = pick(email ? [email] : 'all'); if (!a) throw new Error('That account is not logged in.');
@@ -148,12 +158,24 @@ async function members(id, email) {
 }
 
 // Every conversation the feed has seen (groups, group invitations, system notices): id, last message and when.
+async function peerInfo(a, uid) {
+  return fresh('peer:' + uid, 24 * 3600 * 1000, async () => {
+    const r = await call(a, '/api/users/info', { user_id: String(uid) });
+    const i = (r && r.data) || {};
+    return { id: String(uid), name: i.nickname || '', image: String(i.image_url || '').replace(/^http:\/\//, 'https://') };
+  });
+}
 async function conversations(email) {
   const a = pick(email ? [email] : 'all'); if (!a) throw new Error('That account is not logged in.');
   await Promise.race([feedAdvance(a), new Promise((r) => setTimeout(r, 30000))]).catch(() => {});
   const f = feeds.get(a.email); const out = [];
-  if (f) f.by.forEach((arr, id) => { const m = arr[arr.length - 1]; out.push({ id, at: Number(m.created_at || 0), text: String(m.title || '').slice(0, 80), n: arr.length }); });
+  if (f) f.by.forEach((arr, id) => { const m = arr[arr.length - 1]; out.push({ id, at: Number(m.created_at || 0), text: String(m.title || '').slice(0, 80), sub: String(m.subtitle || ''), n: arr.length }); });
   out.sort((x, y) => y.at - x.at);
+  // Private chats are named sc_<their id>_<your id>: show the other person's name and picture.
+  for (const c of out.slice(0, 40)) {
+    const mm = /^sc_(\d+)_(\d+)$/.exec(c.id); if (!mm) continue;
+    try { const p = await peerInfo(a, mm[1]); if (p.name) { c.name = p.name; c.image = p.image; c.peer = p.id; } } catch {}
+  }
   return { account: a.email, items: out };
 }
 

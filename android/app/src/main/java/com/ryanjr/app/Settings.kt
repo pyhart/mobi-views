@@ -1,5 +1,7 @@
 package com.ryanjr.app
 
+import androidx.compose.ui.res.painterResource
+import androidx.activity.compose.BackHandler
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -62,11 +64,11 @@ private val menu = listOf(
 )
 
 @Composable
-fun SettingsScreen(open: (String) -> Unit, me: () -> Unit) {
+fun SettingsScreen(open: (String) -> Unit, me: () -> Unit, back: (() -> Unit)? = null) {
     var admin by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { try { admin = Api.get("/api/auth/state").optBoolean("admin") } catch (_: ApiError) {} }
     val rows = menu.filter { admin || it.first !in listOf("logs", "workers", "users") }
-    Screen("Settings") {
+    Screen("Settings", back) {
         item { IconRow(0, 1, Icons.Rounded.AccountCircle, "Profile", Api.user, onClick = me) }
         gap()
         items(rows.size) { i -> val r = rows[i]; IconRow(i, rows.size, r.third, r.second) { open(r.first) } }
@@ -561,7 +563,7 @@ fun GrabberPage(back: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     suspend fun load() { try { g = Api.get("/api/grabber") } catch (_: ApiError) {} }
     LaunchedEffect(Unit) { while (true) { if (!busy) load(); delay(2000) } }
-    fun save(enabled: Boolean, old: Boolean, accounts: List<String>, noWorker: List<String>, mode: String = g?.optString("mode")?.ifBlank { "last" } ?: "last", exclude: List<String> = g?.strs("exclude") ?: emptyList(), oldOnly: Boolean = g?.optBoolean("oldOnly") ?: false) = scope.launch {
+    fun save(enabled: Boolean, old: Boolean, accounts: List<String>, noWorker: List<String>, mode: String = g?.optString("mode")?.ifBlank { "first" } ?: "first", exclude: List<String> = g?.strs("exclude") ?: emptyList(), oldOnly: Boolean = g?.optBoolean("oldOnly") ?: false) = scope.launch {
         busy = true
         try { g = Api.post("/api/grabber", obj("enabled" to enabled, "old" to old, "oldOnly" to oldOnly, "mode" to mode, "exclude" to JSONArray(exclude), "accounts" to JSONArray(accounts), "noWorker" to JSONArray(noWorker))) } catch (_: ApiError) {}
         busy = false
@@ -569,6 +571,8 @@ fun GrabberPage(back: () -> Unit) {
     var skipOpen by remember { mutableStateOf(false) }
     var safeOpen by remember { mutableStateOf(false) }
     var onlyOpen by remember { mutableStateOf(false) }
+    var langOpen by remember { mutableStateOf(false) }
+    fun saveLang(l: Int) = scope.launch { busy = true; try { g = Api.post("/api/grabber", obj("lang" to l)) } catch (_: ApiError) {}; busy = false }
     var onlyQ by remember { mutableStateOf("") }
     fun saveScope(sc: String, only: List<String>) = scope.launch {
         busy = true
@@ -592,24 +596,6 @@ fun GrabberPage(back: () -> Unit) {
     val st = d?.optJSONObject("stats")
     val choices = (d?.arr("choices") ?: emptyList()).filter {
         q.isBlank() || it.optString("email").contains(q.trim(), true) || it.optString("nickname").contains(q.trim(), true)
-    }
-    if (safeOpen && safe != null) {
-        val names = listOf("delayMin" to "Pause before grab, min (s)", "delayMax" to "Pause before grab, max (s)", "maxBoxes" to "Boxes per day (0 = no limit)", "maxPoints" to "Points per day (0 = no limit)", "restEvery" to "Rest after every (boxes)", "restMin" to "Rest for (minutes)", "skip" to "Leave alone (%)")
-        val vals = remember { mutableStateMapOf<String, String>().also { m -> names.forEach { (k, _) -> m[k] = safe.optInt(k).toString() } } }
-        AlertDialog(
-            onDismissRequest = { safeOpen = false },
-            title = { Text("Safe mode") },
-            text = {
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(names.size) { k ->
-                        val (key, label) = names[k]
-                        OutlinedTextField(vals[key] ?: "", { vals[key] = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(label) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                    }
-                }
-            },
-            confirmButton = { TextButton({ val p = JSONObject(); names.forEach { (k, _) -> p.put(k, (vals[k] ?: "").toIntOrNull() ?: 0) }; saveSafe(p); safeOpen = false }) { Text("Save") } },
-            dismissButton = { TextButton({ safeOpen = false }) { Text("Cancel") } },
-        )
     }
     if (onlyOpen) {
         val only = d?.strs("only") ?: emptyList()
@@ -659,44 +645,85 @@ fun GrabberPage(back: () -> Unit) {
             },
         )
     }
+    BackHandler(safeOpen || langOpen) { safeOpen = false; langOpen = false }
+    if (safeOpen && safe != null) {
+        val names = listOf("delayMin" to "Pause before grab, min (s)", "delayMax" to "Pause before grab, max (s)", "maxBoxes" to "Boxes per day (0 = no limit)", "maxPoints" to "Points per day (0 = no limit)", "restEvery" to "Rest after every (boxes)", "restMin" to "Rest for (minutes)", "skip" to "Leave alone (%)")
+        val vals = remember { mutableStateMapOf<String, String>().also { m -> names.forEach { (k, _) -> m[k] = safe.optInt(k).toString() } } }
+        val used = safe.optJSONObject("used")
+        Screen("Safe mode", { safeOpen = false }) {
+            item { SwitchRow(0, 1, "Safe mode", safe.optBoolean("on")) { saveSafe(obj("on" to it)) } }
+            item {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatTile("Boxes today", "${used?.optInt("boxes") ?: 0}", Modifier.weight(1f))
+                    StatTile("Points today", "${used?.optInt("points") ?: 0}", Modifier.weight(1f))
+                }
+            }
+            items(names.size) { k ->
+                val (key, label) = names[k]
+                OutlinedTextField(vals[key] ?: "", { vals[key] = it.filter(Char::isDigit) }, Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true, label = { Text(label) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            }
+            item {
+                Button({ val p = JSONObject(); names.forEach { (k, _) -> p.put(k, (vals[k] ?: "").toIntOrNull() ?: 0) }; saveSafe(p); toast(ctx, "Saved") }, Modifier.fillMaxWidth().padding(top = 12.dp)) { Text("Save") }
+            }
+        }
+    } else if (langOpen) {
+        val by = st?.optJSONObject("byLang")
+        val cur = d?.optInt("lang") ?: 0
+        val codes = (listOf(cur) + (by?.keys()?.asSequence()?.mapNotNull { it.toIntOrNull() }?.toList() ?: emptyList())).filter { it > 0 }.distinct().sorted()
+        Screen("Points from", { langOpen = false }) {
+            item { Seg(0, codes.size + 1, { saveLang(0) }) { TitleSub("Any server"); if (cur == 0) Icon(Icons.Rounded.Check, null) } }
+            items(codes.size) { k ->
+                val c = codes[k]; val o = by?.optJSONObject(c.toString())
+                Seg(k + 1, codes.size + 1, { saveLang(c) }) {
+                    TitleSub("Server $c", if (o != null) "${o.optInt("boxes")} boxes · ${o.optInt("points")} points · ${o.optInt("missed")} missed" else "")
+                    if (cur == c) Icon(Icons.Rounded.Check, null)
+                }
+            }
+        }
+    } else
     Screen("Grabber", back) {
         item {
             val ms = st?.optInt("lastMs") ?: 0
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                StatTile("Grabbed", "${st?.optInt("grabbed") ?: 0}", Modifier.weight(1f))
-                StatTile("Points", "${st?.optInt("points") ?: 0}", Modifier.weight(1f))
-                StatTile("Missed", "${st?.optInt("missed") ?: 0}", Modifier.weight(1f))
-                StatTile("Speed", if (ms > 0) "$ms ms" else "-", Modifier.weight(1f))
+                StatTile("Grabbed", "${st?.optInt("grabbed") ?: 0}", Modifier.weight(1f), R.drawable.ic_target)
+                StatTile("Points", "${st?.optInt("points") ?: 0}", Modifier.weight(1f), R.drawable.ic_coins)
+                StatTile("Missed", "${st?.optInt("missed") ?: 0}", Modifier.weight(1f), R.drawable.ic_alert)
+                StatTile("Reaction", if (ms > 0) "$ms ms" else "-", Modifier.weight(1f), R.drawable.ic_gauge)
             }
         }
         item { SwitchRow(0, 2, "Grabber", enabled) { on -> if (on && chosen.isEmpty()) Unit else save(on, old, chosen, noW) } }
         item {
             val safeOn = safe?.optBoolean("on") ?: false
             Seg(1, 2, { safeOpen = true }) {
+                Icon(painterResource(R.drawable.ic_shield), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(12.dp))
                 TitleSub("Safe mode", if (safe != null) "${safe.optInt("maxBoxes")} boxes a day" else "")
                 Switch(safeOn, { saveSafe(obj("on" to it)) })
             }
         }
         item {
-            val mode = d?.optString("mode")?.ifBlank { "last" } ?: "last"
+            val mode = d?.optString("mode")?.ifBlank { "first" } ?: "first"
             val oldNow = d?.optBoolean("oldOnly") == true
             val oldSel = if (oldNow) "only" else if (old) "also" else "off"
             val sc = d?.optString("scope")?.ifBlank { "all" } ?: "all"
             val only = d?.strs("only") ?: emptyList()
             val skip = d?.strs("exclude") ?: emptyList()
-            @Composable fun choice(title: String, opts: List<Pair<String, String>>, cur: String, set: (String) -> Unit) {
-                Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp))
+            @Composable fun choice(title: String, icon: Int, opts: List<Pair<String, String>>, cur: String, set: (String) -> Unit) {
+                Row(Modifier.padding(start = 4.dp, top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(painterResource(icon), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(8.dp))
+                    Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     opts.forEachIndexed { i, (k, label) -> SegmentedButton(cur == k, { set(k) }, SegmentedButtonDefaults.itemShape(i, opts.size)) { Text(label, maxLines = 1, style = MaterialTheme.typography.labelMedium) } }
                 }
             }
-            choice("Take", listOf("last" to "Last", "first" to "First", "middle" to "Middle", "random" to "Random"), mode) { save(enabled, old, chosen, noW, it) }
-            choice("From", listOf("all" to "All", "joined" to "Joined", "only" to "Chosen"), sc) { saveScope(it, only) }
-            choice("Old boxes", listOf("off" to "Off", "also" to "Also", "only" to "Only old"), oldSel) { k -> save(enabled, k == "also", chosen, noW, oldOnly = k == "only") }
+            choice("Take", R.drawable.ic_target, listOf("last" to "Last", "first" to "First", "middle" to "Middle", "random" to "Random"), mode) { save(enabled, old, chosen, noW, it) }
+            choice("From", R.drawable.ic_funnel, listOf("all" to "All", "joined" to "Joined", "only" to "Chosen"), sc) { saveScope(it, only) }
+            choice("Old boxes", R.drawable.ic_archive, listOf("off" to "Off", "also" to "Also", "only" to "Only old"), oldSel) { k -> save(enabled, k == "also", chosen, noW, oldOnly = k == "only") }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton({ skipOpen = true }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Skip groups · ${skip.size}", maxLines = 1) }
-                if (sc == "only") OutlinedButton({ onlyOpen = true }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Chosen · ${only.size}", maxLines = 1) }
+                OutlinedButton({ skipOpen = true }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) { Icon(painterResource(R.drawable.ic_alert), null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Skip · ${skip.size}", maxLines = 1) }
+                OutlinedButton({ langOpen = true }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) { Icon(painterResource(R.drawable.ic_globe), null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(if ((d?.optInt("lang") ?: 0) > 0) "Server ${d?.optInt("lang")}" else "Any server", maxLines = 1) }
+                if (sc == "only") OutlinedButton({ onlyOpen = true }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) { Icon(painterResource(R.drawable.ic_checklist), null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Chosen · ${only.size}", maxLines = 1) }
             }
         }
         item { SectionTitle(if (enabled) (if (d?.optBoolean("running") == true) "Accounts · running" else "Accounts · starting") else "Accounts") }

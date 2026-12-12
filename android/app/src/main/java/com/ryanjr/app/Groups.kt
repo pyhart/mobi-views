@@ -39,6 +39,8 @@ import coil.compose.AsyncImage
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.buildAnnotatedString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -204,9 +206,10 @@ private fun ChatsHome(
             if (dms.isEmpty()) item { Text("No private chats yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
             items(dms.size) { k ->
                 val c = dms[k]
-                Seg(k, dms.size, { open(c.optString("id"), c.optString("id"), "") }) {
-                    Avatar(null, c.optString("id"), 40.dp); Spacer(Modifier.width(12.dp))
-                    TitleSub(c.optString("id"), c.optString("text"))
+                val dmName = c.optString("name").ifBlank { c.optString("sub").ifBlank { when { c.optString("id").startsWith("nf_") -> "New followers"; c.optString("id").startsWith("csm_") || c.optString("id").startsWith("lsm_") -> "Notices"; else -> c.optString("id") } } }
+                Seg(k, dms.size, { open(c.optString("id"), dmName, c.optString("image")) }) {
+                    Avatar(c.optString("image"), dmName, 44.dp); Spacer(Modifier.width(12.dp))
+                    TitleSub(dmName, c.optString("text"))
                 }
             }
         } else {
@@ -453,9 +456,17 @@ private fun ChatPage(id: String, name: String, image: String, email: String, cho
                     Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
                             Text("Reply", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                            Text(r.optString("text").ifBlank { if (r.optInt("type") == 5) "Voice" else "Message" }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                            Text((byId[r.optString("from")]?.optString("name").orEmpty().ifBlank { "" }).let { if (it.isNotBlank()) "$it : " else "" } + r.optString("text").ifBlank { if (r.optInt("type") == 5) "Voice" else "Message" }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                         }
                         IconButton({ replyTo = null }) { Icon(Icons.Rounded.Close, "Cancel") }
+                    }
+                }
+                val tag = Regex("@([^\\s]*)$").find(text)
+                if (tag != null && !recording) {
+                    val qq = tag.groupValues[1]
+                    val sug = mem.filter { it.optString("name").isNotBlank() && it.optString("name").contains(qq, true) }.take(10)
+                    if (sug.isNotEmpty()) androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(sug.size) { j -> val u = sug[j]; AssistChip(onClick = { text = text.substring(0, tag.range.first) + "@" + u.optString("name") + " " }, label = { Text(u.optString("name"), maxLines = 1) }, leadingIcon = { Avatar(u.optString("image"), u.optString("name"), 20.dp) }) }
                     }
                 }
                 if (recording) Row(Modifier.fillMaxWidth().padding(12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -476,7 +487,9 @@ private fun ChatPage(id: String, name: String, image: String, email: String, cho
                         val rp = replyTo
                         if (t.isNotEmpty()) scope.launch {
                             try {
-                                val body = obj("id" to id, "text" to t, "email" to email)
+                                val rn = if (rp != null) byId[rp.optString("from")]?.optString("name").orEmpty() else ""
+                                val full = if (rp != null && rn.isNotBlank() && !t.startsWith("@")) "@$rn : $t" else t
+                                val body = obj("id" to id, "text" to full, "email" to email)
                                 if (rp != null) body.put("reply", obj("id" to rp.optLong("id"), "text" to rp.optString("text"), "type" to rp.optInt("type", 2)))
                                 Api.post("/api/groups/send", body); text = ""; replyTo = null; load()
                             } catch (e: ApiError) { toast(ctx, e.message ?: "Not sent") }
@@ -489,42 +502,80 @@ private fun ChatPage(id: String, name: String, image: String, email: String, cho
         LazyColumn(Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()), state = list, contentPadding = PaddingValues(12.dp, 12.dp, 12.dp, 12.dp + pad.calculateBottomPadding()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(msgs.size) { k ->
                 val m = msgs[k]
+                val type = m.optInt("type")
                 val mine = ownUid.isNotBlank() && m.optString("from") == ownUid
                 val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-                val bubble by animateColorAsState(if (mine) (if (dark) Color(0xFF6B1F26) else Color(0xFFC62828)) else MaterialTheme.colorScheme.surfaceContainerHighest, label = "bubble")
-                val onBubble = if (mine) (if (dark) Color(0xFFFFE3E3) else Color.White) else MaterialTheme.colorScheme.onSurface
-                var drag by remember { mutableFloatStateOf(0f) }
-                val shift by animateFloatAsState(drag, label = "swipe")
-                Box(Modifier.fillMaxWidth()) {
-                    if (shift > 24f) Icon(Icons.AutoMirrored.Rounded.Reply, null, Modifier.align(Alignment.CenterStart).padding(start = 6.dp), tint = MaterialTheme.colorScheme.primary)
-                    Surface(
-                        shape = RoundedCornerShape(18.dp), color = bubble,
-                        modifier = Modifier.align(if (mine) Alignment.CenterEnd else Alignment.CenterStart).widthIn(max = 300.dp).offset { IntOffset(shift.roundToInt(), 0) }.pointerInput(Unit) {
-                            detectHorizontalDragGestures(
-                                onDragEnd = { if (drag > 110f) replyTo = m; drag = 0f },
-                                onDragCancel = { drag = 0f },
-                            ) { _, amount -> drag = (drag + amount).coerceIn(0f, 150f) }
-                        },
-                    ) {
-                        Column(Modifier.padding(12.dp, 8.dp)) {
-                            val sender = byId[m.optString("from")]
-                            if (!mine) Row(verticalAlignment = Alignment.CenterVertically) {
-                                val nm = sender?.optString("name").orEmpty().ifBlank { m.optString("from").takeLast(6) }
-                                Avatar(sender?.optString("image"), nm, 22.dp); Spacer(Modifier.width(6.dp))
-                                Text(nm, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            if (m.optInt("type") == 5 && m.optString("media").isNotBlank()) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton({ play(m.optString("media")) }) { Icon(if (playing == m.optString("media")) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play") }
-                                    Text("Voice  %d:%02d".format(m.optInt("dur") / 60, m.optInt("dur") % 60), style = MaterialTheme.typography.bodyMedium)
+                val sender = byId[m.optString("from")]
+                val nm = sender?.optString("name").orEmpty().ifBlank { m.optString("from").takeLast(6) }
+                if (type != 2 && type != 3 && type != 5 && type != 7) {
+                    val note = m.optString("text").ifBlank { m.optString("sub") }
+                    if (note.isNotBlank()) Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+                        Text(note, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f)).padding(10.dp, 4.dp))
+                    }
+                } else {
+                    var drag by remember { mutableFloatStateOf(0f) }
+                    var menu by remember { mutableStateOf(false) }
+                    val shift by animateFloatAsState(drag, label = "swipe")
+                    val bubble by animateColorAsState(if (mine) (if (dark) Color(0xFF6B1F26) else Color(0xFFC62828)) else MaterialTheme.colorScheme.surfaceContainerHighest, label = "bubble")
+                    val onBubble = if (mine) (if (dark) Color(0xFFFFE3E3) else Color.White) else MaterialTheme.colorScheme.onSurface
+                    val accent = if (mine) onBubble else MaterialTheme.colorScheme.primary
+                    Box(Modifier.fillMaxWidth()) {
+                        if (shift > 24f) Icon(Icons.AutoMirrored.Rounded.Reply, null, Modifier.align(Alignment.CenterStart).padding(start = 6.dp), tint = MaterialTheme.colorScheme.primary)
+                        Row(
+                            Modifier.align(if (mine) Alignment.CenterEnd else Alignment.CenterStart).offset { IntOffset(shift.roundToInt(), 0) }
+                                .pointerInput(Unit) { detectHorizontalDragGestures(onDragEnd = { if (drag > 110f) replyTo = m; drag = 0f }, onDragCancel = { drag = 0f }) { _, amount -> drag = (drag + amount).coerceIn(0f, 150f) } }
+                                .pointerInput(Unit) { androidx.compose.foundation.gestures.detectTapGestures(onLongPress = { menu = true }) },
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            if (!mine) { Avatar(sender?.optString("image"), nm, 36.dp); Spacer(Modifier.width(8.dp)) }
+                            Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+                                if (!mine) Text(nm, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, bottom = 2.dp).widthIn(max = 240.dp))
+                                Surface(shape = RoundedCornerShape(topStart = if (mine) 18.dp else 4.dp, topEnd = if (mine) 4.dp else 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp), color = bubble, modifier = Modifier.widthIn(max = 290.dp)) {
+                                    Column(Modifier.padding(12.dp, 8.dp)) {
+                                        val rp = m.optJSONObject("reply")
+                                        if (rp != null) Row(Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(8.dp)).background(onBubble.copy(alpha = 0.10f)).padding(8.dp, 4.dp).height(IntrinsicSize.Min)) {
+                                            Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(accent))
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(rp.optString("text").ifBlank { if (rp.optInt("type") == 5) "Voice" else if (rp.optInt("type") == 3) "Picture" else "Message" }, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = onBubble.copy(alpha = 0.8f))
+                                        }
+                                        if (type == 5 && m.optString("media").isNotBlank()) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                IconButton({ play(m.optString("media")) }) { Icon(if (playing == m.optString("media")) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play", tint = onBubble) }
+                                                Text("Voice  %d:%02d".format(m.optInt("dur") / 60, m.optInt("dur") % 60), style = MaterialTheme.typography.bodyMedium, color = onBubble)
+                                            }
+                                        } else if (type == 3 && m.optString("image").isNotBlank()) {
+                                            AsyncImage(m.optString("image").replace("http://", "https://"), null, Modifier.widthIn(max = 240.dp).heightIn(max = 280.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Fit)
+                                        } else if (type == 7) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(Icons.Rounded.CardGiftcard, null, tint = accent); Spacer(Modifier.width(8.dp))
+                                                Column { Text(m.optString("sub").ifBlank { "Gift box" }, style = MaterialTheme.typography.bodyMedium, color = onBubble); if (m.optString("text").isNotBlank()) Text(m.optString("text"), style = MaterialTheme.typography.bodySmall, color = onBubble.copy(alpha = 0.75f)) }
+                                            }
+                                        } else {
+                                            val body = m.optString("text").ifBlank { "Message" }
+                                            val tagColor = if (mine) onBubble else MaterialTheme.colorScheme.tertiary
+                                            val shown = remember(body, mem, tagColor) {
+                                                buildAnnotatedString {
+                                                    append(body)
+                                                    mem.map { it.optString("name") }.filter { it.length >= 2 }.sortedByDescending { it.length }.forEach { n ->
+                                                        var from = 0
+                                                        while (true) {
+                                                            val i = body.indexOf("@$n", from); if (i < 0) break
+                                                            addStyle(androidx.compose.ui.text.SpanStyle(color = tagColor, fontWeight = FontWeight.SemiBold), i, i + n.length + 1)
+                                                            from = i + n.length + 1
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            Text(shown, style = MaterialTheme.typography.bodyMedium, color = onBubble)
+                                        }
+                                        Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(m.optLong("at") * 1000)), style = MaterialTheme.typography.labelSmall, color = onBubble.copy(alpha = 0.65f), modifier = Modifier.align(Alignment.End))
+                                    }
                                 }
-                            } else if (m.optInt("type") == 3 && m.optString("image").isNotBlank()) {
-                                AsyncImage(m.optString("image").replace("http://", "https://"), null, Modifier.widthIn(max = 240.dp).heightIn(max = 280.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Fit)
-                            } else {
-                                val body = when (m.optInt("type")) { 2 -> m.optString("text"); 7 -> "Gift box"; else -> m.optString("text").ifBlank { "Message" } }
-                                Text(body, style = MaterialTheme.typography.bodyMedium, color = onBubble)
+                                DropdownMenu(menu, { menu = false }) {
+                                    DropdownMenuItem(text = { Text("Reply") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Reply, null) }, onClick = { menu = false; replyTo = m })
+                                    if (m.optString("text").isNotBlank()) DropdownMenuItem(text = { Text("Copy") }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) }, onClick = { menu = false; (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("message", m.optString("text"))); toast(ctx, "Copied") })
+                                }
                             }
-                            Text(SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(Date(m.optLong("at") * 1000)), style = MaterialTheme.typography.labelSmall, color = if (mine) onBubble.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

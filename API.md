@@ -91,7 +91,7 @@ After 6 wrong passwords from one address, sign in is paused for 2 minutes.
 | What | Method | Route | Body |
 | --- | --- | --- | --- |
 | Status, settings, stats, log and the accounts you can pick | GET | `/api/grabber` | none |
-| Change settings (any of them) | POST | `/api/grabber` | `enabled`, `old`, `mode` (`last`, `first`, `middle`, `random`), `exclude` (list of group ids to skip), `scope` (`all`, `joined`, `only`) with `only` (group ids, used when scope is `only`), `oldOnly`, `safe` (object: `on`, `delayMin`, `delayMax`, `maxBoxes`, `maxPoints`, `restEvery`, `restMin`, `skip`; off by default), `accounts` (emails that grab), `noWorker` (emails that must not do views, likes or follows) |
+| Change settings (any of them) | POST | `/api/grabber` | `enabled`, `old`, `mode` (`last`, `first`, `middle`, `random`), `exclude` (list of group ids to skip), `lang` (server code, 0 = any; only boxes from that server count, known only from joined groups), `scope` (`all`, `joined`, `only`) with `only` (group ids, used when scope is `only`), `oldOnly`, `safe` (object: `on`, `delayMin`, `delayMax`, `maxBoxes`, `maxPoints`, `restEvery`, `restMin`, `skip`; off by default), `accounts` (emails that grab), `noWorker` (emails that must not do views, likes or follows) |
 
 ## Groups and chats
 
@@ -114,3 +114,10 @@ After 6 wrong passwords from one address, sign in is paused for 2 minutes.
 | --- | --- | --- | --- |
 | The newest Android build number and size | GET | `/api/app/update` | none |
 | Download that APK | GET | `/api/app/apk` | none |
+
+## People pages
+
+- `GET /api/people/works?id=` a person's books as `{items:[{id,title,image,views,tags,kind}], lang}`. Mobi lists works in the viewer's language, so the server tries en, id, fr, es, pt, th, vi until one has results.
+- `GET /api/posts?id=` a person's posts, or the following feed when `id` is empty. `{items:[{id,text,at,likes,comments,liked,user,images}], next}`.
+- `GET /api/find?word=&page=` book search `{items,next,total}`. `GET /api/find/hot` the popular search words.
+- `GET /api/people/user?id=` also returns `cover, frame, gender, vip, chat, mutual`.
