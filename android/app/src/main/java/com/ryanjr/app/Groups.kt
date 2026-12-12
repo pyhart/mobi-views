@@ -528,7 +528,7 @@ private fun ChatPage(id: String, name: String, image: String, email: String, cho
                         Row(
                             Modifier.align(if (mine) Alignment.CenterEnd else Alignment.CenterStart).offset { IntOffset(shift.roundToInt(), 0) }
                                 .pointerInput(Unit) { detectHorizontalDragGestures(onDragEnd = { if (drag > 110f) replyTo = m; drag = 0f }, onDragCancel = { drag = 0f }) { _, amount -> drag = (drag + amount).coerceIn(0f, 150f) } }
-                                .pointerInput(Unit) { androidx.compose.foundation.gestures.detectTapGestures(onLongPress = { menu = true }) },
+                                .pointerInput(Unit) { detectTapGestures(onLongPress = { menu = true }) },
                             verticalAlignment = Alignment.Top,
                         ) {
                             if (!mine) { Avatar(sender?.optString("image"), nm, 36.dp); Spacer(Modifier.width(8.dp)) }
