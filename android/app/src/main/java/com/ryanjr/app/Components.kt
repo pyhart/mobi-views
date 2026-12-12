@@ -9,6 +9,9 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.clickable
@@ -42,6 +45,19 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 
+/** One thin, soft outline used on every card so edges stay crisp in light and dark. */
+@Composable
+fun Modifier.hairline(shape: androidx.compose.ui.graphics.Shape): Modifier = this.border(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), shape)
+
+/** Cards that dip slightly while pressed, then spring back. */
+@Composable
+fun Modifier.pressable(shape: androidx.compose.ui.graphics.Shape, onClick: () -> Unit): Modifier {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.985f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "press")
+    return this.graphicsLayer { scaleX = scale; scaleY = scale }.clip(shape).clickable(interactionSource = src, indication = null, onClick = onClick)
+}
+
 fun toast(ctx: android.content.Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
 
 /** Height of the bottom tab bar. Pages scroll underneath it (glass look) and keep this much room at the end. */
@@ -61,6 +77,9 @@ fun Screen(
     val openProfile = LocalOpenProfile.current
     val inset = LocalBottomInset.current
     val glass = MaterialTheme.colorScheme.background.copy(alpha = 0.92f)
+    val listState = rememberLazyListState()
+    val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 4 } }
+    val lineAlpha by animateFloatAsState(if (scrolled) 1f else 0f, tween(180), label = "topLine")
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -76,12 +95,15 @@ fun Screen(
             )
         },
     ) { pad ->
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp, pad.calculateTopPadding() + 8.dp, 16.dp, 24.dp + inset),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            content = content,
-        )
+        Box(Modifier.fillMaxSize()) {
+            LazyColumn(
+                Modifier.fillMaxSize(), state = listState,
+                contentPadding = PaddingValues(16.dp, pad.calculateTopPadding() + 8.dp, 16.dp, 24.dp + inset),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                content = content,
+            )
+            Box(Modifier.fillMaxWidth().padding(top = pad.calculateTopPadding()).height(0.6.dp).graphicsLayer { alpha = lineAlpha }.background(MaterialTheme.colorScheme.outlineVariant))
+        }
     }
 }
 
@@ -110,7 +132,7 @@ fun Seg(i: Int, n: Int, onClick: (() -> Unit)? = null, content: @Composable RowS
     )
     val haptic = LocalHapticFeedback.current
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(fill)
+        Modifier.fillMaxWidth().clip(shape).background(fill).hairline(shape)
             .then(if (onClick != null) Modifier.clickable(interactionSource = src, indication = null, onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() }) else Modifier)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically, content = content,
@@ -127,7 +149,7 @@ fun RowScope.TitleSub(title: String, sub: String = "") {
 
 @Composable
 fun Avatar(url: String?, name: String, size: Dp = 44.dp) {
-    Box(Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer).hairline(CircleShape), contentAlignment = Alignment.Center) {
         Text(name.trim().take(1).uppercase(), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
         if (!url.isNullOrBlank()) AsyncImage(url.replace("http://", "https://"), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     }
@@ -135,7 +157,7 @@ fun Avatar(url: String?, name: String, size: Dp = 44.dp) {
 
 @Composable
 fun Cover(url: String?, w: Dp = 48.dp, h: Dp = 64.dp) {
-    Box(Modifier.size(w, h).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.secondaryContainer)) {
+    Box(Modifier.size(w, h).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.secondaryContainer).hairline(RoundedCornerShape(10.dp))) {
         if (!url.isNullOrBlank()) AsyncImage(url.replace("http://", "https://"), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     }
 }
@@ -144,12 +166,11 @@ fun Cover(url: String?, w: Dp = 48.dp, h: Dp = 64.dp) {
 fun StatTile(label: String, value: String, modifier: Modifier = Modifier, icon: Int? = null, onClick: (() -> Unit)? = null) {
     Surface(
         shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier.then(if (onClick != null) Modifier.clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick) else Modifier),
+        modifier = modifier.hairline(RoundedCornerShape(20.dp)).then(if (onClick != null) Modifier.pressable(RoundedCornerShape(20.dp), onClick) else Modifier),
     ) {
-        Column(Modifier.padding(14.dp)) {
-            if (icon != null) Icon(painterResource(icon), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, color = MaterialTheme.colorScheme.onSurface)
+        Column(Modifier.fillMaxWidth().padding(vertical = 16.dp, horizontal = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, color = MaterialTheme.colorScheme.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
 }

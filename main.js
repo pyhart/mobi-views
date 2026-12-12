@@ -226,6 +226,44 @@ async function library() {
   }
   return { items: out.filter((x) => x.title) };
 }
+
+// Comments under a post, with the first replies of each. The mentioned people are kept so the app can show them.
+const commentOf = (c) => ({
+  id: String(c.id), text: String(c.content || ''), at: Number(c.created_at || 0), likes: Number(c.like_count || 0), replies: Number(c.reply_count || 0), liked: Boolean(c.is_liked),
+  author: Boolean(c.is_author), user: { id: String((c.user && c.user.id) || ''), name: String((c.user && c.user.nickname) || ''), image: https(c.user && c.user.image_url) },
+  replyTo: c.mentioned_user_info ? String(c.mentioned_user_info.nickname || '') : '',
+  recent: (Array.isArray(c.recent_replies) ? c.recent_replies : []).map((r) => ({ id: String(r.id), text: String(r.content || ''), at: Number(r.created_at || 0), likes: Number(r.like_count || 0), liked: Boolean(r.is_liked), user: { id: String((r.user && r.user.id) || ''), name: String((r.user && r.user.nickname) || ''), image: https(r.user && r.user.image_url) }, replyTo: r.mentioned_user_info ? String(r.mentioned_user_info.nickname || '') : '' })),
+});
+async function postComments(id, page = 0) {
+  const d = await withToken((tk, dev) => mt.call('/api/postComments/index', { _token: tk, content_id: String(id), type: '1', page: String(page) }, null, undefined, dev).then((x) => x.data));
+  if (d.status && d.status !== 'success') throw new Error(d.message || 'Could not read the comments.');
+  return { items: (Array.isArray(d.data) ? d.data : []).map(commentOf), next: d.next_page || 0 };
+}
+async function commentReplies(postId, commentId, page = 0) {
+  const d = await withToken((tk, dev) => mt.call('/api/postComments/detail', { _token: tk, content_id: String(postId), comment_id: String(commentId), type: '1', page: String(page) }, null, undefined, dev).then((x) => x.data));
+  if (d.status && d.status !== 'success') throw new Error(d.message || 'Could not read the replies.');
+  const list = Array.isArray(d.data) ? d.data : [];
+  return { items: list.map((r) => ({ ...commentOf(r), replyTo: r.mentioned_user_info ? String(r.mentioned_user_info.nickname || '') : '' })), next: d.next_page || 0 };
+}
+// text may contain @Name; mentions = [{name, id}] for the people tagged with @.
+async function writeComment({ postId, text, commentId, replyId, mentions }) {
+  text = String(text || '').trim();
+  if (!text) throw new Error('Write something first.');
+  const tags = (Array.isArray(mentions) ? mentions : []).filter((x) => x && x.id && text.includes('@' + x.name)).map((x) => ({ content: '@' + x.name, user_id: Number(x.id) }));
+  const body = { content_id: String(postId), content: text };
+  if (commentId) { body.comment_id = String(commentId); body.reply_id = String(replyId || '-1'); }
+  if (tags.length) body.mentioned_users_json = JSON.stringify(tags);
+  const r = await withToken((tk, dev) => mt.call(commentId ? '/api/postComments/reply' : '/api/postComments/create', { _token: tk }, form(body), undefined, dev).then((x) => x.data));
+  if (r.status !== 'success') throw new Error(r.message || 'Not accepted.');
+  return { ok: true };
+}
+async function likeComment({ id, postId, commentId, on, reply }) {
+  const path = reply ? (on ? '/api/postComments/likeReply' : '/api/postComments/unlikeReply') : (on ? '/api/postComments/like' : '/api/postComments/unlike');
+  const body = reply ? { comment_id: String(commentId), reply_id: String(id), content_id: String(postId) } : { comment_id: String(id), content_id: String(postId) };
+  const r = await withToken((tk, dev) => mt.call(path, { _token: tk }, form(body), undefined, dev).then((x) => x.data));
+  if (r.status !== 'success') throw new Error(r.message || 'Not accepted.');
+  return { ok: true };
+}
 async function likePost(id, on) {
   const r = await withToken((tk, dev) => mt.call(on ? '/api/post/like' : '/api/post/unLike', { _token: tk }, form({ post_id: String(id) }), undefined, dev).then((x) => x.data));
   if (r.status !== 'success') throw new Error(r.message || 'Not accepted.');
@@ -337,4 +375,4 @@ async function comments(contentId, episodeId, page = 0) {
   return withToken((tk, dev) => mt.listComments(tk, contentId, episodeId, page)).then((r) => (Array.isArray(r) ? r : []));
 }
 
-module.exports = { stored: () => (main && main.token ? main : null), setSessionProvider, comments, syncFromCloud, login, logout, status, updateProfile, isMain, emailOf, search, searchAuthors, userInfo, works, createPost, deletePost, topics, library, likePost, blockUser, language, setLanguage, posts, find, hotWords, userList, buildMembers, membersStatus, plain };
+module.exports = { notices, postComments, commentReplies, writeComment, likeComment, stored: () => (main && main.token ? main : null), setSessionProvider, comments, syncFromCloud, login, logout, status, updateProfile, isMain, emailOf, search, searchAuthors, userInfo, works, createPost, deletePost, topics, library, likePost, blockUser, language, setLanguage, posts, find, hotWords, userList, buildMembers, membersStatus, plain };

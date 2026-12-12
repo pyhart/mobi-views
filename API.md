@@ -121,3 +121,27 @@ After 6 wrong passwords from one address, sign in is paused for 2 minutes.
 - `GET /api/people/posts?id=` a person's posts, or the following feed when `id` is empty. `{items:[{id,text,at,likes,comments,liked,user,images}], next}`.
 - `GET /api/people/find?word=&page=` book search `{items,next,total}`. `GET /api/people/find/hot` the popular search words.
 - `GET /api/people/user?id=` also returns `cover, frame, gender, vip, chat, mutual`.
+- `POST /api/people/post` makes a post with the main account. Body: `text`, `images` (list of base64 JPEG, up to 9), `youtube` (link), `work` (book id), `topics` (topic ids).
+- `POST /api/people/post/delete` body `id`. `POST /api/people/post/like` body `id`, `on` (true to like, false to unlike).
+- `GET /api/people/post/comments?id=&page=` the comments of a post `{items:[{id,text,at,likes,replies,liked,author,user,replyTo,recent}], next}`; `recent` holds the first replies.
+- `GET /api/people/post/replies?post=&id=&page=` all replies of one comment.
+- `POST /api/people/post/comment` body `postId`, `text`, `commentId` and `replyId` (for a reply), `mentions` (list of `{name,id}`; the text must contain `@name`).
+- `POST /api/people/post/comment/like` body `id`, `postId`, `on`, `reply`; for a reply also send `commentId` (the parent comment id).
+- `GET /api/people/topics?word=` topics for the hashtag picker (hot topics when `word` is empty).
+- `GET /api/people/library` what the main account read lately. `GET /api/people/notices` the system notices.
+- `POST /api/people/block` body `id`, `on`.
+- `GET /api/people/language`, `POST /api/people/language` body `lang`: the story language of the main account (en, id, vi, th, es, pt, fr, zh, tw, ar, de, it, nl).
+- `POST /api/session/switch` body `email`, or `main: true`: sign the app in as a stored account without asking for a password.
+
+## Gmail and own email for new accounts
+
+| What | Method | Route | Body |
+| --- | --- | --- | --- |
+| Gmail settings (address, next number, on or off) | GET | `/api/gmail` | none |
+| Save the Gmail address and its Google app password (checked by logging in) | POST | `/api/gmail` | `email`, `password` |
+| Use Gmail plus addresses for new accounts, or stop | POST | `/api/gmail` | `use` |
+| Forget the Gmail settings | POST | `/api/gmail` | `remove: true` |
+| Own email: send the code | POST | `/api/accounts/create/manual/send` | `email` |
+| Own email: type the code, create the account | POST | `/api/accounts/create/manual/finish` | `email`, `code`, `password` |
+
+When Gmail is on, every new account gets the next address `name+k2@gmail.com`, `+k3`, and so on. The server reads the code from the inbox with the app password.

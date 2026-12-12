@@ -205,8 +205,8 @@ function activeProxyPayload() {
 // same one "Test all" uses — a proxy whose tunnel reaches the host — so a green proxy
 // always lets you start, and the run's own retry/failover handles per-view flakiness.
 // It still blocks on a dead session, and when NOTHING connects at all.
-async function preflight(token, episodeId, proxy) {
-  if (!proxy) return mt.readPage(token, episodeId, {}, undefined);
+async function preflight(token, episodeId, proxy, kind = '') {
+  if (!proxy) return mt.readPage(token, episodeId, { kind }, undefined);
 
   const list = proxy.list.slice();
   let cursor = 0;
@@ -220,13 +220,13 @@ async function preflight(token, episodeId, proxy) {
       // 1) Full page read: catches a healthy page or a dead session fast.
       const ag = new proxyLib.ProxyAgent({ ...p });
       let read = null;
-      try { read = await mt.readPage(token, episodeId, {}, ag); }
+      try { read = await mt.readPage(token, episodeId, { kind }, ag); }
       catch { /* flaky at the page read; fall through to a plain reachability check */ }
       finally { ag.destroy(); }
       if (read) {
         if (read.ok) { good = read; break; }
         reachable = true; // a reply came back, so the tunnel works
-        if (read.errorCode === -1000) { authErr = read; break; }
+        if (read.errorCode === -1000 || read.errorCode === 404) { authErr = read; break; }
         continue;
       }
       // 2) The page read threw. Is the tunnel itself reachable (what Test all checks)?
@@ -243,7 +243,7 @@ async function preflight(token, episodeId, proxy) {
   // A green proxy can reach the host: let the run start and retry per view.
   if (reachable) return { ok: true, status: 200, viaProxyTunnel: true };
   // Nothing connected. Only touch the real IP if the user explicitly opted in.
-  if (proxy.fallbackDirect) return mt.readPage(token, episodeId, {}, undefined);
+  if (proxy.fallbackDirect) return mt.readPage(token, episodeId, { kind }, undefined);
   return {
     ok: false,
     status: 0,
@@ -386,6 +386,7 @@ function serveStatic(res, urlPath, req) {
 }
 
 // One signup: mailbox -> Mobi code -> register -> save. Used by the single button and by the bulk run.
+const manualDevices = new Map();
 async function createOne(body, ctl) {
   const res = null;
   const json = (_r, status, data) => ({ status, body: data });
@@ -1159,12 +1160,37 @@ const server = http.createServer(async (req, res) => {
       const count = Math.max(1, Math.min(200, Math.floor(Number(body.count) || 0)));
       if (bulk.running) return json(res, 409, { error: 'A batch is already running.' });
       if (!count) return json(res, 400, { error: 'Type how many accounts to create.' });
-      const domain = String(body.domain || mailbox.config().last || '').trim().toLowerCase();
+      const domain = gmailLib.enabled() ? 'gmail.com' : String(body.domain || mailbox.config().last || '').trim().toLowerCase();
       if (!domain) return json(res, 400, { error: 'Pick a domain.' });
       if (body.password) { const pw = String(body.password); if (pw.length < 6) return json(res, 400, { error: 'Password must be at least 6 characters.' }); mailbox.setPassword(pw); }
       bulk = { running: true, stop: false, asked: Math.floor(Number(body.parallel) || 1), parallel: Math.floor(Number(body.parallel) || 1), total: count, ok: 0, fail: 0, attempts: 0, last: '', error: '', why: {}, domain, name: count === 1 ? String(body.name || '').trim().toLowerCase() : '', startedAt: Date.now(), endedAt: 0 };
       runBulk(count, { name: count === 1 ? String(body.name || '').trim().toLowerCase() : '', domain, parallel: Math.floor(Number(body.parallel) || 1), password: mailbox.config().password }).catch((e) => { bulk.error = e.message; }).finally(() => { bulk.running = false; bulk.endedAt = Date.now(); saveBulk(); });
       return json(res, 200, { started: true, total: count });
+    }
+    // Own email, code typed by hand: the code is sent to the address, the person types it, the account joins the list (the signed-in session is not touched).
+    if (req.method === 'POST' && url.pathname === '/api/accounts/create/manual/send') {
+      const body = await readBody(req);
+      const email = String(body.email || '').trim();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json(res, 400, { ok: false, message: 'Type a valid email.' });
+      const device = mt.randomDevice();
+      const sent = await mt.sendCode(email, device);
+      if (!sent.ok) return json(res, 400, { ok: false, message: sent.message || 'Mobi did not send the code.' });
+      manualDevices.set(email.toLowerCase(), sent.device || device);
+      return json(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/accounts/create/manual/finish') {
+      const body = await readBody(req);
+      const email = String(body.email || '').trim();
+      const code = String(body.code || '').trim();
+      const password = String(body.password || mailbox.config().password || '');
+      const device = manualDevices.get(email.toLowerCase());
+      if (!device) return json(res, 400, { ok: false, message: 'Send the code first.' });
+      if (!code || password.length < 6) return json(res, 400, { ok: false, message: 'Type the code and a password of 6 or more characters.' });
+      const reg = await mt.register(email, password, code, device);
+      if (!reg.ok) return json(res, 400, { ok: false, message: reg.message || 'Mobi did not accept the code.' });
+      manualDevices.delete(email.toLowerCase());
+      const acct = await accountsLib.addCreated({ email, password, token: reg.token, uid: reg.uid, device: reg.device || device, made: { domain: email.split('@')[1], proxy: '' } });
+      return json(res, 200, { ok: true, email, uid: acct.uid, nickname: acct.nickname });
     }
     if (req.method === 'POST' && url.pathname === '/api/accounts/create') {
       const out = await createOne(await readBody(req));
@@ -1229,6 +1255,11 @@ const server = http.createServer(async (req, res) => {
         if (p === '/api/people/members/refresh' && req.method === 'POST') { mainLib.buildMembers(); return json(res, 200, mainLib.membersStatus()); }
         if (p === '/api/people/post' && req.method === 'POST') { const b = await readBody(req); return json(res, 200, await mainLib.createPost(b)); }
         if (p === '/api/people/topics' && req.method === 'GET') return json(res, 200, await mainLib.topics(url.searchParams.get('word') || ''));
+        if (p === '/api/people/post/comments' && req.method === 'GET') return json(res, 200, await mainLib.postComments(url.searchParams.get('id') || '', url.searchParams.get('page') || 0));
+        if (p === '/api/people/post/replies' && req.method === 'GET') return json(res, 200, await mainLib.commentReplies(url.searchParams.get('post') || '', url.searchParams.get('id') || '', url.searchParams.get('page') || 0));
+        if (p === '/api/people/post/comment' && req.method === 'POST') return json(res, 200, await mainLib.writeComment(await readBody(req)));
+        if (p === '/api/people/post/comment/like' && req.method === 'POST') { const b = await readBody(req); return json(res, 200, await mainLib.likeComment({ id: b.id, postId: b.postId, commentId: b.commentId, on: b.on !== false, reply: Boolean(b.reply) })); }
+        if (p === '/api/people/notices' && req.method === 'GET') return json(res, 200, await mainLib.notices());
         if (p === '/api/people/library' && req.method === 'GET') return json(res, 200, await mainLib.library());
         if (p === '/api/people/post/like' && req.method === 'POST') { const b = await readBody(req); return json(res, 200, await mainLib.likePost(b.id, b.on !== false)); }
         if (p === '/api/people/block' && req.method === 'POST') { const b = await readBody(req); return json(res, 200, await mainLib.blockUser(b.id, b.on !== false)); }
@@ -1360,12 +1391,18 @@ const server = http.createServer(async (req, res) => {
       const proxy = activeProxyPayload();
       // Preflight: one real request so a bad token / episode fails fast, not after N failures.
       // When proxies are on, probe through a working one so a direct block does not stop the run.
-      const probe = await preflight(s.token, episodeId, proxy).catch((e) => ({ ok: false, status: 0, message: e.message }));
+      let kind = '';
+      let probe = await preflight(s.token, episodeId, proxy).catch((e) => ({ ok: false, status: 0, message: e.message }));
+      if (!probe.ok && probe.errorCode === 404) {     // not a book: a comic keeps its pages in another place
+        const comic = await preflight(s.token, episodeId, proxy, 'comic').catch(() => null);
+        if (comic && comic.ok) { probe = comic; kind = 'comic'; }
+      }
       if (!probe.ok) {
         const why = probe.proxyAllDown ? 'None of your proxies could reach the server. Test them in Settings.'
           : probe.status === 0 ? 'Cannot reach the MangaToon server'
           : probe.status >= 500 ? `MangaToon server error (HTTP ${probe.status}), try again shortly`
           : probe.errorCode === -1000 ? 'Session expired - please sign in again'
+          : probe.errorCode === 404 ? 'The first page of this book was not found (removed or hidden). Pick another book.'
           : probe.message || `Episode rejected (HTTP ${probe.status})`;
         return json(res, 400, { error: why });
       }
@@ -1376,6 +1413,7 @@ const server = http.createServer(async (req, res) => {
         processes,
         retries,
         proxy,
+        kind,
         novel: body.novel || null
       });
       return json(res, 200, state);

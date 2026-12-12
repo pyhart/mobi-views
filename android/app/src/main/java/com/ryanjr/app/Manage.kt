@@ -60,7 +60,7 @@ fun AccountsScreen(create: () -> Unit) {
     val d = data
     val b = bulk
     NotifyOnFinish(b?.optBoolean("running") == true, "Account creation finished")
-    Screen("Accounts", actions = {
+    Screen("Accounts", profile = false, actions = {
         IconButton({ importDlg = true }) { Icon(Icons.Rounded.Add, "Add") }
         IconButton(create) { Icon(Icons.Rounded.PersonAdd, "Create") }
         Box {
@@ -152,7 +152,17 @@ fun CreateScreen(back: () -> Unit) {
     var par by remember { mutableStateOf("1") }
     var err by remember { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
+    var src by remember { mutableStateOf("kuku") }
+    var gm by remember { mutableStateOf<JSONObject?>(null) }
+    var gmMail by remember { mutableStateOf("") }
+    var gmPw by remember { mutableStateOf("") }
+    var ownMail by remember { mutableStateOf("") }
+    var ownCode by remember { mutableStateOf("") }
+    var ownSent by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
     val bulk by rememberPoll("/api/accounts/create/bulk/status", 1500)
+    fun pick(k: String) { src = k; scope.launch { try { if (k != "own") gm = Api.post("/api/gmail", obj("use" to (k == "gmail"))) else gm = Api.post("/api/gmail", obj("use" to false)) } catch (_: ApiError) {} } }
+    LaunchedEffect(Unit) { try { val g = Api.get("/api/gmail"); gm = g; gmMail = g.optString("email"); if (g.optBoolean("use")) src = "gmail" } catch (_: ApiError) {} }
     fun load() = scope.launch {
         try {
             val i = Api.get("/api/accounts/create/info"); info = i
@@ -175,17 +185,47 @@ fun CreateScreen(back: () -> Unit) {
             Spacer(Modifier.height(10.dp))
         }
         item {
-            if (i != null && !ready) {
+            val srcs = listOf("kuku" to "Temp mail", "gmail" to "Gmail", "own" to "Own email")
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) { srcs.forEachIndexed { k, (id, l) -> SegmentedButton(src == id, { pick(id) }, SegmentedButtonDefaults.itemShape(k, srcs.size)) { Text(l, maxLines = 1, style = MaterialTheme.typography.labelMedium) } } }
+            Spacer(Modifier.height(12.dp))
+            val gHas = gm?.optBoolean("has") == true
+            if (src == "gmail" && !gHas) {
+                OutlinedTextField(gmMail, { gmMail = it.trim() }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Gmail address") })
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(gmPw, { gmPw = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Google app password") }, visualTransformation = PasswordVisualTransformation())
+                Spacer(Modifier.height(8.dp))
+                Button({ busy = true; err = ""; scope.launch { try { gm = Api.post("/api/gmail", obj("email" to gmMail, "password" to gmPw)); gmPw = "" } catch (e: ApiError) { err = e.message ?: "" }; busy = false } }, Modifier.fillMaxWidth(), enabled = !busy && gmMail.isNotBlank() && gmPw.isNotBlank()) { Text(if (busy) "Checking" else "Save Gmail") }
+                ErrorLine(err)
+            } else if (src == "own") {
+                OutlinedTextField(ownMail, { ownMail = it.trim(); ownSent = false }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Email") })
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton({ busy = true; err = ""; scope.launch { try { Api.post("/api/accounts/create/manual/send", obj("email" to ownMail)); ownSent = true } catch (e: ApiError) { err = e.message ?: "" }; busy = false } }, Modifier.fillMaxWidth(), enabled = !busy && ownMail.contains("@")) { Text(if (ownSent) "Send the code again" else "Send code") }
+                if (ownSent) {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(ownCode, { ownCode = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Code") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Password for the account") })
+                    Spacer(Modifier.height(8.dp))
+                    Button({ busy = true; err = ""; scope.launch { try { val r = Api.post("/api/accounts/create/manual/finish", obj("email" to ownMail, "code" to ownCode, "password" to pass.trim())); toast(ctx, "Created " + r.optString("email")); ownSent = false; ownCode = ""; ownMail = "" } catch (e: ApiError) { err = e.message ?: "" }; busy = false } }, Modifier.fillMaxWidth(), enabled = !busy && ownCode.length >= 4) { Text(if (busy) "Creating" else "Create account") }
+                }
+                ErrorLine(err)
+            }
+            if (src == "kuku" && i != null && !ready) {
                 ErrorLine(i.optString("problem").ifBlank { "The mail service is not connected." })
                 OutlinedButton({ scope.launch { try { Api.post("/api/accounts/create/start", JSONObject()); load() } catch (e: ApiError) { err = e.message ?: "" } } }) { Text("Start the mail service") }
                 Spacer(Modifier.height(8.dp))
             }
+            val showForm = src == "kuku" || (src == "gmail" && gHas)
+            if (showForm && src == "gmail") { IconRow(0, 1, Icons.Rounded.AlternateEmail, "Next address", (gm?.optString("email") ?: "").substringBefore("@") + "+" + gm?.optString("tag") + gm?.optInt("next") + "@gmail.com"); Spacer(Modifier.height(8.dp)) }
+            if (showForm && src == "kuku") {
             if (count == "1") { OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Name (optional)") }); Spacer(Modifier.height(8.dp)) }
             Box {
                 OutlinedButton({ menu = true }, Modifier.fillMaxWidth()) { Text(domain.ifBlank { "Pick a domain" }, maxLines = 1, modifier = Modifier.weight(1f)); Icon(Icons.Rounded.ArrowDropDown, null) }
                 DropdownMenu(menu, { menu = false }) { domains.forEach { d -> DropdownMenuItem({ Text(d) }, { domain = d; menu = false }) } }
             }
             Spacer(Modifier.height(8.dp))
+            }
+            if (showForm) {
             OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Password for new accounts") })
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -200,14 +240,15 @@ fun CreateScreen(back: () -> Unit) {
                     try {
                         if (running) Api.post("/api/accounts/create/bulk/stop")
                         else {
-                            if (domain.isBlank()) { err = "Pick a domain (or switch one on in Settings)."; return@launch }
+                            if (src == "kuku" && domain.isBlank()) { err = "Pick a domain (or switch one on in Settings)."; return@launch }
                             val n = (count.toIntOrNull() ?: 1).coerceIn(1, 200)
                             Api.post("/api/accounts/create/bulk", obj("count" to n, "parallel" to (par.toIntOrNull() ?: 1).coerceIn(1, 10), "name" to if (n == 1) name.trim() else "", "domain" to domain, "password" to pass.trim()))
                             name = ""
                         }
                     } catch (e: ApiError) { err = e.message ?: "" }
                 }
-            }, Modifier.fillMaxWidth(), enabled = running || ready) { Text(if (running) "Stop" else "Create account") }
+            }, Modifier.fillMaxWidth(), enabled = running || ready || src == "gmail") { Text(if (running) "Stop" else "Create account") }
+            }
         }
     }
 }
@@ -242,7 +283,7 @@ fun MeScreen(back: (() -> Unit)?, openList: (String) -> Unit = {}, go: (String) 
     var prof by remember { mutableStateOf<JSONObject?>(null) }
     var hist by remember { mutableStateOf(listOf<JSONObject>()) }
     var people by remember { mutableIntStateOf(0) }
-    var myInfo by remember { mutableStateOf<JSONObject?>(null) }
+    var myInfo by remember(Me.uid) { mutableStateOf<JSONObject?>(runCatching { JSONObject(Api.prefs.getString("mine_info_" + Me.uid, "") ?: "") }.getOrNull()) }
     var token by remember { mutableStateOf("") }
     var loginDlg by remember { mutableStateOf(false) }
     var sessDlg by remember { mutableStateOf(false) }
@@ -255,7 +296,7 @@ fun MeScreen(back: (() -> Unit)?, openList: (String) -> Unit = {}, go: (String) 
         try { main = Api.get("/api/main") } catch (_: ApiError) {}
         try { people = Api.get("/api/people/members").optInt("people") } catch (_: ApiError) {}
         Me.refresh()
-        if (Me.uid.isNotBlank()) try { myInfo = Api.get("/api/people/user?id=" + Api.enc(Me.uid)) } catch (_: ApiError) {}
+        if (Me.uid.isNotBlank()) try { val fresh = Api.get("/api/people/user?id=" + Api.enc(Me.uid)); myInfo = fresh; Api.prefs.edit().putString("mine_info_" + Me.uid, fresh.toString()).apply() } catch (_: ApiError) {}
         try { hist = Api.get("/api/history").arr("items") } catch (_: ApiError) {}
     }
     LaunchedEffect(Unit) { load() }
@@ -323,8 +364,8 @@ fun MeScreen(back: (() -> Unit)?, openList: (String) -> Unit = {}, go: (String) 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(fmt(Me.points.toLong()), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold); Text("Points", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             if (sIn) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatTile("Daily bonus", "Claim", Modifier.weight(1f), R.drawable.ic_star) { scope.launch { try { val r = Api.post("/api/daily"); toast(ctx, if (r.optInt("total") == 0) "Nothing to claim" else "Daily coupons claimed") } catch (e: ApiError) { toast(ctx, e.message ?: "") } } }
-                StatTile("Grabber", "Gift boxes", Modifier.weight(1f), R.drawable.ic_gauge) { go("set/grabber") }
+                StatTile("Daily bonus", "Claim", Modifier.weight(1f)) { scope.launch { try { val r = Api.post("/api/daily"); toast(ctx, if (r.optInt("total") == 0) "Nothing to claim" else "Daily coupons claimed") } catch (e: ApiError) { toast(ctx, e.message ?: "") } } }
+                StatTile("Grabber", "Gift boxes", Modifier.weight(1f)) { go("set/grabber") }
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -336,13 +377,7 @@ fun MeScreen(back: (() -> Unit)?, openList: (String) -> Unit = {}, go: (String) 
         item { IconRow(5, 8, Icons.Rounded.Favorite, "Favourites") { go("favs") } }
         item { IconRow(6, 8, Icons.Rounded.Search, "Search") { go("search") } }
         item { IconRow(7, 8, Icons.Rounded.History, "History") { go("history") } }
-        item { SectionTitle("Session") }
-        if (sIn) {
-            item { IconRow(0, 4, Icons.Rounded.Badge, "User ID", Me.uid) }
-            item { Seg(1, 4, { scope.launch { try { token = Api.get("/api/session/token").optString("token").ifBlank { "-" } } catch (e: ApiError) { toast(ctx, e.message ?: "") } } }) { Icon(Icons.Rounded.Key, null); Spacer(Modifier.width(16.dp)); TitleSub("Token", token.ifBlank { "Tap to show" }) } }
-            item { IconRow(2, 4, Icons.Rounded.Refresh, "Refresh") { load() } }
-            item { IconRow(3, 4, Icons.Rounded.Logout, "Sign out", tint = MaterialTheme.colorScheme.error) { sessOut = true } }
-        } else item { IconRow(0, 1, Icons.Rounded.Login, "Sign in") { sessDlg = true } }
+        if (!sIn) item { IconRow(0, 1, Icons.Rounded.Login, "Sign in") { sessDlg = true } }
     }
     }
 }

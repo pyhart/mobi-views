@@ -78,8 +78,10 @@ fun PersonRow(i: Int, n: Int, u: JSONObject, onOpen: () -> Unit, run: (String, L
         Avatar(u.optString("image"), u.optString("name"), 40.dp)
         Spacer(Modifier.width(12.dp))
         TitleSub(u.optString("name").ifBlank { u.optString("id") }, u.optString("description").ifBlank { "ID ${u.optString("id")}" })
-        IconButton({ run("follow", listOf(u)) }, Modifier.size(34.dp)) { Icon(Icons.Rounded.PersonAdd, "Follow", Modifier.size(20.dp)) }
-        IconButton({ run("unfollow", listOf(u)) }, Modifier.size(34.dp)) { Icon(Icons.Rounded.PersonRemove, "Unfollow", Modifier.size(20.dp)) }
+        var on by remember(u) { mutableStateOf(u.optBoolean("following")) }
+        val small = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
+        if (on) OutlinedButton({ on = false; run("unfollow", listOf(u)) }, Modifier.height(32.dp), contentPadding = small) { Text("Unfollow", maxLines = 1, style = MaterialTheme.typography.labelMedium) }
+        else Button({ on = true; run("follow", listOf(u)) }, Modifier.height(32.dp), contentPadding = small) { Text("Follow", maxLines = 1, style = MaterialTheme.typography.labelMedium) }
     }
 }
 
@@ -103,7 +105,7 @@ fun FollowScreen(open: (String, String) -> Unit, favs: () -> Unit, comment: () -
             if (m?.optBoolean("building") == true) { kotlinx.coroutines.delay(2500); search() }
         } catch (e: ApiError) { results = emptyList(); note = e.message ?: "" }
     }
-    Screen("People", actions = {
+    Screen("People", profile = false, actions = {
         IconButton(favs) { Icon(Icons.Rounded.FavoriteBorder, "Favourites") }
         IconButton(comment) { Icon(Icons.Rounded.ChatBubbleOutline, "Comment") }
     }) {
@@ -210,7 +212,7 @@ fun PeopleListScreen(id: String, kind: String, name: String, back: () -> Unit, o
         loading = true
         try {
             val r = Api.get("/api/people/list?id=${Api.enc(id)}&kind=$kind&page=${if (reset) 0 else next}")
-            items = (if (reset) emptyList() else items) + r.arr("items"); next = r.optInt("next")
+            items = (if (reset) emptyList() else items) + r.arr("items").onEach { if (kind != "followers") it.put("following", true) }; next = r.optInt("next")
         } catch (e: ApiError) { err = e.message ?: "" }
         loading = false
     }

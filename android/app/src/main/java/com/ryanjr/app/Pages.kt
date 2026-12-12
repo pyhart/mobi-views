@@ -51,8 +51,8 @@ fun PostCard(p: JSONObject, openProfile: (String, String) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var liked by remember(p) { mutableStateOf(p.optBoolean("liked")) }
     var likes by remember(p) { mutableLongStateOf(p.optLong("likes")) }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(14.dp)) {
-        Row(Modifier.clickable { if (uid.isNotBlank()) openProfile(uid, name) }, verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth().hairline(RoundedCornerShape(20.dp)).pressable(RoundedCornerShape(20.dp)) { PostNav.go?.invoke(p) }.background(MaterialTheme.colorScheme.surfaceContainer).padding(14.dp)) {
+        Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable { if (uid.isNotBlank()) openProfile(uid, name) }, verticalAlignment = Alignment.CenterVertically) {
             Avatar(u?.optString("image"), name.ifBlank { "?" }, 38.dp)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
@@ -66,7 +66,7 @@ fun PostCard(p: JSONObject, openProfile: (String, String) -> Unit) {
         if (imgs != null && imgs.length() > 0) {
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (k in 0 until minOf(3, imgs.length())) AsyncImage(imgs.optString(k), null, Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+                for (k in 0 until minOf(3, imgs.length())) AsyncImage(imgs.optString(k), null, Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp)).hairline(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentScale = ContentScale.Crop)
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -90,7 +90,7 @@ fun FeedScreen(openProfile: (String, String) -> Unit, search: () -> Unit, write:
         try { items = Api.get("/api/people/posts").arr("items") } catch (e: ApiError) { err = e.message ?: "" }
         loaded = true
     }
-    Screen("Moments", actions = { IconButton(write) { Icon(Icons.Rounded.Add, "New post") }; IconButton(search) { Icon(Icons.Rounded.Search, "Search") } }) {
+    Screen("Moments", profile = false, actions = { IconButton(write) { Icon(Icons.Rounded.Add, "New post") }; IconButton(search) { Icon(Icons.Rounded.Search, "Search") } }) {
         item { ErrorLine(err) }
         if (items.isEmpty()) item { Text(if (loaded) "No posts yet" else "Loading", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
         items(items.size) { k -> PostCard(items[k], openProfile); Spacer(Modifier.height(8.dp)) }
@@ -106,10 +106,16 @@ fun SearchScreen(back: () -> Unit) {
     var res by remember { mutableStateOf(listOf<JSONObject>()) }
     var busy by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
+    var history by remember { mutableStateOf((Api.prefs.getString("search_history", "") ?: "").split("\n").filter { it.isNotBlank() }) }
+    var tags by remember { mutableStateOf(listOf<String>()) }
+    var kindFilter by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { try { tags = Api.get("/api/people/topics").arr("items").map { it.optString("name") }.filter { it.isNotBlank() }.take(14) } catch (_: ApiError) {} }
     LaunchedEffect(Unit) { try { val a = Api.get("/api/people/find/hot").optJSONArray("words"); if (a != null) hot = (0 until a.length()).map { a.optString(it) } } catch (_: ApiError) {} }
     fun go(w: String) {
         if (w.isBlank()) return
         word = w; busy = true
+        history = (listOf(w.trim()) + history.filter { !it.equals(w.trim(), true) }).take(10)
+        Api.prefs.edit().putString("search_history", history.joinToString("\n")).apply()
         scope.launch { try { res = Api.get("/api/people/find?word=" + Api.enc(w)).arr("items") } catch (_: ApiError) { res = emptyList() }; busy = false; done = true }
     }
     Screen("Search", back) {
@@ -120,15 +126,36 @@ fun SearchScreen(back: () -> Unit) {
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { go(word) }))
             Spacer(Modifier.height(10.dp))
         }
+        if (!done && history.isNotEmpty()) {
+            item {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("History", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    IconButton({ history = emptyList(); Api.prefs.edit().remove("search_history").apply() }, Modifier.size(32.dp)) { Icon(Icons.Rounded.DeleteOutline, "Clear history", Modifier.size(20.dp)) }
+                }
+            }
+            item { LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(history.size) { k -> AssistChip({ go(history[k]) }, { Text(history[k], maxLines = 1) }) } } }
+            item { Spacer(Modifier.height(12.dp)) }
+        }
+        if (!done && tags.isNotEmpty()) {
+            item { SectionTitle("Trending tags") }
+            item { LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(tags.size) { k -> AssistChip({ go(tags[k]) }, { Text("#" + tags[k], maxLines = 1) }) } } }
+            item { Spacer(Modifier.height(12.dp)) }
+        }
+        if (done && res.isNotEmpty()) item {
+            val opts = listOf("" to "All", "views" to "Most viewed", "likes" to "Most liked")
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) { opts.forEachIndexed { i, (k, l) -> SegmentedButton(kindFilter == k, { kindFilter = k }, SegmentedButtonDefaults.itemShape(i, opts.size)) { Text(l, maxLines = 1, style = MaterialTheme.typography.labelMedium) } } }
+            Spacer(Modifier.height(8.dp))
+        }
         if (!done && hot.isNotEmpty()) {
             item { SectionTitle("Popular searches") }
             item { LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(hot.size) { k -> AssistChip({ go(hot[k]) }, { Text(hot[k], maxLines = 1) }) } } }
         }
         if (busy) item { Text("Searching", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
         else if (done && res.isEmpty()) item { Text("Nothing found", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
-        items(res.size) { k ->
-            val b = res[k]
-            Seg(k, res.size) {
+        val list = when (kindFilter) { "views" -> res.sortedByDescending { it.optLong("watch") }; "likes" -> res.sortedByDescending { it.optLong("likes") }; else -> res }
+        items(list.size) { k ->
+            val b = list[k]
+            Seg(k, list.size) {
                 Cover(b.optString("image"), 56.dp, 76.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {

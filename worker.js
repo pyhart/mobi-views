@@ -100,7 +100,7 @@ process.on('message', async (msg) => {
     pool = new ProxyPool(proxy);
   }
   let sentSwitches = 0;
-  const cache = {};
+  const cache = { kind: msg.kind === 'comic' ? 'comic' : '' };
   const laneCount = Math.max(1, Math.min(count, lanes));
   const ctl = makeController(laneCount);
 

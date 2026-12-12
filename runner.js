@@ -59,7 +59,7 @@ class ViewRunner extends EventEmitter {
     };
   }
 
-  start({ token, episodeId, totalViews, processes, novel = null, retries = 4, proxy = null }) {
+  start({ token, episodeId, totalViews, processes, novel = null, retries = 4, proxy = null, kind = '' }) {
     if (this.state.running) {
       throw new Error('A run is already active');
     }
@@ -174,7 +174,8 @@ class ViewRunner extends EventEmitter {
         count: w.target,
         lanes: w.lanes,
         retries,
-        proxy
+        proxy,
+        kind
       });
     }
 

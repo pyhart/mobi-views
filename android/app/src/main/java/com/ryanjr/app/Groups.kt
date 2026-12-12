@@ -136,7 +136,9 @@ private fun ChatsHome(
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     val key = "groups_$email"
-    var tab by rememberSaveable { mutableStateOf("groups") }
+    var tab by rememberSaveable { mutableStateOf("chats") }
+    var notices by remember { mutableStateOf(listOf<JSONObject>()) }
+    LaunchedEffect(tab) { if (tab == "notices" && notices.isEmpty()) try { notices = Api.get("/api/people/notices").arr("items") } catch (_: ApiError) {} }
     var data by remember(email) { mutableStateOf(Local.get(key)) }
     var notes by remember(email) { mutableStateOf(Local.get("notes_$email")) }
     var convs by remember(email) { mutableStateOf(Local.get("convs_$email")) }
@@ -199,14 +201,18 @@ private fun ChatsHome(
     }) {
         item {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                SegmentedButton(tab == "chats", { tab = "chats"; q = "" }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Chats") }
-                SegmentedButton(tab == "groups", { tab = "groups"; q = "" }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Groups") }
+                SegmentedButton(tab == "chats", { tab = "chats"; q = "" }, SegmentedButtonDefaults.itemShape(0, 3)) { Text("Chats") }
+                SegmentedButton(tab == "groups", { tab = "groups"; q = "" }, SegmentedButtonDefaults.itemShape(1, 3)) { Text("Groups") }
+                SegmentedButton(tab == "notices", { tab = "notices"; q = "" }, SegmentedButtonDefaults.itemShape(2, 3)) { Text("Notices") }
             }
             Spacer(Modifier.height(10.dp))
             OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, leadingIcon = { Icon(Icons.Rounded.Search, null) }, placeholder = { Text("Search") })
             Spacer(Modifier.height(6.dp))
         }
-        if (tab == "chats") {
+        if (tab == "notices") {
+            if (notices.isEmpty()) item { Text("No notices", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
+            items(notices.size) { k -> val n = notices[k]; Seg(k, notices.size) { TitleSub(n.optString("title"), n.optString("text")) } }
+        } else if (tab == "chats") {
             if (dms.isEmpty()) item { Text("No private chats yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
             items(dms.size) { k ->
                 val c = dms[k]

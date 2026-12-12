@@ -358,12 +358,13 @@ async function readPage(token, episodeId, cache, agent) {
   const ts = Math.floor(Date.now() / 1000);
   const ep = String(episodeId);
   if (!cache || cache.ts !== ts || cache.ep !== ep || cache.token !== token) {
-    const extra = { id: ep, prefetch: '1' };
+    const comic = cache.kind === 'comic';   // comics list their pictures, books (novels) their text
+    const extra = comic ? { id: ep } : { id: ep, prefetch: '1' };
     if (token) extra._token = token;
     cache.ts = ts;
     cache.ep = ep;
     cache.token = token;
-    cache.pq = signedPath('/api/fictions/content', extra, ts);
+    cache.pq = signedPath(comic ? '/api/cartoons/pictures' : '/api/fictions/content', extra, ts);
   }
   const res = await requestRaw('GET', cache.pq, null, agent);
   const json = parseJson(res.body);

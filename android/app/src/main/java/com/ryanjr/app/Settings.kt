@@ -690,18 +690,17 @@ fun GrabberPage(back: () -> Unit) {
         item {
             val ms = st?.optInt("lastMs") ?: 0
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                StatTile("Grabbed", "${st?.optInt("grabbed") ?: 0}", Modifier.weight(1f), R.drawable.ic_target)
-                StatTile("Points", "${st?.optInt("points") ?: 0}", Modifier.weight(1f), R.drawable.ic_coins)
-                StatTile("Missed", "${st?.optInt("missed") ?: 0}", Modifier.weight(1f), R.drawable.ic_alert)
-                StatTile("Reaction", if (ms > 0) "$ms ms" else "-", Modifier.weight(1f), R.drawable.ic_gauge)
+                StatTile("Grabbed", "${st?.optInt("grabbed") ?: 0}", Modifier.weight(1f))
+                StatTile("Points", "${st?.optInt("points") ?: 0}", Modifier.weight(1f))
+                StatTile("Missed", "${st?.optInt("missed") ?: 0}", Modifier.weight(1f))
+                StatTile("Reaction", if (ms > 0) "$ms ms" else "-", Modifier.weight(1f))
             }
         }
         item { SwitchRow(0, 2, "Grabber", enabled) { on -> if (on && chosen.isEmpty()) Unit else save(on, old, chosen, noW) } }
         item {
             val safeOn = safe?.optBoolean("on") ?: false
             Seg(1, 2, { safeOpen = true }) {
-                Icon(painterResource(R.drawable.ic_shield), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(12.dp))
-                TitleSub("Safe mode", if (safe != null) "${safe.optInt("maxBoxes")} boxes a day" else "")
+                                TitleSub("Safe mode", if (safe != null) "${safe.optInt("maxBoxes")} boxes a day" else "")
                 Switch(safeOn, { saveSafe(obj("on" to it)) })
             }
         }
@@ -712,23 +711,22 @@ fun GrabberPage(back: () -> Unit) {
             val sc = d?.optString("scope")?.ifBlank { "all" } ?: "all"
             val only = d?.strs("only") ?: emptyList()
             val skip = d?.strs("exclude") ?: emptyList()
-            @Composable fun choice(title: String, icon: Int, opts: List<Pair<String, String>>, cur: String, set: (String) -> Unit) {
+            @Composable fun choice(title: String, opts: List<Pair<String, String>>, cur: String, set: (String) -> Unit) {
                 Row(Modifier.padding(start = 4.dp, top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(icon), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(8.dp))
                     Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     opts.forEachIndexed { i, (k, label) -> SegmentedButton(cur == k, { set(k) }, SegmentedButtonDefaults.itemShape(i, opts.size)) { Text(label, maxLines = 1, style = MaterialTheme.typography.labelMedium) } }
                 }
             }
-            choice("Take", R.drawable.ic_target, listOf("last" to "Last", "first" to "First", "middle" to "Middle", "random" to "Random"), mode) { save(enabled, old, chosen, noW, it) }
-            choice("From", R.drawable.ic_funnel, listOf("all" to "All", "joined" to "Joined", "only" to "Chosen"), sc) { saveScope(it, only) }
-            choice("Old boxes", R.drawable.ic_archive, listOf("off" to "Off", "also" to "Also", "only" to "Only old"), oldSel) { k -> save(enabled, k == "also", chosen, noW, oldOnly = k == "only") }
+            choice("Take",  listOf("last" to "Last", "first" to "First", "middle" to "Middle", "random" to "Random"), mode) { save(enabled, old, chosen, noW, it) }
+            choice("From",  listOf("all" to "All", "joined" to "Joined", "only" to "Chosen"), sc) { saveScope(it, only) }
+            choice("Old boxes",  listOf("off" to "Off", "also" to "Also", "only" to "Only old"), oldSel) { k -> save(enabled, k == "also", chosen, noW, oldOnly = k == "only") }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton({ skipOpen = true }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) { Icon(painterResource(R.drawable.ic_alert), null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Skip · ${skip.size}", maxLines = 1) }
-                OutlinedButton({ langOpen = true }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) { Icon(painterResource(R.drawable.ic_globe), null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(if ((d?.optInt("lang") ?: 0) > 0) "Server ${d?.optInt("lang")}" else "Any server", maxLines = 1) }
-                if (sc == "only") OutlinedButton({ onlyOpen = true }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) { Icon(painterResource(R.drawable.ic_checklist), null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Chosen · ${only.size}", maxLines = 1) }
+                OutlinedButton({ skipOpen = true }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Skip · ${skip.size}", maxLines = 1) }
+                OutlinedButton({ langOpen = true }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) { Text(if ((d?.optInt("lang") ?: 0) > 0) "Server ${d?.optInt("lang")}" else "Any server", maxLines = 1) }
+                if (sc == "only") OutlinedButton({ onlyOpen = true }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Chosen · ${only.size}", maxLines = 1) }
             }
         }
         item { SectionTitle(if (enabled) (if (d?.optBoolean("running") == true) "Accounts · running" else "Accounts · starting") else "Accounts") }

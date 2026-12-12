@@ -102,7 +102,7 @@ fun BooksScreen(open: (String, String) -> Unit, favs: () -> Unit, comment: () ->
     NotifyOnFinish(vRun, "Views finished")
     NotifyOnFinish(lRun, "Likes finished")
     if (people) { FollowScreen(open, favs, comment, header = { item { ModeToggle(true) { people = it }; Spacer(Modifier.height(8.dp)) } }); return }
-    Screen("Books") {
+    Screen("Books", profile = false) {
         if (v != null && (vRun || v.optInt("total") > 0)) item {
             DismissCard("views", "${v.optJSONObject("novel")?.optString("title")}/${v.optInt("total")}/${v.optInt("done")}", !vRun) { LiveCard(v.optJSONObject("novel")?.optString("title").orEmpty().ifBlank { "Views" }, v.optInt("done"), v.optInt("total"), v.optInt("ok"), 0, v.optInt("fail"),
                 if (vRun) ({ scope.launch { try { Api.post("/api/stop") } catch (_: ApiError) {} } }) else null) }

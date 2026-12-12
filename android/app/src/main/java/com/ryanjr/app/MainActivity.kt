@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -59,6 +60,7 @@ private val tabs = listOf(
 @Composable
 fun Root() {
     val nav = rememberNavController()
+    PostNav.go = { p -> PostNav.cur = p; nav.navigate("post") }
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route ?: "dashboard"
     LaunchedEffect(Unit) { Prefs.sync(); Me.refresh() }
@@ -75,7 +77,7 @@ fun Root() {
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            AnimatedVisibility(isTab, enter = slideInVertically(tween(260)) { it } + fadeIn(tween(220)), exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(160))) { NavigationBar(containerColor = MaterialTheme.colorScheme.background) {
+            AnimatedVisibility(isTab, enter = slideInVertically(tween(260)) { it } + fadeIn(tween(220)), exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(160))) { Column { Box(Modifier.fillMaxWidth().height(0.6.dp).background(MaterialTheme.colorScheme.outlineVariant)); NavigationBar(containerColor = MaterialTheme.colorScheme.background) {
                 tabs.forEach { t ->
                     NavigationBarItem(
                         selected = route == t.route, label = { Text(t.label, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
@@ -83,7 +85,7 @@ fun Root() {
                         onClick = { nav.navigate(t.route) { popUpTo("dashboard") { saveState = true }; launchSingleTop = true; restoreState = true } },
                     )
                 }
-            } }
+            } } }
         },
     ) { pad ->
         CompositionLocalProvider(LocalBottomInset provides pad.calculateBottomPadding()) { NavHost(
@@ -101,6 +103,7 @@ fun Root() {
             composable("settings") { SettingsScreen(open = { nav.navigate("set/$it") }, me = { nav.navigate("me") }, back = { nav.popBackStack() }) }
             composable("feed") { FeedScreen(openProfile = { id, name -> nav.navigate("profile/${Uri.encode(id)}/${Uri.encode(name)}") }, search = { nav.navigate("search") }, write = { nav.navigate("newpost") }) }
             composable("newpost") { NewPostScreen { nav.popBackStack() } }
+            composable("post") { PostDetailScreen({ nav.popBackStack() }) { id, name -> nav.navigate("profile/${Uri.encode(id)}/${Uri.encode(name)}") } }
             composable("library") { LibraryScreen { nav.popBackStack() } }
             composable("search") { SearchScreen { nav.popBackStack() } }
             composable("set/{id}") { b -> SettingsPage(b.arguments?.getString("id").orEmpty()) { nav.popBackStack() } }
